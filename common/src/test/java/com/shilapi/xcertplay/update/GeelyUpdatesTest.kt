@@ -21,7 +21,11 @@ class GeelyUpdatesTest {
         GeelyUpdates.configure("owner/builds", "")
         assertFalse(GeelyUpdates.active)
         assertEquals(UpdateClient.RELEASES_URL, GeelyUpdates.releasesUrl())
-        assertNull(GeelyUpdates.isNewer("v0.2.21-geely.2", "0.2.21-geely.1"))
+        assertNull(GeelyUpdates.isNewer("v0.2.23", "0.2.22"))
+        // A car build signs with another key: an upstream release would only fail to install.
+        assertFalse(GeelyUpdates.isNewer("v0.2.23", "0.2.22-geely.1")!!)
+        assertFalse(GeelyUpdates.isNewer("v0.2.23", "0.2.22-geely")!!)
+        assertFalse(UpdateVersion.isNewer("v0.2.23", "0.2.22-geely.1"))
         assertTrue(GeelyUpdates.headers("https://api.github.com/repos/owner/builds/releases").isEmpty())
         GeelyUpdates.configure("not a repo", "token")
         assertFalse(GeelyUpdates.active)
@@ -95,5 +99,15 @@ class GeelyUpdatesTest {
         val service = lines.indexOfFirst { "com.shihab.diplay/com.shilapi.xcertplay.UsbAutoConfirmService" in it }
         val reopen = lines.indexOfFirst { it.startsWith("am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'") }
         assertTrue(install >= 0 && service > install && reopen > service)
+    }
+
+    @Test fun onlyANewerBuildOfThisPackageIsInstalled() {
+        val pkg = "com.shihab.diplay"
+        assertNull(GeelyUpdates.apkProblem(pkg, 41_005, pkg, 41_006))
+        // A tag that says geely.6 on an APK built as geely.5 would be reinstalled at every check.
+        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, pkg, 41_005)!!.contains("not newer"))
+        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, pkg, 41_004)!!.contains("not newer"))
+        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, "$pkg.hudtest", 41_006)!!.contains("$pkg.hudtest"))
+        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, null, null)!!.contains("not a readable APK"))
     }
 }

@@ -2816,9 +2816,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         // The private car build installs through adbd without a dialog; the installer is the fallback.
         val generation = updateGeneration
         updateInstallWorker(Runnable {
-            val started = GeelyUpdates.installQuietly(applicationContext, file)
+            val problem = GeelyUpdates.apkProblem(applicationContext, file)
+            val started = problem == null && GeelyUpdates.installQuietly(applicationContext, file)
             runOnUiThread {
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
+                if (problem != null) {
+                    UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "refused=$problem")
+                    updateMessage = "${getString(R.string.update_failed)}: $problem"
+                    render()
+                    return@runOnUiThread
+                }
                 if (!started) return@runOnUiThread installApk(file)
                 UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "adb")
                 updateMessage = getString(R.string.update_installing_quietly)

@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.update
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.core.content.pm.PackageInfoCompat
 import com.shilapi.xcertplay.UsbPermissionSetup
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
@@ -26,6 +27,7 @@ internal object GeelyUpdates {
     private val REPO = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
     private val BUILD = Regex("(\\d+)\\.(\\d+)\\.(\\d+)(?:-geely(?:\\.(\\d+))?)?")
     private const val INSTALL_DIRECTORY = "update"
+    private const val CAR_BUILD = "-geely"
     private const val LOG = "install.log"
     // pm reads the file as the shell; the shell's own directory, as `adb install` uses.
     private const val TMP_APK = "/data/local/tmp/diplay-update.apk"
@@ -83,12 +85,38 @@ internal object GeelyUpdates {
         return url.startsWith("https://api.github.com/repos/$own/releases/assets/", ignoreCase = true)
     }
 
-    /** Null when the upstream comparison applies. */
+    /**
+     * Null when the upstream comparison applies. A car build (`-geely`) without its own source never
+     * takes an upstream release: it is signed with another key and numbered differently, so the install
+     * would only fail, and the update would be offered again at every check.
+     */
     fun isNewer(remote: String, installed: String): Boolean? {
-        if (!active) return null
+        if (!active) return if (CAR_BUILD in installed) false else null
         val target = build(remote) ?: return false
         val current = build(installed) ?: return true
         return compareValuesBy(target, current, { it[0] }, { it[1] }, { it[2] }, { it[3] }) > 0
+    }
+
+    /**
+     * Why a downloaded APK must not be installed over this one, or null when it may. A tag that names
+     * another build than the APK holds would otherwise be reinstalled at every check: `pm install -r`
+     * accepts the same versionCode, and the installed version name never reaches the tag.
+     */
+    internal fun apkProblem(installedPackage: String, installedCode: Long, apkPackage: String?, apkCode: Long?): String? = when {
+        apkPackage == null || apkCode == null -> "the downloaded file is not a readable APK"
+        apkPackage != installedPackage -> "the APK is $apkPackage, not $installedPackage"
+        apkCode <= installedCode -> "the APK's build $apkCode is not newer than the installed $installedCode"
+        else -> null
+    }
+
+    /** [apkProblem] for this app and [apk]. Blocking: run it off the main thread. */
+    fun apkProblem(context: Context, apk: File): String? {
+        val manager = context.packageManager
+        val installed = runCatching { manager.getPackageInfo(context.packageName, 0) }.getOrNull()
+            ?: return null
+        val archive = runCatching { manager.getPackageArchiveInfo(apk.absolutePath, 0) }.getOrNull()
+        return apkProblem(context.packageName, PackageInfoCompat.getLongVersionCode(installed),
+            archive?.packageName, archive?.let { PackageInfoCompat.getLongVersionCode(it) })
     }
 
     private fun build(value: String): List<Int>? = BUILD.find(value)?.groupValues?.let { groups ->
