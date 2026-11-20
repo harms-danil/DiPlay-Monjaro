@@ -1,6 +1,8 @@
 package com.shilapi.xcertplay
 
 import android.bluetooth.BluetoothProfile
+import java.lang.reflect.InvocationTargetException
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,5 +23,20 @@ class GeelyBluetoothMusicTest {
 
     @Test fun nothingIsDroppedWithoutAChosenIphone() {
         assertFalse(GeelyBluetoothMusic.linkUp(BluetoothProfile.STATE_CONNECTED, phone, null))
+    }
+
+    @Test fun aRefusedDisconnectIsNotTriedAgainButAServiceRestartIs() {
+        assertTrue(GeelyBluetoothMusic.refused(InvocationTargetException(SecurityException("BLUETOOTH_PRIVILEGED"))))
+        assertTrue(GeelyBluetoothMusic.refused(SecurityException("denied")))
+        assertFalse(GeelyBluetoothMusic.refused(InvocationTargetException(IllegalStateException("service restarting"))))
+        assertFalse(GeelyBluetoothMusic.refused(IllegalStateException("proxy closed")))
+    }
+
+    @Test fun eachFurtherDropWaitsLongerUpToALimit() {
+        assertEquals(500L, GeelyBluetoothMusic.dropDelayMillis(0))
+        assertEquals(1_000L, GeelyBluetoothMusic.dropDelayMillis(1))
+        assertEquals(2_000L, GeelyBluetoothMusic.dropDelayMillis(2))
+        assertEquals(8_000L, GeelyBluetoothMusic.dropDelayMillis(10))
+        assertEquals(3, GeelyBluetoothMusic.MAX_DROPS_PER_SESSION)
     }
 }

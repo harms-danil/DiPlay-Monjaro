@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.shilapi.xcertplay.glance.CarPlayGlance
+import java.lang.reflect.InvocationTargetException
 
 /**
  * On the Geely/ECARX head unit the car's own Bluetooth music (A2DP sink) stays connected to the iPhone
@@ -31,6 +32,11 @@ internal object GeelyBluetoothMusic {
     private const val ACTION_STATE = "android.bluetooth.a2dp-sink.profile.action.CONNECTION_STATE_CHANGED"
     /** The car may report the link several times in a row; one try per burst. */
     private const val DEBOUNCE_MILLIS = 500L
+    /**
+     * A car that brings the link back at once would otherwise be fought for the whole drive, each
+     * reconnect possibly sending its own AVRCP pause and loading the Bluetooth stack HFP shares.
+     */
+    internal const val MAX_DROPS_PER_SESSION = 3
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var context: Context? = null
@@ -38,6 +44,7 @@ internal object GeelyBluetoothMusic {
     private var proxy: BluetoothProfile? = null // main thread
     private var receiver: BroadcastReceiver? = null // main thread
     private var unavailable = false // main thread: the platform has no disconnect(); not asked again in this process
+    private var drops = 0 // main thread: links dropped in this session
     private val drop = Runnable { dropLink() }
 
     @Synchronized
@@ -61,6 +68,7 @@ internal object GeelyBluetoothMusic {
 
     private fun start() {
         val app = context ?: return
+        drops = 0
         if (unavailable) return
         if (DiPlayPreferences.phoneAddress(app) == null) {
             Log.i(TAG, "No iPhone chosen in DiPlay; the car's Bluetooth music is left alone and may pause CarPlay")
@@ -73,7 +81,7 @@ internal object GeelyBluetoothMusic {
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
                 if (connected && linkUp(state, device?.address, DiPlayPreferences.phoneAddress(app))) {
                     main.removeCallbacks(drop)
-                    main.postDelayed(drop, DEBOUNCE_MILLIS)
+                    main.postDelayed(drop, dropDelayMillis(drops))
                 }
             }
         }
@@ -120,14 +128,37 @@ internal object GeelyBluetoothMusic {
         val phone = DiPlayPreferences.phoneAddress(app) ?: return
         try {
             val device = open.connectedDevices.orEmpty().firstOrNull { it.address.equals(phone, ignoreCase = true) } ?: return
+            if (drops >= MAX_DROPS_PER_SESSION) {
+                if (drops == MAX_DROPS_PER_SESSION) {
+                    drops += 1
+                    Log.w(TAG, "The car brought its Bluetooth music back $MAX_DROPS_PER_SESSION times; left alone for this session")
+                }
+                return
+            }
+            drops += 1
             val accepted = open.javaClass.getMethod("disconnect", BluetoothDevice::class.java).invoke(open, device)
-            Log.i(TAG, "Car Bluetooth music dropped for the CarPlay iPhone accepted=$accepted")
+            Log.i(TAG, "Car Bluetooth music dropped for the CarPlay iPhone accepted=$accepted drop=$drops")
         } catch (error: NoSuchMethodException) {
             unavailable = true
             Log.w(TAG, "Car Bluetooth music cannot be dropped here; CarPlay music may pause", error)
         } catch (error: Exception) {
-            // A Bluetooth service restart or a refused call: tried again when the car brings the link back.
-            Log.w(TAG, "Car Bluetooth music drop failed this time", error)
+            if (refused(error)) {
+                // Missing BLUETOOTH_PRIVILEGED or similar: it will be refused every time in this process.
+                unavailable = true
+                Log.w(TAG, "Car Bluetooth music drop not allowed for DiPlay; CarPlay music may pause: ${rootCause(error)}")
+            } else {
+                // A Bluetooth service restart: tried again when the car brings the link back.
+                Log.w(TAG, "Car Bluetooth music drop failed this time", error)
+            }
         }
     }
+
+    /** Each further drop in a session waits longer, so a car that fights back is not hammered. */
+    internal fun dropDelayMillis(dropsSoFar: Int): Long = DEBOUNCE_MILLIS shl dropsSoFar.coerceIn(0, 4)
+
+    /** Whether a failed disconnect() was a permission refusal, which no retry can change. */
+    internal fun refused(error: Throwable): Boolean = rootCause(error) is SecurityException
+
+    private fun rootCause(error: Throwable): Throwable =
+        if (error is InvocationTargetException) error.targetException ?: error else error
 }
