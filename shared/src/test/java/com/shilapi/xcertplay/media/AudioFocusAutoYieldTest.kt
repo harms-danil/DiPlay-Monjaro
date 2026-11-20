@@ -161,6 +161,28 @@ class AudioFocusAutoYieldTest {
         assertTrue(volumes(phone).isEmpty())
     }
 
+    @Test fun mediaIsUnmutedWhenFocusStaysRefusedAfterEveryQuickRetry() {
+        val coordinator = coordinator()
+        val first = track(); val phone = track(); val second = track()
+        coordinator.acquire(first, AudioChannel.MEDIA, attributes)
+        coordinator.acquire(phone, AudioChannel.PHONE, attributes)
+        coordinator.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        shadowOf(manager).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        coordinator.release(first)
+        shadowOf(manager).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        coordinator.acquire(second, AudioChannel.MEDIA, attributes)
+        assertEquals(listOf(0f), volumes(second))
+        // Telecom keeps the call's focus for far longer than the quick retries (10 x 300 ms).
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_900))
+        assertEquals(listOf(0f), volumes(second))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        assertEquals(listOf(0f, 1f), volumes(second))
+        // A slow retry still asks again and a later grant is taken.
+        shadowOf(manager).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5_000))
+        assertEquals(listOf(0f, 1f), volumes(second))
+    }
+
     @Test fun sinkFocusTeardownRejectsLateWorkerAcquisitionAndQueuedCallbacks() {
         val coordinator = coordinator()
         val first = track(); val late = track()

@@ -152,10 +152,24 @@ internal class AudioFocusCoordinator(
     // The system's call focus can outlive the call by a moment (Telecom drops it after DiPlay's own
     // connection ends), so the first media request after a call may be refused. Without a later
     // request the music plays unfocused and the head unit can leave it silent.
+    //
+    // A refused request registers no listener, so no AUDIOFOCUS_GAIN will ever unmute media that a
+    // transient loss muted. Once the quick retries are spent the music plays unfocused at full volume
+    // (as it did before the call) and the request keeps being repeated slowly for the rest of the session.
     private fun scheduleFocusRetry(generation: Long, attempt: Int) {
-        if (attempt > FOCUS_RETRY_MAX) return
+        if (attempt == FOCUS_RETRY_MAX + 1) giveUpWaitingForFocus(generation)
+        val delay = if (attempt > FOCUS_RETRY_MAX) FOCUS_RETRY_SLOW_DELAY_MS else FOCUS_RETRY_DELAY_MS
         val handler = retryHandler ?: Handler(Looper.getMainLooper()).also { retryHandler = it }
-        handler.postDelayed({ retryFocus(generation, attempt) }, FOCUS_RETRY_DELAY_MS)
+        handler.postDelayed({ retryFocus(generation, attempt) }, delay)
+    }
+
+    private fun giveUpWaitingForFocus(generation: Long) {
+        if (closed || generation != focusGeneration || active.isEmpty()) return
+        if (requestedChannel != AudioChannel.MEDIA || mediaVolume == FULL_VOLUME) return
+        setMediaVolume(FULL_VOLUME)
+        val line = "Audio: focus still refused after $FOCUS_RETRY_MAX retries; media plays unfocused"
+        Log.w(TAG, line)
+        runCatching { report(line) }
     }
 
     @Synchronized
@@ -196,6 +210,7 @@ internal class AudioFocusCoordinator(
         const val DUCKED_VOLUME = 0.2f
         const val FOCUS_RETRY_DELAY_MS = 300L
         const val FOCUS_RETRY_MAX = 10
+        const val FOCUS_RETRY_SLOW_DELAY_MS = 5_000L
     }
 }
 
