@@ -15,9 +15,18 @@ val carPackage = providers.environmentVariable("DIPLAY_CAR_PACKAGE").orNull == "
 // A car build published for over-the-air updates (DiPlay_builds/publish.sh): its build number goes into
 // the version (<versionName>-geely.N, versionCode <versionCode> * 1000 + N), and the private repository it updates from and
 // a read-only token for it go into the manifest. Ordinary builds keep the upstream update source.
-val buildNumber = providers.environmentVariable("DIPLAY_BUILD_NUMBER").orNull?.toInt()?.takeIf { carPackage }
+// The build number stays below 1000: versionCode 41 * 1000 + 1000 would equal the next version's 42 * 1000.
+val buildNumber = providers.environmentVariable("DIPLAY_BUILD_NUMBER").orNull?.takeIf { carPackage }?.let { value ->
+    val number = value.trim().toIntOrNull()
+    require(number != null && number in 0..999) { "DIPLAY_BUILD_NUMBER must be a number from 0 to 999, not '$value'" }
+    number
+}
 val updateRepo = providers.environmentVariable("DIPLAY_UPDATE_REPO").orNull.orEmpty().takeIf { carPackage }.orEmpty()
 val updateToken = providers.environmentVariable("DIPLAY_UPDATE_TOKEN").orNull.orEmpty().takeIf { carPackage }.orEmpty()
+// A numbered build is published for over-the-air updates; without its source it could never update.
+require(buildNumber == null || (updateRepo.isNotBlank() && updateToken.isNotBlank())) {
+    "DIPLAY_BUILD_NUMBER is set, so DIPLAY_UPDATE_REPO and DIPLAY_UPDATE_TOKEN must be set too"
+}
 
 android {
     namespace = "com.shilapi.xcertplay"
