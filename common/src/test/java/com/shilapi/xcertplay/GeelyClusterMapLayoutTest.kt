@@ -45,4 +45,11 @@ class GeelyClusterMapLayoutTest {
         assertFalse(mconfigVersionAtLeast(null, 48, 3))
         assertFalse(mconfigVersionAtLeast("test", 48, 3))
     }
+
+    @Test fun srcAndTheHudRouteOpenTheMapOnlyInASessionWithTheSettingOn() {
+        assertEquals(ClusterMapRequest.NO_SESSION, clusterMapRequest(connected = false, mapEnabled = true))
+        assertEquals(ClusterMapRequest.NO_SESSION, clusterMapRequest(connected = false, mapEnabled = false))
+        assertEquals(ClusterMapRequest.DISABLED, clusterMapRequest(connected = true, mapEnabled = false))
+        assertEquals(ClusterMapRequest.ALLOWED, clusterMapRequest(connected = true, mapEnabled = true))
+    }
 }

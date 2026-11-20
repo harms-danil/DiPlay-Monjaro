@@ -137,6 +137,9 @@ internal object GeelyClusterMap {
     @Volatile private var wanted = false
     /** The mode of the current session, fixed when it connects: the stream was asked for in that mode. */
     @Volatile private var activeHud = false
+    // main thread: the "CarPlay map on instrument cluster" setting, latched per session. Off, the host
+    // requests no cluster stream, so SRC and the HUD route must not open a black window or flip the DIM.
+    private var mapEnabled = false
     /** HUD mode only: the window follows the route by itself instead of waiting for SRC. */
     @Volatile private var hudAuto = false
     private var hudRouteSeen = false // main thread: the route that auto already acted on
@@ -302,7 +305,7 @@ internal object GeelyClusterMap {
     private val hudTick = object : Runnable {
         override fun run() {
             val app = context ?: return
-            if (activeHud && hudAuto) {
+            if (activeHud && hudAuto && mapEnabled) {
                 // Edge-triggered, so SRC stays an override: the route starting opens the map, the route
                 // ending closes it, and nothing in between fights a press of the key.
                 val routeActive = connected && CarPlayGlance.hudSnapshot().maneuverType != null
@@ -366,9 +369,16 @@ internal object GeelyClusterMap {
     }
 
     private fun showRequested() {
-        if (!connected) {
-            Log.i(TAG, "cluster map asked for without a CarPlay session; ignored")
-            return
+        when (clusterMapRequest(connected, mapEnabled)) {
+            ClusterMapRequest.NO_SESSION -> {
+                Log.i(TAG, "cluster map asked for without a CarPlay session; ignored")
+                return
+            }
+            ClusterMapRequest.DISABLED -> {
+                Log.i(TAG, "cluster map asked for while the cluster map setting is off; ignored")
+                return
+            }
+            ClusterMapRequest.ALLOWED -> Unit
         }
         wanted = true
         if (activeHud) {
@@ -445,6 +455,7 @@ internal object GeelyClusterMap {
         connected = next
         if (next) {
             activeHud = context?.let { hudMode(it) } ?: false
+            mapEnabled = context?.let { AirPlayPersistence.loadClusterMapEnabled(it) } ?: false
             return
         }
         val shown = wanted
@@ -648,6 +659,15 @@ private const val RECHECK_MILLIS = 10_000L
  * A yes holds for the process. A no is asked again after a while: at boot display 2 or the ECARX
  * classes may not be up yet, and MConfig+ may be installed later.
  */
+internal enum class ClusterMapRequest { NO_SESSION, DISABLED, ALLOWED }
+
+/** Whether a SHOW/TOGGLE (SRC) or the HUD route may open the Geely map window. */
+internal fun clusterMapRequest(connected: Boolean, mapEnabled: Boolean): ClusterMapRequest = when {
+    !connected -> ClusterMapRequest.NO_SESSION
+    !mapEnabled -> ClusterMapRequest.DISABLED
+    else -> ClusterMapRequest.ALLOWED
+}
+
 internal fun cachedAvailability(known: Boolean?, checkedAt: Long, now: Long): Boolean? = when {
     known == true -> true
     known == false && now - checkedAt < RECHECK_MILLIS -> false
