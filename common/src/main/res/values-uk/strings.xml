@@ -978,4 +978,9 @@
     <string name="settings_head_unit_adb_title">Доступ ADB</string>
     <string name="settings_head_unit_adb_description">Якщо ввімкнено ADB через мережу, DiPlay сам налаштовує свої дозволи: доступ до iPhone через USB, доступ до статистики використання, показ поверх інших застосунків, паузу пошуку Wi-Fi під час бездротового CarPlay і тихі оновлення. Сам CarPlay працює і без ADB.</string>
     <string name="settings_head_unit_adb_howto">Щоб увімкнути, відкрийте параметри розробника головного пристрою та ввімкніть «Налагодження через USB» і «ADB через мережу» (порт 5555). Потім натисніть «Перевірити доступ ADB» і дозвольте DiPlay на екрані автомобіля, позначивши «Завжди дозволяти». Параметри розробника часто приховані; на багатьох пристроях вони з’являються після семи натискань на номер збірки.</string>
+    <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
+    <string name="setup_guide_description_geely">Виберіть підключення та ввімкніть функції, що підходять вашому Geely.</string>
+    <string name="setup_car_geely">DiPlay визначив головний пристрій Geely / ECARX. Тут нічого вибирати не потрібно.</string>
+    <string name="setup_car_geely_note">Версії DiLink стосуються автомобілів BYD, тому DiPlay залишає звичайну маршрутизацію звуку Android і функції Geely.</string>
+    <string name="setup_geely_adb_hint">Необов’язково. З ADB через мережу DiPlay сам налаштовує свої дозволи. Це можна зробити пізніше: Налаштування → Підключення → Доступ ADB.</string>
 </resources>

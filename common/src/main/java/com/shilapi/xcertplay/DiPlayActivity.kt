@@ -93,6 +93,7 @@ import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
 import com.shilapi.xcertplay.settings.SettingsTheme
 import com.shilapi.xcertplay.settings.SettingsWidgets
 import com.shilapi.xcertplay.setup.DiLinkGeneration
+import com.shilapi.xcertplay.setup.GeelyEcarxHeadUnit
 import com.shilapi.xcertplay.setup.SetupGuide
 import com.shilapi.xcertplay.transport.EvChargingConnectors
 import com.shilapi.xcertplay.update.BackgroundUpdateScheduler
@@ -1212,7 +1213,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         content.addView(readiness, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
         content.addView(button(getString(R.string.setup_guide), false) { openSetupGuide(fromSettings = true) },
             LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(6) })
-        content.addView(label(getString(R.string.setup_guide_description), 14, MUTED).apply {
+        content.addView(label(getString(if (GeelyEcarxHeadUnit.detected(this)) R.string.setup_guide_description_geely
+            else R.string.setup_guide_description), 14, MUTED).apply {
             setPadding(0, 0, 0, dp(20))
         })
 
@@ -3500,8 +3502,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             LinearLayout.LayoutParams(0, dp(60), 1f))
         footer.addView(space(16), LinearLayout.LayoutParams(dp(16), 1))
         footer.addView(button(getString(R.string.setup_next), true) {
-            if (step == SetupGuide.STEP_CAR && SetupGuide.applyFirstSetupDefaults(this,
-                    DiLinkGeneration.confirmed(this) ?: DiLinkGeneration.detect().generation,
+            if (step == SetupGuide.STEP_CAR && SetupGuide.applyFirstSetupDefaults(this, setupGeneration(),
                     phoneChosen = DiPlayPreferences.phoneAddress(this) != null)) markReconnectNeeded()
             setupStep = step + 1; render()
         },
@@ -3514,7 +3515,27 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         content.addView(label(description, 17, MUTED).apply { setPadding(0, dp(8), 0, dp(24)) })
     }
 
+    /**
+     * The generation the guide plans for. Geely / ECARX has none: a DiLink choice there would set BYD's
+     * vendor navigation streams 14 or 15, which an ECARX audio policy may route anywhere.
+     */
+    private fun setupGeneration(): DiLinkGeneration =
+        if (GeelyEcarxHeadUnit.detected(this)) DiLinkGeneration.UNKNOWN
+        else DiLinkGeneration.confirmed(this) ?: DiLinkGeneration.detect().generation
+
+    private fun setupGeelyCarStep(content: LinearLayout) {
+        setupTitle(content, R.string.setup_car_title, getString(R.string.setup_car_geely))
+        val card = card()
+        card.addView(label(getString(R.string.setup_car_geely_name), 22, READY, true))
+        card.addView(label(getString(R.string.setup_car_geely_note), 16, MUTED).apply { setPadding(0, dp(8), 0, 0) })
+        Build.FINGERPRINT?.takeIf { it.isNotBlank() }?.let {
+            card.addView(label(getString(R.string.setup_car_evidence, it), 13, MUTED).apply { setPadding(0, dp(16), 0, 0) })
+        }
+        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+    }
+
     private fun setupCarStep(content: LinearLayout) {
+        if (GeelyEcarxHeadUnit.detected(this)) return setupGeelyCarStep(content)
         val detection = DiLinkGeneration.detect()
         val selected = DiLinkGeneration.confirmed(this) ?: detection.generation
         setupTitle(content, R.string.setup_car_title, when (detection.source) {
@@ -3581,18 +3602,23 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun setupFeaturesStep(content: LinearLayout) {
-        val generation = DiLinkGeneration.current(this)
+        val geely = GeelyEcarxHeadUnit.detected(this)
+        val generation = if (geely) DiLinkGeneration.UNKNOWN else DiLinkGeneration.current(this)
         // "Suggested for Not sure" names no car; most head units that are not BYD's land here.
-        setupTitle(content, R.string.setup_features_title,
-            if (generation == DiLinkGeneration.UNKNOWN) getString(R.string.setup_features_description_unknown)
-            else getString(R.string.setup_features_description, dilinkLabel(generation)))
+        setupTitle(content, R.string.setup_features_title, when {
+            geely -> getString(R.string.setup_features_description, getString(R.string.setup_car_geely_name))
+            generation == DiLinkGeneration.UNKNOWN -> getString(R.string.setup_features_description_unknown)
+            else -> getString(R.string.setup_features_description, dilinkLabel(generation))
+        })
         if (SetupGuide.hasConflictingClusterRoute(generation, AirPlayPersistence.loadDiLink4ClusterRouteEnabled(this))) {
             val warning = card()
             clusterRouteConflict(warning)
             content.addView(warning, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
         }
         val card = card()
-        SetupGuide.features(generation).forEach { entry ->
+        val entries = if (geely) SetupGuide.geelyFeatures(GeelyClusterMap.available(this))
+            else SetupGuide.features(generation)
+        entries.forEach { entry ->
             val before = card.childCount
             when (entry.feature) {
                 SetupGuide.Feature.AUTO_CONNECT -> toggle(card, getString(R.string.connect_when_diplay_opens),
@@ -3608,6 +3634,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     AirPlayPersistence.loadClusterMapEnabled(this)) {
                     AirPlayPersistence.saveClusterMapEnabled(this, it)
                     render()
+                }
+                SetupGuide.Feature.GEELY_HUD_MAP -> toggle(card, getString(R.string.settings_hud_map_mode),
+                    getString(R.string.settings_hud_map_mode_description), GeelyClusterMap.hudMode(this)) {
+                    GeelyClusterMap.saveHudMode(this, it)
+                    markReconnectNeeded()
                 }
                 SetupGuide.Feature.DILINK4_ADB_CLUSTER -> reconnectingToggle(card,
                     getString(R.string.adb_cluster_activity_mode), getString(R.string.adb_cluster_activity_description),
@@ -3631,6 +3662,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             if (card.childCount > before) card.addView(setupBadges(entry))
         }
         content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+        if (geely) {
+            val adb = card()
+            adb.addView(label(getString(R.string.settings_head_unit_adb_title), 22, TEXT, true))
+            adb.addView(label(getString(R.string.setup_geely_adb_hint), 16, MUTED).apply { setPadding(0, dp(8), 0, 0) })
+            content.addView(adb, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+        }
     }
 
     private fun setupBadges(entry: SetupGuide.Entry): LinearLayout = row().apply {

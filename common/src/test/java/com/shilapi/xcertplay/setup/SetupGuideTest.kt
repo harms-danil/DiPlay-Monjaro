@@ -102,4 +102,45 @@ class SetupGuideTest {
         assertFalse(SetupGuide.shouldOpenOnLaunch(seen = false, phoneChosen = true))
         assertFalse(SetupGuide.shouldOpenOnLaunch(seen = true, phoneChosen = false))
     }
+
+    private fun geely(
+        bydFirmware: Boolean = false,
+        buildIds: List<String> = emptyList(),
+        geelyBuild: Boolean = false,
+        ecarxCarSdk: Boolean = false,
+        ecarxDimSdk: Boolean = false,
+        preview: Boolean = false,
+    ) = GeelyEcarxHeadUnit.detect(bydFirmware, buildIds, geelyBuild, ecarxCarSdk, ecarxDimSdk, preview)
+
+    @Test fun monjaroKx11IsGeelyByItsBuildNameOrEcarxSdk() {
+        // The KX11 reports QUALCOMM KX11 / kx11_high: no "geely" in any build field.
+        assertTrue(geely(buildIds = listOf("kx11_high", "kx11_high", "KX11", "msmnile")))
+        assertTrue(geely(buildIds = listOf("msmnile"), ecarxCarSdk = true))
+        assertTrue(geely(ecarxDimSdk = true))
+        assertTrue(geely(geelyBuild = true))
+    }
+
+    @Test fun aGenericOrBydHeadUnitIsNotGeely() {
+        assertFalse(geely(buildIds = listOf("sdk_phone_arm64", "generic_arm64", "msmnile")))
+        assertFalse(geely(bydFirmware = true, buildIds = listOf("msmnile"), ecarxCarSdk = true))
+    }
+
+    @Test fun thePreviewPropertyShowsTheGeelyGuideAnywhere() {
+        assertTrue(geely(preview = true, buildIds = listOf("sdk_phone_arm64")))
+    }
+
+    @Test fun geelyIsOfferedNoBydFeatureAndItsMapsOnlyWhereTheyOpen() {
+        val withoutMap = SetupGuide.geelyFeatures(clusterMapAvailable = false).map { it.feature }
+        assertEquals(listOf(Feature.AUTO_CONNECT, Feature.LOCATION), withoutMap)
+        val withMap = SetupGuide.geelyFeatures(clusterMapAvailable = true)
+        assertEquals(listOf(Feature.AUTO_CONNECT, Feature.LOCATION, Feature.CLUSTER_MAP, Feature.GEELY_HUD_MAP),
+            withMap.map { it.feature })
+        assertTrue(withMap.none { it.needsAdb })
+        assertEquals(Status.EXPERIMENTAL, withMap.single { it.feature == Feature.GEELY_HUD_MAP }.status)
+    }
+
+    @Test fun geelyGetsNoBydNavigationStream() {
+        // The guide plans Geely as UNKNOWN, which keeps Android's usage routing.
+        assertEquals(0, SetupGuide.navigationAudioChannelDefault(DiLinkGeneration.UNKNOWN))
+    }
 }

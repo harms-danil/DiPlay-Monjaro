@@ -12,7 +12,7 @@ object SetupGuide {
     const val STEP_DONE = 4
     const val STEP_COUNT = 5
 
-    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, BYD_NAVIGATION, CALLS_ON_DASHBOARD, CALL_KEYS, DILINK4_ADB_CLUSTER }
+    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, BYD_NAVIGATION, CALLS_ON_DASHBOARD, CALL_KEYS, DILINK4_ADB_CLUSTER, GEELY_HUD_MAP }
 
     /** TESTED: confirmed on at least one car of this generation. HIDDEN: not offered in the guide. */
     enum class Status { TESTED, EXPERIMENTAL, HIDDEN }
@@ -34,6 +34,19 @@ object SetupGuide {
             entry(Feature.CALLS_ON_DASHBOARD, if (dilink3) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
             entry(Feature.CALL_KEYS, if (dilink3) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
         ).filter { it.status != Status.HIDDEN }
+    }
+
+    /**
+     * Geely / ECARX has no DiLink generation. The dashboard and HUD maps need MConfig+ and the ECARX DIM
+     * SDK, so they are offered only where [com.shilapi.xcertplay.GeelyClusterMap] can open them.
+     */
+    fun geelyFeatures(clusterMapAvailable: Boolean): List<Entry> = buildList {
+        add(Entry(Feature.AUTO_CONNECT, Status.TESTED, needsAdb = false))
+        add(Entry(Feature.LOCATION, Status.TESTED, needsAdb = false))
+        if (clusterMapAvailable) {
+            add(Entry(Feature.CLUSTER_MAP, Status.EXPERIMENTAL, needsAdb = false))
+            add(Entry(Feature.GEELY_HUD_MAP, Status.EXPERIMENTAL, needsAdb = false))
+        }
     }
 
     /** A DiLink 3 car with the DiLink 4 route on never sends the DiLink 3 dashboard commands. */

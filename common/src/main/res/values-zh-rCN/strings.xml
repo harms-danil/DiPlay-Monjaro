@@ -1026,4 +1026,9 @@
     <string name="settings_head_unit_adb_title">ADB 访问</string>
     <string name="settings_head_unit_adb_description">开启网络 ADB 后，DiPlay 可自行设置所需权限：iPhone USB 访问、使用情况访问、在其他应用上层显示、无线 CarPlay 期间暂停 Wi-Fi 扫描以及静默更新。CarPlay 本身无需 ADB 也能使用。</string>
     <string name="settings_head_unit_adb_howto">开启方法：打开车机的开发者选项，开启“USB 调试”和“网络 ADB”（端口 5555）。然后点按“检查 ADB 访问”，在车机屏幕上勾选“始终允许”并允许 DiPlay。开发者选项通常是隐藏的；在许多车机上，连续点按版本号七次即可显示。</string>
+    <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
+    <string name="setup_guide_description_geely">选择连接方式，并开启适合您的吉利汽车的功能。</string>
+    <string name="setup_car_geely">DiPlay 已识别吉利 / ECARX 车机，此处无需选择。</string>
+    <string name="setup_car_geely_note">DiLink 版本仅适用于比亚迪车型，因此 DiPlay 保留 Android 默认的声音路由和吉利功能。</string>
+    <string name="setup_geely_adb_hint">可选。开启网络 ADB 后，DiPlay 可自行设置所需权限。之后可在“设置 → 连接 → ADB 访问”中找到。</string>
 </resources>

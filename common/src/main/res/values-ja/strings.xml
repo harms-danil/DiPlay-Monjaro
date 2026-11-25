@@ -1068,4 +1068,9 @@
     <string name="settings_head_unit_adb_title">ADB アクセス</string>
     <string name="settings_head_unit_adb_description">ネットワーク ADB をオンにすると、DiPlay が必要な権限を自分で設定します：iPhone の USB アクセス、使用状況へのアクセス、他のアプリの上に表示、ワイヤレス CarPlay 中の Wi-Fi スキャン一時停止、サイレントアップデート。CarPlay 自体は ADB なしでも動作します。</string>
     <string name="settings_head_unit_adb_howto">オンにするには、ヘッドユニットの開発者向けオプションを開き、「USB デバッグ」と「ネットワーク ADB」（ポート 5555）をオンにします。次に「ADBへのアクセスを確認」をタップし、車の画面で「常に許可」にチェックを入れて DiPlay を許可します。開発者向けオプションは隠れていることが多く、多くのヘッドユニットではビルド番号を 7 回タップすると表示されます。</string>
+    <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
+    <string name="setup_guide_description_geely">接続方法を選び、お使いの Geely に合った機能をオンにします。</string>
+    <string name="setup_car_geely">DiPlay は Geely / ECARX のヘッドユニットを認識しました。ここで選ぶものはありません。</string>
+    <string name="setup_car_geely_note">DiLink のバージョンは BYD 車用のため、DiPlay は Android 標準の音声ルーティングと Geely の機能を使います。</string>
+    <string name="setup_geely_adb_hint">任意。ネットワーク ADB があれば、DiPlay が必要な権限を自分で設定します。後で「設定 → 接続 → ADB アクセス」から行えます。</string>
 </resources>
