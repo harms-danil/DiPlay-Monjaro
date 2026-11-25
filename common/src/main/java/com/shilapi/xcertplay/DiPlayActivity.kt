@@ -49,6 +49,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.airplay.AirPlayDisplaySettings
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
@@ -124,6 +125,7 @@ internal enum class SettingsSection {
     AUTOMATIC_CONNECTION,
     USB_CONNECTION,
     BYD_ADB,
+    HEAD_UNIT_ADB,
     DISPLAY_AND_PERFORMANCE,
     EXPERIMENTAL_DISPLAY,
     ADVANCED_MEDIA,
@@ -149,6 +151,7 @@ internal object SettingsInformationArchitecture {
             SettingsSection.AUTOMATIC_CONNECTION,
             SettingsSection.USB_CONNECTION,
             SettingsSection.BYD_ADB,
+            SettingsSection.HEAD_UNIT_ADB,
             SettingsSection.PERMISSIONS_AND_HELP,
         ),
         SettingsCategory.DISPLAY to setOf(SettingsSection.DISPLAY_AND_PERFORMANCE),
@@ -266,6 +269,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var updateMessage: String? = null
     private var carButtonCard: LinearLayout? = null
     private var bydAdbControls: LinearLayout? = null
+    private var headUnitAdbAccess: LocalAdb.Access? = null
+    private var headUnitAdbChecking = false
+    private var headUnitAdbAsking = false
+    internal var headUnitAdbProbe: (Context, Boolean) -> LocalAdb.Access = { context, mayAsk ->
+        LocalAdb(AdbKeys.load(context)).use { it.connect(mayAsk) }
+    }
     private var adbSwitchChangePending = false
     private var pausedForAdbSwitchChange = false
     private var updatingAdbSwitches = false
@@ -537,6 +546,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             return
         }
         handler.removeCallbacks(tick); handler.post(tick)
+        // Back from developer options: check network ADB again instead of showing the old result.
+        if (headUnitAdbAccess != null && headUnitAdbAccess != LocalAdb.Access.READY && !headUnitAdbChecking) {
+            headUnitAdbAccess = null
+            if (page == "settings" && settingsCategory == SettingsCategory.CONNECTION) render()
+        }
         // Back with the hotspot access now allowed: the start-up attempt that lacked it runs again.
         if (hotspotStartupResult == CarHotspotTethering.Result.PERMISSION_REQUIRED && CarHotspotTethering.permitted(this)) {
             hotspotStartupResult = null
@@ -1855,6 +1869,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             card.addView(label(getString(R.string.settings_usb_charging_description), 14, MUTED))
         }
         if (settingsSectionFilter?.contains(SettingsSection.BYD_ADB) != false) bydAdbSettings(content)
+        headUnitAdbSettings(content)
         filteredSection(content, SettingsSection.DISPLAY_AND_PERFORMANCE,
             getString(R.string.display_and_performance), R.drawable.ic_dp_display) { card ->
             val appearances = AppAppearance.entries
@@ -2935,6 +2950,85 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun openWriteSettingsAccess() =
         openSystem(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+
+    /**
+     * ADB card for head units other than BYD, which has its own. Without it a Geely/ECARX driver
+     * never learns that network ADB lets DiPlay grant its own permissions.
+     */
+    private fun headUnitAdbSettings(content: LinearLayout) {
+        if (CarHotspotSetup.isBydHeadUnit(this)) return
+        filteredSection(content, SettingsSection.HEAD_UNIT_ADB,
+            getString(R.string.settings_head_unit_adb_title), R.drawable.ic_dp_permissions) { card ->
+            card.addView(label(getString(R.string.settings_head_unit_adb_description), 16, MUTED))
+            if (searchIndexSink != null) {
+                searchIndexSink?.add(getString(R.string.check_adb_access))
+                return@filteredSection
+            }
+            val adbEnabled = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+            // A silent check never shows the approval prompt; with debugging off there is nothing to ask.
+            if (headUnitAdbAccess == null && !headUnitAdbChecking) {
+                if (adbEnabled) checkHeadUnitAdb(mayAsk = false) else headUnitAdbAccess = LocalAdb.Access.UNREACHABLE
+            }
+            val access = headUnitAdbAccess
+            val status = when {
+                headUnitAdbChecking -> getString(if (headUnitAdbAsking) R.string.adb_checking_may_ask else R.string.adb_checking)
+                access == null -> getString(R.string.adb_not_checked)
+                else -> headUnitAdbStatusText(access)
+            }
+            val color = when {
+                headUnitAdbChecking || access == null -> MUTED
+                access == LocalAdb.Access.READY -> READY
+                else -> WARNING
+            }
+            card.addView(label(status, 14, color).apply { setPadding(0, dp(12), 0, 0) })
+            if (access != LocalAdb.Access.READY && !headUnitAdbChecking) {
+                card.addView(label(getString(R.string.settings_head_unit_adb_howto), 14, MUTED)
+                    .apply { setPadding(0, dp(8), 0, 0) })
+            }
+            card.addView(button(getString(R.string.check_adb_access), false) { checkHeadUnitAdb(mayAsk = true) }
+                .apply { isEnabled = !headUnitAdbChecking }, matchButton(10, 56))
+            if (access == LocalAdb.Access.READY) {
+                if (UsbPermissionSetup.snapshot(this).values.all { it }) {
+                    card.addView(label(getString(R.string.btn_permissions_ready), 14, READY)
+                        .apply { setPadding(0, dp(6), 0, dp(4)) })
+                } else {
+                    card.addView(button(getString(R.string.btn_auto_apply_permissions), false) { autoApplyPermissions() },
+                        matchButton(8, 54))
+                }
+            }
+        }
+    }
+
+    private fun headUnitAdbStatusText(access: LocalAdb.Access): String = getString(when (access) {
+        LocalAdb.Access.READY -> R.string.adb_access_ready
+        LocalAdb.Access.NOT_APPROVED -> R.string.adb_not_approved
+        LocalAdb.Access.UNREACHABLE -> adbOffText()
+        LocalAdb.Access.UNSUPPORTED -> R.string.adb_pairing_only
+    })
+
+    private fun checkHeadUnitAdb(mayAsk: Boolean) {
+        if (headUnitAdbChecking) return
+        headUnitAdbChecking = true
+        headUnitAdbAsking = mayAsk
+        // The silent check starts while the card is being built, which renders it as "checking" already.
+        if (mayAsk) render()
+        val app = applicationContext
+        val probe = headUnitAdbProbe
+        Thread({
+            val access = runCatching { probe(app, mayAsk) }
+                .onFailure { Log.w("DiPlay-Adb", "head unit ADB check failed", it) }
+                .getOrDefault(LocalAdb.Access.UNREACHABLE)
+            Log.i("DiPlay-Adb", "head unit ADB check mayAsk=$mayAsk access=$access")
+            runOnUiThread {
+                headUnitAdbChecking = false
+                headUnitAdbAsking = false
+                headUnitAdbAccess = access
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (page == "settings") render()
+                if (mayAsk) toast(headUnitAdbStatusText(access))
+            }
+        }, "diplay-head-unit-adb").start()
+    }
 
     private fun bydAdbSettings(parent: LinearLayout) {
         if (AirPlayPersistence.loadWirelessHotspotMode(this) != WirelessHotspotMode.MANUAL) return

@@ -1023,4 +1023,7 @@
     <string name="settings_hud_map_auto_description">iPhone开始路线引导时，自动在挡风玻璃HUD上打开小型CarPlay地图，引导结束时关闭。默认关闭：此时用按键打开和关闭地图（MConfig+的SRC键向com.shihab.diplay发送com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE）。立即生效。</string>
     <string name="settings_hud_map_mode">地图显示在HUD而非仪表盘</string>
     <string name="settings_hud_map_mode_description">SRC键（MConfig+动作38）将CarPlay地图以小窗口打开在挡风玻璃HUD上，而不是占满仪表盘。默认关闭：地图在仪表盘上打开。下次连接时生效。</string>
+    <string name="settings_head_unit_adb_title">ADB 访问</string>
+    <string name="settings_head_unit_adb_description">开启网络 ADB 后，DiPlay 可自行设置所需权限：iPhone USB 访问、使用情况访问、在其他应用上层显示、无线 CarPlay 期间暂停 Wi-Fi 扫描以及静默更新。CarPlay 本身无需 ADB 也能使用。</string>
+    <string name="settings_head_unit_adb_howto">开启方法：打开车机的开发者选项，开启“USB 调试”和“网络 ADB”（端口 5555）。然后点按“检查 ADB 访问”，在车机屏幕上勾选“始终允许”并允许 DiPlay。开发者选项通常是隐藏的；在许多车机上，连续点按版本号七次即可显示。</string>
 </resources>

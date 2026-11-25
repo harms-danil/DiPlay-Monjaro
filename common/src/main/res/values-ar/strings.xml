@@ -1012,4 +1012,7 @@
     <string name="settings_hud_map_auto_description">تفتح خريطة CarPlay الصغيرة على شاشة HUD تلقائيا عندما يبدأ iPhone بالتوجيه على مسار، وتغلقها عند نهايته. معطلة افتراضيا: عندها تفتح الخريطة وتغلق بزر (مفتاح SRC في MConfig+ يرسل com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE إلى com.shihab.diplay). يسري فورا.</string>
     <string name="settings_hud_map_mode">الخريطة على HUD بدلاً من لوحة العدادات</string>
     <string name="settings_hud_map_mode_description">يفتح زر SRC (إجراء MConfig+ رقم 38) خريطة CarPlay على HUD الزجاج الأمامي في نافذة صغيرة بدلاً من الخريطة بعرض كامل على لوحة العدادات. معطّل افتراضياً: تُفتح الخريطة على لوحة العدادات. يُطبَّق عند الاتصال التالي.</string>
+    <string name="settings_head_unit_adb_title">الوصول عبر ADB</string>
+    <string name="settings_head_unit_adb_description">عند تشغيل ADB عبر الشبكة، يضبط DiPlay أذوناته بنفسه: وصول USB إلى iPhone، والوصول إلى بيانات الاستخدام، والعرض فوق التطبيقات الأخرى، وإيقاف البحث عن Wi-Fi مؤقتًا أثناء CarPlay اللاسلكي، والتحديثات الصامتة. يعمل CarPlay نفسه بدون ADB.</string>
+    <string name="settings_head_unit_adb_howto">لتشغيله، افتح خيارات المطوّر في الوحدة الرئيسية وشغّل تصحيح USB و ADB عبر الشبكة (المنفذ 5555). ثم اضغط «التحقق من الوصول عبر ADB» واسمح لـ DiPlay على شاشة السيارة مع تحديد «السماح دائمًا». غالبًا ما تكون خيارات المطوّر مخفية؛ وفي كثير من الوحدات تظهر بعد الضغط على رقم الإصدار سبع مرات.</string>
 </resources>

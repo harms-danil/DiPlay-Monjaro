@@ -1051,4 +1051,7 @@
     <string name="settings_hud_map_auto_description">iPhone bir rotada yönlendirmeye başlayınca ön cam HUD üzerindeki küçük CarPlay haritasını kendiliğinden açar, rota bitince kapatır. Varsayılan olarak kapalı: harita bir düğmeyle açılıp kapatılır (MConfig+ SRC tuşu, com.shihab.diplay için com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE gönderir). Hemen uygulanır.</string>
     <string name="settings_hud_map_mode">Gösterge yerine HUD\'da harita</string>
     <string name="settings_hud_map_mode_description">SRC tuşu (MConfig+, eylem 38) CarPlay haritasını gösterge panelinde tam genişlikte değil, ön cam HUD\'unda küçük bir pencerede açar. Varsayılan olarak kapalıdır: harita gösterge panelinde açılır. Sonraki bağlantıda uygulanır.</string>
+    <string name="settings_head_unit_adb_title">ADB erişimi</string>
+    <string name="settings_head_unit_adb_description">Ağ üzerinden ADB açıkken DiPlay kendi izinlerini kendisi ayarlar: iPhone USB erişimi, kullanım erişimi, diğer uygulamaların üzerinde gösterme, kablosuz CarPlay sırasında Wi-Fi taramasını duraklatma ve sessiz güncellemeler. CarPlay ADB olmadan da çalışır.</string>
+    <string name="settings_head_unit_adb_howto">Açmak için ana ünitenin geliştirici seçeneklerini açın, USB hata ayıklamayı ve ağ üzerinden ADB\'yi (bağlantı noktası 5555) açın. Ardından ADB erişimini kontrol et düğmesine dokunun ve araç ekranında Her zaman izin ver seçeneğini işaretleyerek DiPlay\'e izin verin. Geliştirici seçenekleri çoğu zaman gizlidir; birçok ünitede yapı numarasına yedi kez dokununca görünür.</string>
 </resources>

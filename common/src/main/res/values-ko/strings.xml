@@ -1059,4 +1059,7 @@
     <string name="settings_hud_map_auto_description">iPhone이 경로 안내를 시작하면 앞유리 HUD에 작은 CarPlay 지도를 자동으로 열고, 안내가 끝나면 닫습니다. 기본값은 꺼짐이며, 이때는 버튼(MConfig+ SRC 키가 com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE을 com.shihab.diplay로 전송)으로 지도를 열고 닫습니다. 바로 적용됩니다.</string>
     <string name="settings_hud_map_mode">계기판 대신 HUD에 지도 표시</string>
     <string name="settings_hud_map_mode_description">SRC 키(MConfig+ 동작 38)가 CarPlay 지도를 계기판 전체 폭이 아니라 앞유리 HUD의 작은 창에 엽니다. 기본값은 꺼짐이며, 이때 지도는 계기판에 열립니다. 다음 연결 때 적용됩니다.</string>
+    <string name="settings_head_unit_adb_title">ADB 액세스</string>
+    <string name="settings_head_unit_adb_description">네트워크 ADB를 켜면 DiPlay가 필요한 권한을 직접 설정합니다: iPhone USB 액세스, 사용 정보 액세스, 다른 앱 위에 표시, 무선 CarPlay 중 Wi-Fi 검색 일시 중지, 자동 업데이트. CarPlay 자체는 ADB 없이도 작동합니다.</string>
+    <string name="settings_head_unit_adb_howto">켜려면 헤드 유닛의 개발자 옵션을 열고 USB 디버깅과 네트워크 ADB(포트 5555)를 켜세요. 그런 다음 ADB 접근 확인을 누르고 차량 화면에서 항상 허용을 선택해 DiPlay를 허용하세요. 개발자 옵션은 숨겨져 있는 경우가 많으며, 많은 헤드 유닛에서 빌드 번호를 일곱 번 누르면 나타납니다.</string>
 </resources>
