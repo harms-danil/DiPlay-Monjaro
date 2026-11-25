@@ -64,6 +64,8 @@ android {
     buildTypes {
         debug {
             if (!carPackage) applicationIdSuffix = ".hudtest"
+            // The car build replaces DiPlay in the car, so it keeps DiPlay's name; the test build installs beside it.
+            manifestPlaceholders["diplayDebugLabel"] = if (carPackage) "DiPlay" else "DiPlay HUD Test"
             versionNameSuffix = if (carPackage) "-geely" + (buildNumber?.let { ".$it" } ?: "") else "-hud-test"
         }
         release {

@@ -1064,7 +1064,14 @@
     <string name="settings_head_unit_adb_howto">켜려면 헤드 유닛의 개발자 옵션을 열고 USB 디버깅과 네트워크 ADB(포트 5555)를 켜세요. 그런 다음 ADB 접근 확인을 누르고 차량 화면에서 항상 허용을 선택해 DiPlay를 허용하세요. 개발자 옵션은 숨겨져 있는 경우가 많으며, 많은 헤드 유닛에서 빌드 번호를 일곱 번 누르면 나타납니다.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">연결 방식을 선택하고 Geely 차량에 맞는 기능을 켜세요.</string>
-    <string name="setup_car_geely">DiPlay가 Geely / ECARX 헤드 유닛을 인식했습니다. 여기서 선택할 항목은 없습니다.</string>
+    <string name="setup_car_geely">DiPlay가 Geely / ECARX 헤드 유닛을 인식했습니다. 맞지 않으면 아래에서 차량을 선택하세요.</string>
     <string name="setup_car_geely_note">DiLink 버전은 BYD 차량용이므로 DiPlay는 Android 기본 오디오 라우팅과 Geely 기능을 사용합니다.</string>
     <string name="setup_geely_adb_hint">선택 사항. 네트워크 ADB가 있으면 DiPlay가 필요한 권한을 직접 설정합니다. 나중에 설정 → 연결 → ADB 액세스에서 할 수 있습니다.</string>
+    <string name="settings_car_make_title">차량</string>
+    <string name="settings_car_make_description">DiPlay는 이 차량에서 작동하는 설정만 표시합니다. CarPlay의 차량 버튼은 다음 연결 때 바뀝니다.</string>
+    <string name="settings_car_make_detected">이 헤드 유닛은 %1$s(으)로 보입니다.</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">다른 차량</string>
+    <string name="setup_car_make_choose">어떤 차량인가요?</string>
+    <string name="setup_car_other">DiPlay가 BYD 또는 Geely 헤드 유닛을 인식하지 못했습니다. Android 기본 오디오 라우팅을 유지하고 모든 설정을 표시합니다.</string>
 </resources>

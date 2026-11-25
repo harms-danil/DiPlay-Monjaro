@@ -1056,7 +1056,14 @@
     <string name="settings_head_unit_adb_howto">Açmak için ana ünitenin geliştirici seçeneklerini açın, USB hata ayıklamayı ve ağ üzerinden ADB\'yi (bağlantı noktası 5555) açın. Ardından ADB erişimini kontrol et düğmesine dokunun ve araç ekranında Her zaman izin ver seçeneğini işaretleyerek DiPlay\'e izin verin. Geliştirici seçenekleri çoğu zaman gizlidir; birçok ünitede yapı numarasına yedi kez dokununca görünür.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Bir bağlantı seçin ve Geely aracınıza uygun özellikleri açın.</string>
-    <string name="setup_car_geely">DiPlay bir Geely / ECARX ana ünitesi tanıdı. Burada seçilecek bir şey yok.</string>
+    <string name="setup_car_geely">DiPlay bir Geely / ECARX ana ünitesi tanıdı. Yanlışsa aşağıdan aracınızı seçin.</string>
     <string name="setup_car_geely_note">DiLink sürümleri BYD araçlarına aittir; bu nedenle DiPlay, Android\'in kendi ses yönlendirmesini ve Geely özelliklerini korur.</string>
     <string name="setup_geely_adb_hint">İsteğe bağlı. Ağ üzerinden ADB ile DiPlay kendi izinlerini ayarlar. Daha sonra Ayarlar → Bağlantı → ADB erişimi bölümünde bulabilirsiniz.</string>
+    <string name="settings_car_make_title">Araç</string>
+    <string name="settings_car_make_description">DiPlay yalnızca bu araçta çalışan ayarları gösterir. CarPlay\'deki araç düğmesi bir sonraki bağlantıda değişir.</string>
+    <string name="settings_car_make_detected">Bu ana ünite %1$s gibi görünüyor.</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">Başka bir araç</string>
+    <string name="setup_car_make_choose">Bu hangi araç?</string>
+    <string name="setup_car_other">DiPlay bir BYD veya Geely ana ünitesi tanımadı. Android\'in kendi ses yönlendirmesini korur ve tüm ayarları gösterir.</string>
 </resources>

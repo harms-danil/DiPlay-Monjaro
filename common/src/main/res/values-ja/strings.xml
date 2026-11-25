@@ -1070,7 +1070,14 @@
     <string name="settings_head_unit_adb_howto">オンにするには、ヘッドユニットの開発者向けオプションを開き、「USB デバッグ」と「ネットワーク ADB」（ポート 5555）をオンにします。次に「ADBへのアクセスを確認」をタップし、車の画面で「常に許可」にチェックを入れて DiPlay を許可します。開発者向けオプションは隠れていることが多く、多くのヘッドユニットではビルド番号を 7 回タップすると表示されます。</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">接続方法を選び、お使いの Geely に合った機能をオンにします。</string>
-    <string name="setup_car_geely">DiPlay は Geely / ECARX のヘッドユニットを認識しました。ここで選ぶものはありません。</string>
+    <string name="setup_car_geely">DiPlay は Geely / ECARX のヘッドユニットを認識しました。違う場合は、下で車を選んでください。</string>
     <string name="setup_car_geely_note">DiLink のバージョンは BYD 車用のため、DiPlay は Android 標準の音声ルーティングと Geely の機能を使います。</string>
     <string name="setup_geely_adb_hint">任意。ネットワーク ADB があれば、DiPlay が必要な権限を自分で設定します。後で「設定 → 接続 → ADB アクセス」から行えます。</string>
+    <string name="settings_car_make_title">車種</string>
+    <string name="settings_car_make_description">DiPlay はこの車で使える設定だけを表示します。CarPlay の車ボタンは次回の接続時に切り替わります。</string>
+    <string name="settings_car_make_detected">このヘッドユニットは %1$s のようです。</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">その他の車</string>
+    <string name="setup_car_make_choose">どの車ですか？</string>
+    <string name="setup_car_other">DiPlay は BYD または Geely のヘッドユニットを認識できませんでした。Android 標準の音声ルーティングのまま、すべての設定を表示します。</string>
 </resources>

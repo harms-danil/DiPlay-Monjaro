@@ -629,11 +629,15 @@ object AirPlayPersistence {
             .apply()
     }
 
-    fun loadOemLabel(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_OEM_LABEL, DEFAULT_OEM_LABEL)
-            // iOS hides the car icon without a label.
-            .orEmpty().ifBlank { DEFAULT_OEM_LABEL }
+    fun loadOemLabel(context: Context): String {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_OEM_LABEL, null).orEmpty().trim()
+        // iOS hides the car icon without a label. The old default "BYD" was saved with the other settings,
+        // so it follows the chosen car like an empty label does.
+        return if (stored.isEmpty() || stored == DEFAULT_OEM_LABEL)
+            com.shilapi.xcertplay.setup.CarMake.current(context).carButtonLabel
+        else stored
+    }
 
     fun saveOemLabel(context: Context, oemLabel: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

@@ -1028,7 +1028,14 @@
     <string name="settings_head_unit_adb_howto">开启方法：打开车机的开发者选项，开启“USB 调试”和“网络 ADB”（端口 5555）。然后点按“检查 ADB 访问”，在车机屏幕上勾选“始终允许”并允许 DiPlay。开发者选项通常是隐藏的；在许多车机上，连续点按版本号七次即可显示。</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">选择连接方式，并开启适合您的吉利汽车的功能。</string>
-    <string name="setup_car_geely">DiPlay 已识别吉利 / ECARX 车机，此处无需选择。</string>
+    <string name="setup_car_geely">DiPlay 已识别吉利 / ECARX 车机。如果不对，请在下方选择您的车。</string>
     <string name="setup_car_geely_note">DiLink 版本仅适用于比亚迪车型，因此 DiPlay 保留 Android 默认的声音路由和吉利功能。</string>
     <string name="setup_geely_adb_hint">可选。开启网络 ADB 后，DiPlay 可自行设置所需权限。之后可在“设置 → 连接 → ADB 访问”中找到。</string>
+    <string name="settings_car_make_title">汽车</string>
+    <string name="settings_car_make_description">DiPlay 只显示适用于这辆车的设置。CarPlay 中的车辆按钮会在下次连接时更新。</string>
+    <string name="settings_car_make_detected">此车机看起来是 %1$s。</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">其他汽车</string>
+    <string name="setup_car_make_choose">这是哪款车？</string>
+    <string name="setup_car_other">DiPlay 未识别出比亚迪或吉利车机。将保留 Android 默认的声音路由，并显示所有设置。</string>
 </resources>

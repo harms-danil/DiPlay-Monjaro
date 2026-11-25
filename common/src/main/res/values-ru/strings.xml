@@ -968,7 +968,14 @@
     <string name="settings_head_unit_adb_howto">Чтобы включить, откройте параметры разработчика головного устройства и включите «Отладку по USB» и «ADB по сети» (порт 5555). Затем нажмите «Проверить доступ ADB» и разрешите DiPlay на экране машины, отметив «Всегда разрешать». Параметры разработчика часто скрыты; на многих устройствах они появляются после семи нажатий на номер сборки.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Выберите подключение и включите функции, подходящие вашему Geely.</string>
-    <string name="setup_car_geely">DiPlay определил головное устройство Geely / ECARX. Здесь ничего выбирать не нужно.</string>
+    <string name="setup_car_geely">DiPlay определил головное устройство Geely / ECARX. Если это не так, выберите машину ниже.</string>
     <string name="setup_car_geely_note">Версии DiLink относятся к машинам BYD, поэтому DiPlay оставляет обычную маршрутизацию звука Android и функции Geely.</string>
     <string name="setup_geely_adb_hint">Необязательно. С ADB по сети DiPlay сам настраивает свои разрешения. Это можно сделать позже: Настройки → Подключение → Доступ ADB.</string>
+    <string name="settings_car_make_title">Автомобиль</string>
+    <string name="settings_car_make_description">DiPlay показывает только настройки, которые работают в этой машине. Кнопка машины в CarPlay поменяется при следующем подключении.</string>
+    <string name="settings_car_make_detected">Похоже, это головное устройство %1$s.</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">Другая машина</string>
+    <string name="setup_car_make_choose">Какая у вас машина?</string>
+    <string name="setup_car_other">DiPlay не распознал головное устройство BYD или Geely. Остаётся обычная маршрутизация звука Android, и видны все настройки.</string>
 </resources>

@@ -1071,7 +1071,14 @@
     <string name="settings_head_unit_adb_howto">To turn it on, open the head unit\'s developer options and turn on USB debugging and ADB over network (port 5555). Then tap Check ADB access and allow DiPlay on the car screen with Always allow ticked. Developer options are often hidden; on many head units, tapping the build number seven times shows them.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Choose a connection and turn on the features that suit your Geely.</string>
-    <string name="setup_car_geely">DiPlay recognised a Geely / ECARX head unit. There is nothing to choose here.</string>
+    <string name="setup_car_geely">DiPlay recognised a Geely / ECARX head unit. If that is wrong, choose your car below.</string>
     <string name="setup_car_geely_note">DiLink versions belong to BYD cars, so DiPlay keeps Android\'s own sound routing and the Geely features.</string>
     <string name="setup_geely_adb_hint">Optional. With ADB over the network, DiPlay sets up its own permissions. Find it later in Settings → Connection → ADB access.</string>
+    <string name="settings_car_make_title">Car</string>
+    <string name="settings_car_make_description">DiPlay shows only the settings that work in this car. The CarPlay car button follows it at the next connection.</string>
+    <string name="settings_car_make_detected">This head unit looks like %1$s.</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">Another car</string>
+    <string name="setup_car_make_choose">Which car is this?</string>
+    <string name="setup_car_other">DiPlay did not recognise a BYD or Geely head unit. It keeps Android\'s own sound routing and shows every setting.</string>
 </resources>

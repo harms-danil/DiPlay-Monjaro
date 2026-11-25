@@ -968,7 +968,14 @@
     <string name="settings_head_unit_adb_howto">Para activarlo, abre las opciones de desarrollador de la unidad principal y activa la depuración USB y ADB por red (puerto 5555). Después toca Comprobar acceso ADB y permite DiPlay en la pantalla del coche marcando Permitir siempre. Las opciones de desarrollador suelen estar ocultas; en muchas unidades aparecen al tocar siete veces el número de compilación.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Elige una conexión y activa las funciones adecuadas para tu Geely.</string>
-    <string name="setup_car_geely">DiPlay ha reconocido una unidad principal Geely / ECARX. Aquí no hay nada que elegir.</string>
+    <string name="setup_car_geely">DiPlay ha reconocido una unidad principal Geely / ECARX. Si no es así, elige tu coche abajo.</string>
     <string name="setup_car_geely_note">Las versiones DiLink son de coches BYD, así que DiPlay mantiene el enrutamiento de sonido propio de Android y las funciones de Geely.</string>
     <string name="setup_geely_adb_hint">Opcional. Con ADB por red, DiPlay configura sus propios permisos. Lo encontrarás después en Ajustes → Conexión → Acceso ADB.</string>
+    <string name="settings_car_make_title">Coche</string>
+    <string name="settings_car_make_description">DiPlay muestra solo los ajustes que funcionan en este coche. El botón del coche en CarPlay cambia en la próxima conexión.</string>
+    <string name="settings_car_make_detected">Esta unidad principal parece %1$s.</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">Otro coche</string>
+    <string name="setup_car_make_choose">¿Qué coche es?</string>
+    <string name="setup_car_other">DiPlay no ha reconocido una unidad principal BYD ni Geely. Mantiene el enrutamiento de sonido propio de Android y muestra todos los ajustes.</string>
 </resources>

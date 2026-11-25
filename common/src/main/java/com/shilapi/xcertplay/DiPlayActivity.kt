@@ -92,8 +92,8 @@ import com.shilapi.xcertplay.orchestration.MfiTarget
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
 import com.shilapi.xcertplay.settings.SettingsTheme
 import com.shilapi.xcertplay.settings.SettingsWidgets
+import com.shilapi.xcertplay.setup.CarMake
 import com.shilapi.xcertplay.setup.DiLinkGeneration
-import com.shilapi.xcertplay.setup.GeelyEcarxHeadUnit
 import com.shilapi.xcertplay.setup.SetupGuide
 import com.shilapi.xcertplay.transport.EvChargingConnectors
 import com.shilapi.xcertplay.update.BackgroundUpdateScheduler
@@ -119,6 +119,7 @@ internal enum class SettingsCategory {
 
 /** A settings card. Every entry needs one category in [SettingsInformationArchitecture]; see AGENTS.md. */
 internal enum class SettingsSection {
+    CAR_MAKE,
     CARPLAY_CONTROLS,
     WHEEL_KEYS,
     CONNECTION_SETUP,
@@ -159,6 +160,7 @@ internal object SettingsInformationArchitecture {
         SettingsCategory.AUDIO to setOf(SettingsSection.AUDIO_ROUTING),
         SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.BYD_NAVIGATION),
         SettingsCategory.VEHICLE to setOf(
+            SettingsSection.CAR_MAKE,
             SettingsSection.CARPLAY_CONTROLS,
             SettingsSection.WHEEL_KEYS,
             SettingsSection.CAR_BUTTON,
@@ -173,6 +175,15 @@ internal object SettingsInformationArchitecture {
             SettingsSection.AMBIENT_LIGHTING,
         ),
     )
+
+    /** Cards that only work in another make's car. [CarMake.OTHER] keeps every card. */
+    fun hiddenFor(make: CarMake): Set<SettingsSection> = when (make) {
+        // BYD's ambient lights and its navigation broadcast for the HUD and cluster.
+        CarMake.GEELY -> setOf(SettingsSection.AMBIENT_LIGHTING, SettingsSection.BYD_NAVIGATION)
+        // BYD has its own ADB card.
+        CarMake.BYD -> setOf(SettingsSection.HEAD_UNIT_ADB)
+        CarMake.OTHER -> emptySet()
+    }
 }
 
 /** DiAuto's visual language, with a connection flow for an independent CarPlay receiver. */
@@ -538,6 +549,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     override fun onResume() {
         super.onResume()
+        carMakeCache = null
         WheelKeyService.restoreIfNeeded(this)
         applyFullscreenMode()
         // Returning from another activity can bring the head unit's own density back.
@@ -1213,7 +1225,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         content.addView(readiness, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
         content.addView(button(getString(R.string.setup_guide), false) { openSetupGuide(fromSettings = true) },
             LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(6) })
-        content.addView(label(getString(if (GeelyEcarxHeadUnit.detected(this)) R.string.setup_guide_description_geely
+        content.addView(label(getString(if (carMake() == CarMake.GEELY) R.string.setup_guide_description_geely
             else R.string.setup_guide_description), 14, MUTED).apply {
             setPadding(0, 0, 0, dp(20))
         })
@@ -1744,6 +1756,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun allSettingsSections(content: LinearLayout) {
+        filteredSection(content, SettingsSection.CAR_MAKE,
+            getString(R.string.settings_car_make_title), R.drawable.ic_dp_car, ::carMakeControls)
         filteredSection(content, SettingsSection.CARPLAY_CONTROLS,
             getString(R.string.carplay_controls), R.drawable.ic_dp_controls) { card ->
             val gestureFingers = listOf(0, 2, 3, 4)
@@ -2207,8 +2221,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             getString(R.string.carplay_map_on_instrument_cluster_experimental), R.drawable.ic_dp_dashboard) { card ->
             // DiLink 3 makes its own dashboard display; either DiLink 4 route stops that, so offer them only to
             // turn off, as the setup guide does (#722).
+            // Geely's cluster map opens through the ECARX DIM SDK; BYD's cluster routes do not apply.
             val diLink3 = DiLinkGeneration.current(this) == DiLinkGeneration.DILINK_3
-            if (diLink3) {
+            if (carMake() == CarMake.GEELY) {
+                if (AirPlayPersistence.loadDiLink4ClusterRouteEnabled(this)) clusterRouteConflict(card)
+            } else if (diLink3) {
                 if (AirPlayPersistence.loadDiLink4ClusterRouteEnabled(this)) clusterRouteConflict(card)
             } else {
                 reconnectingToggle(card, getString(R.string.adb_cluster_activity_mode),
@@ -3520,11 +3537,36 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
      * vendor navigation streams 14 or 15, which an ECARX audio policy may route anywhere.
      */
     private fun setupGeneration(): DiLinkGeneration =
-        if (GeelyEcarxHeadUnit.detected(this)) DiLinkGeneration.UNKNOWN
+        if (carMake() != CarMake.BYD) DiLinkGeneration.UNKNOWN
         else DiLinkGeneration.confirmed(this) ?: DiLinkGeneration.detect().generation
+
+    /** BYD, Geely or another car, above the step that belongs to it. */
+    private fun setupCarMakeChoice(content: LinearLayout) {
+        val card = card()
+        card.addView(label(getString(R.string.setup_car_make_choose), 22, TEXT, true))
+        val wide = resources.configuration.screenWidthDp >= 850
+        val choices = if (wide) row() else column()
+        val selected = carMake()
+        CarMake.entries.forEachIndexed { index, make ->
+            val chosen = make == selected
+            choices.addView(button("${if (chosen) "✓  " else ""}${carMakeLabel(make)}", chosen) {
+                if (CarMake.saved(this) != make) chooseCarMake(make)
+            }, if (wide) LinearLayout.LayoutParams(0, dp(60), 1f).apply {
+                topMargin = dp(12); if (index > 0) marginStart = dp(12)
+            } else matchButton(12, 60))
+        }
+        card.addView(choices)
+        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+    }
+
+    private fun setupOtherCarStep(content: LinearLayout) {
+        setupTitle(content, R.string.setup_car_title, getString(R.string.setup_car_other))
+        setupCarMakeChoice(content)
+    }
 
     private fun setupGeelyCarStep(content: LinearLayout) {
         setupTitle(content, R.string.setup_car_title, getString(R.string.setup_car_geely))
+        setupCarMakeChoice(content)
         val card = card()
         card.addView(label(getString(R.string.setup_car_geely_name), 22, READY, true))
         card.addView(label(getString(R.string.setup_car_geely_note), 16, MUTED).apply { setPadding(0, dp(8), 0, 0) })
@@ -3535,7 +3577,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun setupCarStep(content: LinearLayout) {
-        if (GeelyEcarxHeadUnit.detected(this)) return setupGeelyCarStep(content)
+        when (carMake()) {
+            CarMake.GEELY -> return setupGeelyCarStep(content)
+            CarMake.OTHER -> return setupOtherCarStep(content)
+            CarMake.BYD -> Unit
+        }
         val detection = DiLinkGeneration.detect()
         val selected = DiLinkGeneration.confirmed(this) ?: detection.generation
         setupTitle(content, R.string.setup_car_title, when (detection.source) {
@@ -3543,6 +3589,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             DiLinkGeneration.Source.LIKELY -> getString(R.string.setup_car_likely, dilinkLabel(detection.generation))
             DiLinkGeneration.Source.NONE -> getString(R.string.setup_car_unknown)
         })
+        setupCarMakeChoice(content)
         val card = card()
         card.addView(label(getString(R.string.setup_car_choose), 22, TEXT, true))
         val wide = resources.configuration.screenWidthDp >= 850
@@ -3602,8 +3649,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun setupFeaturesStep(content: LinearLayout) {
-        val geely = GeelyEcarxHeadUnit.detected(this)
-        val generation = if (geely) DiLinkGeneration.UNKNOWN else DiLinkGeneration.current(this)
+        val geely = carMake() == CarMake.GEELY
+        val generation = if (carMake() != CarMake.BYD) DiLinkGeneration.UNKNOWN else DiLinkGeneration.current(this)
         // "Suggested for Not sure" names no car; most head units that are not BYD's land here.
         setupTitle(content, R.string.setup_features_title, when {
             geely -> getString(R.string.setup_features_description, getString(R.string.setup_car_geely_name))
@@ -5805,11 +5852,43 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         card.addView(label(getString(R.string.carplay_dock_hint), 14, MUTED).apply { setPadding(0, 0, 0, dp(18)) })
     }
 
+    // Detection reads system properties and SDK classes; filteredSection asks for every card.
+    private var carMakeCache: CarMake? = null
+    private fun carMake(): CarMake = carMakeCache ?: CarMake.current(this).also { carMakeCache = it }
+
+    private fun carMakeLabel(make: CarMake): String = when (make) {
+        CarMake.BYD -> getString(R.string.car_make_byd)
+        CarMake.GEELY -> getString(R.string.setup_car_geely_name)
+        CarMake.OTHER -> getString(R.string.car_make_other)
+    }
+
+    /** Saves the driver's car. The CarPlay car button follows it at the next connection. */
+    private fun chooseCarMake(make: CarMake) {
+        val before = carMake()
+        CarMake.save(this, make)
+        carMakeCache = make
+        if (make != before) markReconnectNeeded()
+        render()
+    }
+
+    private fun carMakeControls(card: LinearLayout) {
+        val makes = CarMake.entries
+        choice(card, getString(R.string.settings_car_make_title), makes.map(::carMakeLabel), makes.indexOf(carMake()),
+            reconnects = false) { chooseCarMake(makes[it]) }
+        card.addView(label(getString(R.string.settings_car_make_description), 14, MUTED))
+        val detected = CarMake.detected(this)
+        if (detected != carMake()) {
+            card.addView(label(getString(R.string.settings_car_make_detected, carMakeLabel(detected)), 14, WARNING).apply {
+                setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0)
+            })
+        }
+    }
+
     private fun carButtonControls(parent: LinearLayout) {
         val custom = AirPlayPersistence.loadCustomAirPlayIconFile(this)?.let { BitmapFactory.decodeFile(it.absolutePath) }
         val preview = row().apply { gravity = Gravity.CENTER_VERTICAL }
         preview.addView(ImageView(this).apply {
-            setImageBitmap(custom ?: BitmapFactory.decodeResource(resources, R.raw.ic_car_home))
+            setImageBitmap(custom ?: BitmapFactory.decodeResource(resources, carMake().carButtonIcon))
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(SURFACE, BORDER)
             clipToOutline = true
@@ -6484,6 +6563,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         build: (LinearLayout) -> Unit,
     ) {
         if (settingsSectionFilter?.contains(key) == false) return
+        if (key in SettingsInformationArchitecture.hiddenFor(carMake())) return
         section(parent, title, icon, build)
     }
     // Routing changes affect the live cluster surface as soon as the host resumes.

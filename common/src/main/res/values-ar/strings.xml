@@ -1017,7 +1017,14 @@
     <string name="settings_head_unit_adb_howto">لتشغيله، افتح خيارات المطوّر في الوحدة الرئيسية وشغّل تصحيح USB و ADB عبر الشبكة (المنفذ 5555). ثم اضغط «التحقق من الوصول عبر ADB» واسمح لـ DiPlay على شاشة السيارة مع تحديد «السماح دائمًا». غالبًا ما تكون خيارات المطوّر مخفية؛ وفي كثير من الوحدات تظهر بعد الضغط على رقم الإصدار سبع مرات.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">اختر طريقة الاتصال وشغّل الميزات المناسبة لسيارة Geely.</string>
-    <string name="setup_car_geely">تعرّف DiPlay على وحدة رئيسية من Geely / ECARX. لا يوجد ما تختاره هنا.</string>
+    <string name="setup_car_geely">تعرّف DiPlay على وحدة رئيسية من Geely / ECARX. إن لم يكن ذلك صحيحًا، فاختر سيارتك أدناه.</string>
     <string name="setup_car_geely_note">إصدارات DiLink خاصة بسيارات BYD، لذلك يُبقي DiPlay توجيه الصوت الافتراضي في Android وميزات Geely.</string>
     <string name="setup_geely_adb_hint">اختياري. مع ADB عبر الشبكة يضبط DiPlay أذوناته بنفسه. ستجده لاحقًا في الإعدادات ← الاتصال ← الوصول عبر ADB.</string>
+    <string name="settings_car_make_title">السيارة</string>
+    <string name="settings_car_make_description">يعرض DiPlay الإعدادات التي تعمل في هذه السيارة فقط. يتغيّر زر السيارة في CarPlay عند الاتصال التالي.</string>
+    <string name="settings_car_make_detected">تبدو هذه الوحدة الرئيسية من %1$s.</string>
+    <string name="car_make_byd" translatable="false">BYD</string>
+    <string name="car_make_other">سيارة أخرى</string>
+    <string name="setup_car_make_choose">ما هي سيارتك؟</string>
+    <string name="setup_car_other">لم يتعرّف DiPlay على وحدة رئيسية من BYD أو Geely. يُبقي توجيه الصوت الافتراضي في Android ويعرض كل الإعدادات.</string>
 </resources>
