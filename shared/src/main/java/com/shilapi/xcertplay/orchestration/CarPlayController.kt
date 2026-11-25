@@ -456,6 +456,9 @@ class CarPlayController(
             debugLog(
                 "AirPlay command type=$type params=${params.keys.sorted().joinToString(",")}",
             )
+            // Which side the iPhone gives the audio and screen to, and its speech and call states: the
+            // evidence for music that the iPhone stops by itself a few seconds after it starts.
+            if (type == "modesChanged") debugLog("AirPlay modes ${params.entries.sortedBy { it.key }.joinToString { "${it.key}=${it.value}" }}")
             if (
                 config.transport == CarPlayTransport.WIRELESS &&
                 !closed &&
