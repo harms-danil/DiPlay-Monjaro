@@ -1081,4 +1081,23 @@
     <string name="car_make_other">Another car</string>
     <string name="setup_car_make_choose">Which car is this?</string>
     <string name="setup_car_other">DiPlay did not recognise a BYD or Geely head unit. It keeps Android\'s own sound routing and shows every setting.</string>
+    <string name="settings_hotspot_block_forwarding">Keep the iPhone\'s internet on cellular (experimental)</string>
+    <string name="settings_hotspot_block_forwarding_description">For a car that also joins the iPhone\'s hotspot. After the car hotspot starts, DiPlay stops the car from passing the iPhone\'s internet through the car and back, so the iPhone uses its cellular data. CarPlay is not affected. Needs ADB access and root on the head unit. Applies at the next connection.</string>
+    <string name="settings_hotspot_rejoin_wifi">Reconnect the car to the iPhone\'s hotspot (experimental)</string>
+    <string name="settings_hotspot_rejoin_wifi_description">If starting the car hotspot turns off the car\'s Wi-Fi, DiPlay turns it back on and reconnects to the saved network, then pauses the Wi-Fi search. Applies at the next connection.</string>
+    <string name="settings_wifi_single_channel_title">One Wi-Fi channel for the car hotspot (experimental)</string>
+    <string name="settings_wifi_single_channel_description">When the car hotspot and the car\'s own Wi-Fi use different channels, the single radio switches between them and CarPlay sound stutters. This sets the Qualcomm Wi-Fi driver to move the hotspot onto the Wi-Fi channel. It changes one value in two head unit system files, keeps the originals and needs ADB access, root and a restart of the head unit. Restore the original before a head unit firmware update.</string>
+    <string name="settings_wifi_single_channel_check">Check</string>
+    <string name="settings_wifi_single_channel_enable">Use one channel</string>
+    <string name="settings_wifi_single_channel_restore">Restore original</string>
+    <string name="settings_wifi_single_channel_unchecked">Not checked yet.</string>
+    <string name="settings_wifi_single_channel_working">Working…</string>
+    <string name="settings_wifi_single_channel_unavailable">No ADB access or no root on this head unit.</string>
+    <string name="settings_wifi_single_channel_no_files">This head unit has no Qualcomm QCA6174 Wi-Fi settings, so the change does not apply.</string>
+    <string name="settings_wifi_single_channel_protected">The head unit protects its system files (verity). DiPlay does not change them.</string>
+    <string name="settings_wifi_single_channel_off">Off: the hotspot and Wi-Fi may use different channels. The change is available.</string>
+    <string name="settings_wifi_single_channel_on">On. Restart the head unit if you have not done so since the change.</string>
+    <string name="settings_wifi_single_channel_other">The driver setting is %1$s. DiPlay changes only the stock value 0.</string>
+    <string name="settings_wifi_single_channel_enable_confirm">DiPlay will change one value in two system files and keep the originals. Restart the head unit afterwards. Continue?</string>
+    <string name="settings_wifi_single_channel_restore_confirm">DiPlay will put the original files back. Restart the head unit afterwards. Continue?</string>
 </resources>

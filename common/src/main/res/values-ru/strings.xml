@@ -978,4 +978,23 @@
     <string name="car_make_other">Другая машина</string>
     <string name="setup_car_make_choose">Какая у вас машина?</string>
     <string name="setup_car_other">DiPlay не распознал головное устройство BYD или Geely. Остаётся обычная маршрутизация звука Android, и видны все настройки.</string>
+    <string name="settings_hotspot_block_forwarding">Оставлять интернет iPhone на сотовой сети (экспериментально)</string>
+    <string name="settings_hotspot_block_forwarding_description">Для машины, которая также подключается к точке доступа iPhone. После запуска точки доступа машины DiPlay запрещает гонять интернет iPhone через машину и обратно, поэтому iPhone пользуется сотовой сетью. На CarPlay не влияет. Нужны доступ ADB и root на головном устройстве. Применяется при следующем подключении.</string>
+    <string name="settings_hotspot_rejoin_wifi">Переподключать машину к точке доступа iPhone (экспериментально)</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Если запуск точки доступа машины выключает Wi-Fi машины, DiPlay включает его снова и переподключается к сохранённой сети, а затем приостанавливает поиск Wi-Fi. Применяется при следующем подключении.</string>
+    <string name="settings_wifi_single_channel_title">Один канал Wi-Fi для точки доступа (экспериментально)</string>
+    <string name="settings_wifi_single_channel_description">Когда точка доступа машины и её собственный Wi-Fi работают на разных каналах, единственный радиомодуль переключается между ними, и звук CarPlay заикается. Эта настройка велит драйверу Wi-Fi Qualcomm переводить точку доступа на канал Wi-Fi. Она меняет одно значение в двух системных файлах головного устройства, сохраняет оригиналы, требует доступ ADB, root и перезагрузку головного устройства. Перед обновлением прошивки головного устройства верните оригинал.</string>
+    <string name="settings_wifi_single_channel_check">Проверить</string>
+    <string name="settings_wifi_single_channel_enable">Включить один канал</string>
+    <string name="settings_wifi_single_channel_restore">Вернуть как было</string>
+    <string name="settings_wifi_single_channel_unchecked">Ещё не проверено.</string>
+    <string name="settings_wifi_single_channel_working">Выполняется…</string>
+    <string name="settings_wifi_single_channel_unavailable">Нет доступа ADB или root на этом головном устройстве.</string>
+    <string name="settings_wifi_single_channel_no_files">На этом головном устройстве нет настроек Wi-Fi Qualcomm QCA6174, изменение не подходит.</string>
+    <string name="settings_wifi_single_channel_protected">Головное устройство защищает свои системные файлы (verity). DiPlay их не меняет.</string>
+    <string name="settings_wifi_single_channel_off">Выключено: точка доступа и Wi-Fi могут работать на разных каналах. Изменение доступно.</string>
+    <string name="settings_wifi_single_channel_on">Включено. Перезагрузите головное устройство, если ещё не делали этого после изменения.</string>
+    <string name="settings_wifi_single_channel_other">Значение в драйвере: %1$s. DiPlay меняет только стандартное значение 0.</string>
+    <string name="settings_wifi_single_channel_enable_confirm">DiPlay изменит одно значение в двух системных файлах и сохранит оригиналы. После этого перезагрузите головное устройство. Продолжить?</string>
+    <string name="settings_wifi_single_channel_restore_confirm">DiPlay вернёт исходные файлы. После этого перезагрузите головное устройство. Продолжить?</string>
 </resources>

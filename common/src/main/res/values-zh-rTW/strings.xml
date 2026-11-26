@@ -1038,4 +1038,23 @@
     <string name="car_make_other">其他汽車</string>
     <string name="setup_car_make_choose">這是哪款車？</string>
     <string name="setup_car_other">DiPlay 未辨識出比亞迪或吉利車機。將保留 Android 預設的聲音路由，並顯示所有設定。</string>
+    <string name="settings_hotspot_block_forwarding">讓 iPhone 的網際網路保持使用行動網路（實驗性）</string>
+    <string name="settings_hotspot_block_forwarding_description">適用於同時連接 iPhone 個人熱點的汽車。汽車熱點啟動後，DiPlay 會阻止 iPhone 的網際網路流量經汽車繞回，讓 iPhone 使用行動數據。不影響 CarPlay。需要車機的 ADB 存取和 root 權限。下次連線時生效。</string>
+    <string name="settings_hotspot_rejoin_wifi">將汽車重新連接到 iPhone 個人熱點（實驗性）</string>
+    <string name="settings_hotspot_rejoin_wifi_description">如果啟動汽車熱點會關閉汽車的 Wi-Fi，DiPlay 會重新開啟 Wi-Fi 並重新連接到已儲存的網路，然後暫停 Wi-Fi 搜尋。下次連線時生效。</string>
+    <string name="settings_wifi_single_channel_title">熱點使用單一 Wi-Fi 頻道（實驗性）</string>
+    <string name="settings_wifi_single_channel_description">當汽車熱點與汽車本身的 Wi-Fi 使用不同頻道時，唯一的射頻會在兩者之間切換，導致 CarPlay 聲音斷斷續續。此設定讓高通 Wi-Fi 驅動程式把熱點移到 Wi-Fi 所在頻道。它會修改車機兩個系統檔案中的一個值並保留原檔案，需要 ADB 存取、root 權限並重新啟動車機。更新車機韌體前請還原原檔案。</string>
+    <string name="settings_wifi_single_channel_check">檢查</string>
+    <string name="settings_wifi_single_channel_enable">使用單一頻道</string>
+    <string name="settings_wifi_single_channel_restore">還原原狀</string>
+    <string name="settings_wifi_single_channel_unchecked">尚未檢查。</string>
+    <string name="settings_wifi_single_channel_working">正在執行…</string>
+    <string name="settings_wifi_single_channel_unavailable">此車機沒有 ADB 存取或 root 權限。</string>
+    <string name="settings_wifi_single_channel_no_files">此車機沒有高通 QCA6174 Wi-Fi 設定，因此不適用此變更。</string>
+    <string name="settings_wifi_single_channel_protected">車機保護其系統檔案（verity）。DiPlay 不會修改它們。</string>
+    <string name="settings_wifi_single_channel_off">已關閉：熱點和 Wi-Fi 可能使用不同頻道。可以進行變更。</string>
+    <string name="settings_wifi_single_channel_on">已開啟。如果變更後尚未重新啟動車機，請重新啟動。</string>
+    <string name="settings_wifi_single_channel_other">驅動程式設定為 %1$s。DiPlay 只修改預設值 0。</string>
+    <string name="settings_wifi_single_channel_enable_confirm">DiPlay 將修改兩個系統檔案中的一個值並保留原檔案。之後請重新啟動車機。是否繼續？</string>
+    <string name="settings_wifi_single_channel_restore_confirm">DiPlay 將還原原始檔案。之後請重新啟動車機。是否繼續？</string>
 </resources>

@@ -1074,4 +1074,23 @@
     <string name="car_make_other">다른 차량</string>
     <string name="setup_car_make_choose">어떤 차량인가요?</string>
     <string name="setup_car_other">DiPlay가 BYD 또는 Geely 헤드 유닛을 인식하지 못했습니다. Android 기본 오디오 라우팅을 유지하고 모든 설정을 표시합니다.</string>
+    <string name="settings_hotspot_block_forwarding">iPhone 인터넷을 셀룰러로 유지 (실험 기능)</string>
+    <string name="settings_hotspot_block_forwarding_description">iPhone 개인용 핫스팟에도 연결하는 차량용입니다. 차량 핫스팟이 시작된 후 DiPlay는 iPhone 인터넷이 차량을 거쳐 되돌아가지 않도록 막아 iPhone이 셀룰러 데이터를 사용하게 합니다. CarPlay에는 영향이 없습니다. 헤드 유닛의 ADB 액세스와 root가 필요합니다. 다음 연결 때 적용됩니다.</string>
+    <string name="settings_hotspot_rejoin_wifi">차량을 iPhone 개인용 핫스팟에 다시 연결 (실험 기능)</string>
+    <string name="settings_hotspot_rejoin_wifi_description">차량 핫스팟을 시작할 때 차량의 Wi-Fi가 꺼지면 DiPlay가 Wi-Fi를 다시 켜고 저장된 네트워크에 다시 연결한 뒤 Wi-Fi 검색을 일시 중지합니다. 다음 연결 때 적용됩니다.</string>
+    <string name="settings_wifi_single_channel_title">핫스팟에 Wi-Fi 채널 하나 사용 (실험 기능)</string>
+    <string name="settings_wifi_single_channel_description">차량 핫스팟과 차량 자체 Wi-Fi가 서로 다른 채널을 쓰면 하나뿐인 무선 모듈이 둘 사이를 오가며 CarPlay 소리가 끊깁니다. 이 설정은 Qualcomm Wi-Fi 드라이버가 핫스팟을 Wi-Fi 채널로 옮기도록 합니다. 헤드 유닛의 시스템 파일 두 개에서 값 하나를 바꾸고 원본을 보관하며, ADB 액세스, root, 헤드 유닛 재시작이 필요합니다. 헤드 유닛 펌웨어를 업데이트하기 전에 원본으로 되돌리세요.</string>
+    <string name="settings_wifi_single_channel_check">확인</string>
+    <string name="settings_wifi_single_channel_enable">채널 하나 사용</string>
+    <string name="settings_wifi_single_channel_restore">원래대로 복원</string>
+    <string name="settings_wifi_single_channel_unchecked">아직 확인하지 않았습니다.</string>
+    <string name="settings_wifi_single_channel_working">실행 중…</string>
+    <string name="settings_wifi_single_channel_unavailable">이 헤드 유닛에는 ADB 액세스 또는 root가 없습니다.</string>
+    <string name="settings_wifi_single_channel_no_files">이 헤드 유닛에는 Qualcomm QCA6174 Wi-Fi 설정이 없어 변경이 적용되지 않습니다.</string>
+    <string name="settings_wifi_single_channel_protected">헤드 유닛이 시스템 파일을 보호합니다(verity). DiPlay는 변경하지 않습니다.</string>
+    <string name="settings_wifi_single_channel_off">꺼짐: 핫스팟과 Wi-Fi가 서로 다른 채널을 쓸 수 있습니다. 변경할 수 있습니다.</string>
+    <string name="settings_wifi_single_channel_on">켜짐. 변경 후 아직 재시작하지 않았다면 헤드 유닛을 재시작하세요.</string>
+    <string name="settings_wifi_single_channel_other">드라이버 설정은 %1$s입니다. DiPlay는 기본값 0만 변경합니다.</string>
+    <string name="settings_wifi_single_channel_enable_confirm">DiPlay가 시스템 파일 두 개에서 값 하나를 바꾸고 원본을 보관합니다. 그런 다음 헤드 유닛을 재시작하세요. 계속할까요?</string>
+    <string name="settings_wifi_single_channel_restore_confirm">DiPlay가 원본 파일을 되돌립니다. 그런 다음 헤드 유닛을 재시작하세요. 계속할까요?</string>
 </resources>

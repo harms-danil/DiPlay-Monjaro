@@ -92,6 +92,7 @@ import com.shilapi.xcertplay.orchestration.MfiTarget
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
 import com.shilapi.xcertplay.settings.SettingsTheme
 import com.shilapi.xcertplay.settings.SettingsWidgets
+import com.shilapi.xcertplay.network.WifiSingleChannel.State as WifiSingleChannelState
 import com.shilapi.xcertplay.setup.CarMake
 import com.shilapi.xcertplay.setup.DiLinkGeneration
 import com.shilapi.xcertplay.setup.SetupGuide
@@ -132,6 +133,7 @@ internal enum class SettingsSection {
     EXPERIMENTAL_DISPLAY,
     ADVANCED_MEDIA,
     AMBIENT_LIGHTING,
+    WIFI_SINGLE_CHANNEL,
     CAR_BUTTON,
     AUDIO_ROUTING,
     NAVIGATION_WHEEL,
@@ -173,6 +175,7 @@ internal object SettingsInformationArchitecture {
             SettingsSection.ADVANCED_MEDIA,
             SettingsSection.NAVIGATION_WHEEL,
             SettingsSection.AMBIENT_LIGHTING,
+            SettingsSection.WIFI_SINGLE_CHANNEL,
         ),
     )
 
@@ -180,8 +183,8 @@ internal object SettingsInformationArchitecture {
     fun hiddenFor(make: CarMake): Set<SettingsSection> = when (make) {
         // BYD's ambient lights and its navigation broadcast for the HUD and cluster.
         CarMake.GEELY -> setOf(SettingsSection.AMBIENT_LIGHTING, SettingsSection.BYD_NAVIGATION)
-        // BYD has its own ADB card.
-        CarMake.BYD -> setOf(SettingsSection.HEAD_UNIT_ADB)
+        // BYD has its own ADB card, and its Wi-Fi is not the Qualcomm QCA6174 the single channel changes.
+        CarMake.BYD -> setOf(SettingsSection.HEAD_UNIT_ADB, SettingsSection.WIFI_SINGLE_CHANNEL)
         CarMake.OTHER -> emptySet()
     }
 }
@@ -282,6 +285,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var carButtonCard: LinearLayout? = null
     private var bydAdbControls: LinearLayout? = null
     private var headUnitAdbAccess: LocalAdb.Access? = null
+    private var wifiSingleChannelCheck: com.shilapi.xcertplay.network.WifiSingleChannel.Check? = null
+    private var wifiSingleChannelBusy = false
     private var headUnitAdbChecking = false
     private var headUnitAdbAsking = false
     internal var headUnitAdbProbe: (Context, Boolean) -> LocalAdb.Access = { context, mayAsk ->
@@ -2018,6 +2023,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
             }
         }
+        filteredSection(content, SettingsSection.WIFI_SINGLE_CHANNEL,
+            getString(R.string.settings_wifi_single_channel_title), R.drawable.ic_dp_connection, ::wifiSingleChannelControls)
         // Opt-in controls that can cost sound or video on some head units.
         filteredSection(content, SettingsSection.ADVANCED_MEDIA,
             getString(R.string.settings_advanced_media), R.drawable.ic_dp_advanced) { card ->
@@ -2964,6 +2971,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 card.addView(button(getString(R.string.settings_write_settings_allow), false) { openWriteSettingsAccess() },
                     matchButton(8, 54))
             }
+            // For a car that also joins the iPhone's hotspot for its own internet; both need the next connection.
+            toggle(card, getString(R.string.settings_hotspot_block_forwarding),
+                getString(R.string.settings_hotspot_block_forwarding_description),
+                com.shilapi.xcertplay.network.CarHotspotCompanion.blockForwarding(this)) {
+                com.shilapi.xcertplay.network.CarHotspotCompanion.setBlockForwarding(this, it)
+                markReconnectNeeded()
+            }
+            toggle(card, getString(R.string.settings_hotspot_rejoin_wifi),
+                getString(R.string.settings_hotspot_rejoin_wifi_description),
+                com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(this)) {
+                com.shilapi.xcertplay.network.CarHotspotCompanion.setRejoinWifi(this, it)
+                markReconnectNeeded()
+            }
         }
     }
 
@@ -3016,6 +3036,74 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
             }
         }
+    }
+
+    /** Check first; the change and the restore are offered only where the check allows them. */
+    private fun wifiSingleChannelControls(card: LinearLayout) {
+        val single = com.shilapi.xcertplay.network.WifiSingleChannel
+        card.addView(label(getString(R.string.settings_wifi_single_channel_description), 16, MUTED))
+        if (searchIndexSink != null) return
+        val check = wifiSingleChannelCheck
+        val status = when {
+            wifiSingleChannelBusy -> getString(R.string.settings_wifi_single_channel_working)
+            check == null -> getString(R.string.settings_wifi_single_channel_unchecked)
+            else -> when (check.state) {
+                WifiSingleChannelState.UNAVAILABLE -> getString(R.string.settings_wifi_single_channel_unavailable)
+                WifiSingleChannelState.NO_FILES -> getString(R.string.settings_wifi_single_channel_no_files)
+                WifiSingleChannelState.PROTECTED -> getString(R.string.settings_wifi_single_channel_protected)
+                WifiSingleChannelState.OFF -> getString(R.string.settings_wifi_single_channel_off)
+                WifiSingleChannelState.ON -> getString(R.string.settings_wifi_single_channel_on)
+                WifiSingleChannelState.OTHER -> getString(R.string.settings_wifi_single_channel_other, check.values)
+            }
+        }
+        val color = when {
+            wifiSingleChannelBusy || check == null -> MUTED
+            check.state == WifiSingleChannelState.ON -> READY
+            check.state == WifiSingleChannelState.OFF -> TEXT
+            else -> WARNING
+        }
+        card.addView(label(status, 14, color).apply { setPadding(0, dp(12), 0, 0) })
+        card.addView(button(getString(R.string.settings_wifi_single_channel_check), false) {
+            runWifiSingleChannel { app, log -> single.check(app, log) }
+        }.apply { isEnabled = !wifiSingleChannelBusy }, matchButton(10, 56))
+        if (!wifiSingleChannelBusy && check?.state == WifiSingleChannelState.OFF) {
+            card.addView(button(getString(R.string.settings_wifi_single_channel_enable), false) {
+                confirmWifiSingleChannel(R.string.settings_wifi_single_channel_enable,
+                    R.string.settings_wifi_single_channel_enable_confirm) { app, log -> single.enable(app, log) }
+            }, matchButton(8, 56))
+        }
+        if (!wifiSingleChannelBusy && check != null && check.backup && check.state != WifiSingleChannelState.UNAVAILABLE) {
+            card.addView(button(getString(R.string.settings_wifi_single_channel_restore), false) {
+                confirmWifiSingleChannel(R.string.settings_wifi_single_channel_restore,
+                    R.string.settings_wifi_single_channel_restore_confirm) { app, log -> single.restore(app, log) }
+            }, matchButton(8, 56))
+        }
+    }
+
+    private fun confirmWifiSingleChannel(title: Int, message: Int,
+        action: (Context, (String) -> Unit) -> com.shilapi.xcertplay.network.WifiSingleChannel.Check) {
+        appDialogBuilder().setTitle(getString(title)).setMessage(getString(message))
+            .setPositiveButton(getString(title)) { _, _ -> runWifiSingleChannel(action) }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
+    private fun runWifiSingleChannel(
+        action: (Context, (String) -> Unit) -> com.shilapi.xcertplay.network.WifiSingleChannel.Check,
+    ) {
+        if (wifiSingleChannelBusy) return
+        wifiSingleChannelBusy = true
+        render()
+        val app = applicationContext
+        Thread({
+            val result = action(app) { Log.i("DiPlay-WifiScc", it) }
+            runOnUiThread {
+                wifiSingleChannelBusy = false
+                wifiSingleChannelCheck = result
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (page == "settings") render()
+            }
+        }, "diplay-wifi-single-channel").start()
     }
 
     private fun headUnitAdbStatusText(access: LocalAdb.Access): String = getString(when (access) {

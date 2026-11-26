@@ -1354,7 +1354,7 @@ class CarPlayController(
             if (isStaleWirelessRun(generation)) {
                 return
             }
-            pauseWifiScans(hotspotInfo.backend)
+            startHotspotCompanions(generation, hotspotInfo)
             val startedHotspot = hotspot
             wirelessConnectionProof.begin(generation) {
                 if (!isStaleWirelessRun(generation)) startedHotspot?.onCarPlayConfirmed()
@@ -2605,6 +2605,28 @@ class CarPlayController(
                 failure,
             )
         }
+    }
+
+    /**
+     * Opt-in steps for a car that also joins the iPhone's hotspot; see [CarHotspotCompanion]. They run off the
+     * startup path. The Wi-Fi scan pause waits for the rejoin: with automatic joining paused, the car would
+     * not find the iPhone's hotspot again.
+     */
+    private fun startHotspotCompanions(generation: Int, info: WirelessHotspotInfo) {
+        val manualHotspot = info.backend == WirelessHotspotBackend.MANUAL_HOTSPOT
+        val block = manualHotspot && com.shilapi.xcertplay.network.CarHotspotCompanion.blockForwarding(appContext)
+        val rejoin = manualHotspot && com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(appContext)
+        if (!block && !rejoin) {
+            pauseWifiScans(info.backend)
+            return
+        }
+        Thread({
+            val log: (String) -> Unit = { if (!isStaleWirelessRun(generation)) debugLog("generation=$generation $it") }
+            if (block) com.shilapi.xcertplay.network.CarHotspotCompanion.applyForwardBlock(appContext, info.interfaceName, log)
+            if (rejoin) com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(appContext,
+                cancelled = { isStaleWirelessRun(generation) }, log = log)
+            if (!isStaleWirelessRun(generation)) pauseWifiScans(info.backend)
+        }, "diplay-hotspot-companion").apply { isDaemon = true }.start()
     }
 
     private fun isStaleWirelessRun(generation: Int): Boolean =

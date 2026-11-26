@@ -1068,4 +1068,23 @@
     <string name="car_make_other">Un\'altra auto</string>
     <string name="setup_car_make_choose">Che auto è?</string>
     <string name="setup_car_other">DiPlay non ha riconosciuto un\'unità principale BYD o Geely. Mantiene l\'instradamento audio di Android e mostra tutte le impostazioni.</string>
+    <string name="settings_hotspot_block_forwarding">Mantieni internet dell\'iPhone sulla rete cellulare (sperimentale)</string>
+    <string name="settings_hotspot_block_forwarding_description">Per un\'auto che si collega anche all\'hotspot dell\'iPhone. Dopo l\'avvio dell\'hotspot dell\'auto, DiPlay impedisce che internet dell\'iPhone passi dall\'auto e torni indietro, così l\'iPhone usa i dati cellulari. Non influisce su CarPlay. Richiede accesso ADB e root sull\'unità principale. Si applica alla prossima connessione.</string>
+    <string name="settings_hotspot_rejoin_wifi">Ricollega l\'auto all\'hotspot dell\'iPhone (sperimentale)</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Se l\'avvio dell\'hotspot dell\'auto spegne il Wi-Fi dell\'auto, DiPlay lo riaccende e si ricollega alla rete salvata, poi sospende la ricerca Wi-Fi. Si applica alla prossima connessione.</string>
+    <string name="settings_wifi_single_channel_title">Un canale Wi-Fi per l\'hotspot (sperimentale)</string>
+    <string name="settings_wifi_single_channel_description">Quando l\'hotspot dell\'auto e il Wi-Fi dell\'auto usano canali diversi, l\'unica radio passa dall\'uno all\'altro e l\'audio di CarPlay si interrompe. Questa impostazione fa spostare al driver Wi-Fi Qualcomm l\'hotspot sul canale del Wi-Fi. Cambia un valore in due file di sistema dell\'unità principale, conserva gli originali e richiede accesso ADB, root e il riavvio dell\'unità principale. Ripristina l\'originale prima di aggiornare il firmware dell\'unità principale.</string>
+    <string name="settings_wifi_single_channel_check">Controlla</string>
+    <string name="settings_wifi_single_channel_enable">Usa un canale</string>
+    <string name="settings_wifi_single_channel_restore">Ripristina originale</string>
+    <string name="settings_wifi_single_channel_unchecked">Non ancora controllato.</string>
+    <string name="settings_wifi_single_channel_working">In corso…</string>
+    <string name="settings_wifi_single_channel_unavailable">Nessun accesso ADB o root su questa unità principale.</string>
+    <string name="settings_wifi_single_channel_no_files">Questa unità principale non ha impostazioni Wi-Fi Qualcomm QCA6174, quindi la modifica non si applica.</string>
+    <string name="settings_wifi_single_channel_protected">L\'unità principale protegge i propri file di sistema (verity). DiPlay non li modifica.</string>
+    <string name="settings_wifi_single_channel_off">Disattivato: hotspot e Wi-Fi possono usare canali diversi. La modifica è disponibile.</string>
+    <string name="settings_wifi_single_channel_on">Attivato. Riavvia l\'unità principale se non l\'hai fatto dopo la modifica.</string>
+    <string name="settings_wifi_single_channel_other">Il valore del driver è %1$s. DiPlay modifica solo il valore predefinito 0.</string>
+    <string name="settings_wifi_single_channel_enable_confirm">DiPlay modificherà un valore in due file di sistema e conserverà gli originali. Poi riavvia l\'unità principale. Continuare?</string>
+    <string name="settings_wifi_single_channel_restore_confirm">DiPlay ripristinerà i file originali. Poi riavvia l\'unità principale. Continuare?</string>
 </resources>

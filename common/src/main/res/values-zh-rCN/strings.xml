@@ -1038,4 +1038,23 @@
     <string name="car_make_other">其他汽车</string>
     <string name="setup_car_make_choose">这是哪款车？</string>
     <string name="setup_car_other">DiPlay 未识别出比亚迪或吉利车机。将保留 Android 默认的声音路由，并显示所有设置。</string>
+    <string name="settings_hotspot_block_forwarding">让 iPhone 的互联网保持使用蜂窝网络（实验性）</string>
+    <string name="settings_hotspot_block_forwarding_description">适用于同时连接 iPhone 个人热点的汽车。汽车热点启动后，DiPlay 会阻止 iPhone 的互联网流量经汽车绕回，使 iPhone 使用蜂窝数据。不影响 CarPlay。需要车机的 ADB 访问和 root 权限。下次连接时生效。</string>
+    <string name="settings_hotspot_rejoin_wifi">将汽车重新连接到 iPhone 个人热点（实验性）</string>
+    <string name="settings_hotspot_rejoin_wifi_description">如果启动汽车热点会关闭汽车的 Wi-Fi，DiPlay 会重新打开 Wi-Fi 并重新连接到已保存的网络，然后暂停 Wi-Fi 搜索。下次连接时生效。</string>
+    <string name="settings_wifi_single_channel_title">热点使用单一 Wi-Fi 信道（实验性）</string>
+    <string name="settings_wifi_single_channel_description">当汽车热点与汽车自身的 Wi-Fi 使用不同信道时，唯一的射频会在两者之间切换，导致 CarPlay 声音卡顿。此设置让高通 Wi-Fi 驱动把热点移到 Wi-Fi 所在信道。它会修改车机两个系统文件中的一个值并保留原文件，需要 ADB 访问、root 权限并重启车机。更新车机固件前请恢复原文件。</string>
+    <string name="settings_wifi_single_channel_check">检查</string>
+    <string name="settings_wifi_single_channel_enable">使用单一信道</string>
+    <string name="settings_wifi_single_channel_restore">恢复原样</string>
+    <string name="settings_wifi_single_channel_unchecked">尚未检查。</string>
+    <string name="settings_wifi_single_channel_working">正在执行…</string>
+    <string name="settings_wifi_single_channel_unavailable">此车机没有 ADB 访问或 root 权限。</string>
+    <string name="settings_wifi_single_channel_no_files">此车机没有高通 QCA6174 Wi-Fi 设置，因此不适用此更改。</string>
+    <string name="settings_wifi_single_channel_protected">车机保护其系统文件（verity）。DiPlay 不会修改它们。</string>
+    <string name="settings_wifi_single_channel_off">已关闭：热点和 Wi-Fi 可能使用不同信道。可以进行更改。</string>
+    <string name="settings_wifi_single_channel_on">已开启。如果更改后还未重启车机，请重启。</string>
+    <string name="settings_wifi_single_channel_other">驱动设置为 %1$s。DiPlay 只修改默认值 0。</string>
+    <string name="settings_wifi_single_channel_enable_confirm">DiPlay 将修改两个系统文件中的一个值并保留原文件。之后请重启车机。是否继续？</string>
+    <string name="settings_wifi_single_channel_restore_confirm">DiPlay 将恢复原始文件。之后请重启车机。是否继续？</string>
 </resources>

@@ -1066,4 +1066,23 @@
     <string name="car_make_other">Başka bir araç</string>
     <string name="setup_car_make_choose">Bu hangi araç?</string>
     <string name="setup_car_other">DiPlay bir BYD veya Geely ana ünitesi tanımadı. Android\'in kendi ses yönlendirmesini korur ve tüm ayarları gösterir.</string>
+    <string name="settings_hotspot_block_forwarding">iPhone\'un internetini hücresel ağda tut (deneysel)</string>
+    <string name="settings_hotspot_block_forwarding_description">iPhone\'un erişim noktasına da bağlanan araçlar için. Araç erişim noktası başladıktan sonra DiPlay, iPhone\'un internetinin araç üzerinden geçip geri dönmesini engeller; böylece iPhone hücresel verisini kullanır. CarPlay etkilenmez. Ana ünitede ADB erişimi ve root gerekir. Bir sonraki bağlantıda uygulanır.</string>
+    <string name="settings_hotspot_rejoin_wifi">Aracı iPhone\'un erişim noktasına yeniden bağla (deneysel)</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Araç erişim noktasını başlatmak aracın Wi-Fi\'ını kapatırsa DiPlay onu yeniden açar ve kayıtlı ağa yeniden bağlanır, ardından Wi-Fi aramasını duraklatır. Bir sonraki bağlantıda uygulanır.</string>
+    <string name="settings_wifi_single_channel_title">Erişim noktası için tek Wi-Fi kanalı (deneysel)</string>
+    <string name="settings_wifi_single_channel_description">Araç erişim noktası ile aracın kendi Wi-Fi\'ı farklı kanallarda çalıştığında tek radyo bunlar arasında geçiş yapar ve CarPlay sesi takılır. Bu ayar, Qualcomm Wi-Fi sürücüsünün erişim noktasını Wi-Fi kanalına taşımasını sağlar. Ana ünitenin iki sistem dosyasında bir değeri değiştirir, orijinalleri saklar; ADB erişimi, root ve ana ünitenin yeniden başlatılmasını gerektirir. Ana ünite yazılım güncellemesinden önce orijinali geri yükleyin.</string>
+    <string name="settings_wifi_single_channel_check">Kontrol et</string>
+    <string name="settings_wifi_single_channel_enable">Tek kanal kullan</string>
+    <string name="settings_wifi_single_channel_restore">Orijinali geri yükle</string>
+    <string name="settings_wifi_single_channel_unchecked">Henüz kontrol edilmedi.</string>
+    <string name="settings_wifi_single_channel_working">Çalışıyor…</string>
+    <string name="settings_wifi_single_channel_unavailable">Bu ana ünitede ADB erişimi veya root yok.</string>
+    <string name="settings_wifi_single_channel_no_files">Bu ana ünitede Qualcomm QCA6174 Wi-Fi ayarları yok, bu yüzden değişiklik uygulanmaz.</string>
+    <string name="settings_wifi_single_channel_protected">Ana ünite sistem dosyalarını koruyor (verity). DiPlay bunları değiştirmez.</string>
+    <string name="settings_wifi_single_channel_off">Kapalı: erişim noktası ve Wi-Fi farklı kanallar kullanabilir. Değişiklik kullanılabilir.</string>
+    <string name="settings_wifi_single_channel_on">Açık. Değişiklikten sonra yapmadıysanız ana üniteyi yeniden başlatın.</string>
+    <string name="settings_wifi_single_channel_other">Sürücü ayarı %1$s. DiPlay yalnızca varsayılan 0 değerini değiştirir.</string>
+    <string name="settings_wifi_single_channel_enable_confirm">DiPlay iki sistem dosyasında bir değeri değiştirecek ve orijinalleri saklayacak. Ardından ana üniteyi yeniden başlatın. Devam edilsin mi?</string>
+    <string name="settings_wifi_single_channel_restore_confirm">DiPlay orijinal dosyaları geri koyacak. Ardından ana üniteyi yeniden başlatın. Devam edilsin mi?</string>
 </resources>
