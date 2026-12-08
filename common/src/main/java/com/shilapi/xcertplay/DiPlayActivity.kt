@@ -2178,6 +2178,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             musicBufferChoice(card, wireless = false)
             toggle(card, getString(R.string.settings_call_speakerphone), getString(R.string.settings_call_speakerphone_description),
                 AirPlayPersistence.loadCallSpeakerphone(this)) { AirPlayPersistence.saveCallSpeakerphone(this, it) }
+            // Read when each call starts, so it needs no reconnect.
+            toggle(card, getString(R.string.settings_call_music_pause), getString(R.string.settings_call_music_pause_description),
+                com.shilapi.xcertplay.media.CallMusicPause.enabled(this)) {
+                com.shilapi.xcertplay.media.CallMusicPause.setEnabled(this, it)
+            }
         }
         filteredSection(content, SettingsSection.NAVIGATION_WHEEL,
             getString(R.string.settings_navigation_wheel_volume), R.drawable.ic_dp_audio) { card ->

@@ -12,6 +12,7 @@ import com.geely.lib.oneosapi.input.IInputListener
 import com.geely.lib.oneosapi.input.IInputManager
 import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.network.GeelyHeadUnit
+import com.shilapi.xcertplay.setup.GeelyEcarxHeadUnit
 
 /**
  * Geely/Lynk steering-wheel media keys.
@@ -30,7 +31,10 @@ import com.shilapi.xcertplay.network.GeelyHeadUnit
  * code and cannot be intercepted from here; disable HiCar over ADB if Siri should answer instead
  * (see docs/COMPATIBILITY.md).
  *
- * Silently does nothing off this head unit ([GeelyHeadUnit.detected]).
+ * Silently does nothing off a Geely head unit. The service was found on the FX11 ([GeelyHeadUnit]); the
+ * Monjaro KX11 ([GeelyEcarxHeadUnit]) is tried too, and the diagnostic report's wheel key lines say
+ * whether it has the service, which key codes it registered and which keys arrived (2026-12-08: the
+ * Monjaro's wheel skip keys did nothing in CarPlay).
  */
 internal object GeelyWheelKeys {
     private const val TAG = "DiPlay-GeelyWheel"
@@ -48,7 +52,7 @@ internal object GeelyWheelKeys {
     /** Binds while a CarPlay session is active; safe to call repeatedly. */
     @Synchronized
     fun start(context: Context) {
-        if (!GeelyHeadUnit.detected) return
+        if (!GeelyHeadUnit.detected && !GeelyEcarxHeadUnit.detected(context)) return
         appContext = context.applicationContext
         if (bound) return
         bindLocked()
@@ -75,7 +79,17 @@ internal object GeelyWheelKeys {
         bound = runCatching { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
             .getOrDefault(false)
         Log.i(TAG, "bind geely input service requested=$bound")
+        WheelKeyLog.note("geely wheel: input service bind=$bound" +
+            if (bound) "" else " inputPackages=${inputPackages(context)}")
     }
+
+    /** What the car has instead when its input service is missing: installed packages named for input or keys. */
+    private fun inputPackages(context: Context): String = runCatching {
+        @Suppress("DEPRECATION")
+        context.packageManager.getInstalledPackages(0).map { it.packageName }
+            .filter { name -> listOf("input", "keyevent", "steer", "wheel").any { name.lowercase().contains(it) } }
+            .sorted().joinToString(",").ifEmpty { "none" }
+    }.getOrDefault("unknown")
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -84,6 +98,7 @@ internal object GeelyWheelKeys {
             val registered = object : IInputListener.Stub() {
                 override fun onKeyCodeEvent(keyCode: Int, event: Int, softKeyFunction: Int) {}
                 override fun onShortClick(keyCode: Int, softKeyFunction: Int) {
+                    WheelKeyLog.note("geely wheel: key $keyCode func=$softKeyFunction")
                     forward(keyCode)
                 }
                 override fun onHoldingPressStarted(keyCode: Int, softKeyFunction: Int) {}
@@ -113,8 +128,14 @@ internal object GeelyWheelKeys {
                 input.registerListener(registered, context.packageName, codes)
                 codes
             }
-                .onSuccess { Log.i(TAG, "registered for wheel key codes=${it.joinToString()}") }
-                .onFailure { Log.w(TAG, "registerListener failed", it) }
+                .onSuccess {
+                    Log.i(TAG, "registered for wheel key codes=${it.joinToString()}")
+                    WheelKeyLog.note("geely wheel: registered codes=${it.joinToString()}")
+                }
+                .onFailure {
+                    Log.w(TAG, "registerListener failed", it)
+                    WheelKeyLog.note("geely wheel: register failed ${it.javaClass.simpleName}: ${it.message?.take(120)}")
+                }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {

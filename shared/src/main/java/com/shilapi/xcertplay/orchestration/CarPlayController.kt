@@ -251,6 +251,7 @@ class CarPlayController(
     @Volatile private var dashboardMapOutputVisible = false
     private val dashboardMapEpoch = AtomicInteger()
     private val playbackStatus = com.shilapi.xcertplay.media.CarPlayPlaybackStatus()
+    private val callMusicPause = com.shilapi.xcertplay.media.CallMusicPause()
 
     private val albumReplayLock = Any()
     private var initialArtworkReplay: com.shilapi.xcertplay.transport.Iap2ArtworkTransfer? = null
@@ -400,6 +401,7 @@ class CarPlayController(
             if (currentCornerMask?.session === session) currentCornerMask = null
             if (activeSession === session) {
                 activeSession = null
+                callMusicPause.reset()
                 synchronized(albumReplayLock) { initialArtworkReplay = null }
                 BydNavigationOutputs.endNow(preserveTurnOverlay = !closed && config.transport == CarPlayTransport.WIRELESS)
                 BydBluetoothSuspend.resume(appContext, this@CarPlayController) { debugLog(it) }
@@ -459,6 +461,7 @@ class CarPlayController(
             // Which side the iPhone gives the audio and screen to, and its speech and call states: the
             // evidence for music that the iPhone stops by itself a few seconds after it starts.
             if (type == "modesChanged") debugLog("AirPlay modes ${params.entries.sortedBy { it.key }.joinToString { "${it.key}=${it.value}" }}")
+            if (type == "modesChanged" && activeSession === session && !closed) onCallModes(session, params)
             if (
                 config.transport == CarPlayTransport.WIRELESS &&
                 !closed &&
@@ -701,6 +704,36 @@ class CarPlayController(
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /** Pauses the iPhone's music for a call and plays it again after, when the setting is on. */
+    private fun onCallModes(session: AirPlaySession, params: Map<String, Any?>) {
+        val active = com.shilapi.xcertplay.media.CallMusicPause.callActive(params) ?: return
+        val playing = synchronized(playbackStatus) { playbackStatus.playing }
+        val enabled = com.shilapi.xcertplay.media.CallMusicPause.enabled(appContext)
+        val changed = callMusicPause.callActive != active
+        when (callMusicPause.onCallState(active, playing, enabled)) {
+            com.shilapi.xcertplay.media.CallMusicPause.Action.PAUSE -> {
+                val sent = runCatching {
+                    touchExecutor.execute { session.sendMedia(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PAUSE) }
+                }.isSuccess
+                debugLog("call music: call started, music paused sent=$sent")
+            }
+            com.shilapi.xcertplay.media.CallMusicPause.Action.PLAY -> {
+                // Give the iPhone a moment to move its audio back from the call before it plays.
+                runCatching {
+                    startupTimer.schedule({
+                        val still = !closed && activeSession === session &&
+                            !synchronized(playbackStatus) { playbackStatus.playing }
+                        if (still) touchExecutor.execute {
+                            session.sendMedia(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PLAY)
+                        }
+                        debugLog("call music: call ended, music resumed sent=$still")
+                    }, CALL_MUSIC_RESUME_DELAY_MS, TimeUnit.MILLISECONDS)
+                }.onFailure { debugLog("call music: resume not scheduled ${it.javaClass.simpleName}") }
+            }
+            null -> if (changed) debugLog("call music: call active=$active playing=$playing enabled=$enabled")
         }
     }
 
@@ -3267,6 +3300,7 @@ class CarPlayController(
     }
 
     companion object {
+        private const val CALL_MUSIC_RESUME_DELAY_MS = 1_500L
         const val CONNECTION_DIAGNOSTIC_PREFIX = "CONNECTION_DIAGNOSTIC"
         private const val TRACE_LOG_TAG = "DiPlayTrace"
         // Indices in the telephony HID report (AirPlayHid.telephonyDescriptor).
