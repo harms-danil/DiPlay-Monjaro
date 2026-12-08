@@ -1030,10 +1030,9 @@
     <string name="setup_car_make_choose">ما هي سيارتك؟</string>
     <string name="setup_car_other">لم يتعرّف DiPlay على وحدة رئيسية من BYD أو Geely. يُبقي توجيه الصوت الافتراضي في Android ويعرض كل الإعدادات.</string>
     <string name="settings_hotspot_block_forwarding">إبقاء إنترنت iPhone على الشبكة الخلوية (تجريبي)</string>
-    <string name="settings_hotspot_block_forwarding_description">لسيارة تتصل أيضًا بنقطة اتصال iPhone. بعد تشغيل نقطة اتصال السيارة يمنع DiPlay مرور إنترنت iPhone عبر السيارة والعودة، فيستخدم iPhone بياناته الخلوية. لا يتأثر CarPlay. يتطلب الوصول عبر ADB وصلاحيات root في الوحدة الرئيسية. يُطبَّق عند الاتصال التالي.</string>
+    <string name="settings_hotspot_block_forwarding_description">لسيارة تتصل أيضًا بنقطة اتصال iPhone. بعد تشغيل نقطة اتصال السيارة يمنع DiPlay مرور إنترنت iPhone عبر السيارة والعودة، فيستخدم iPhone بياناته الخلوية. لا يتأثر CarPlay. يتطلب الوصول عبر ADB وصلاحيات root في الوحدة الرئيسية. يُطبَّق عند الاتصال التالي. أوقفه إذا كانت السيارة تشارك إنترنت المودم الخاص بها مع iPhone.</string>
     <string name="settings_hotspot_rejoin_wifi">إعادة توصيل السيارة بنقطة اتصال iPhone (تجريبي)</string>
     <string name="settings_hotspot_rejoin_wifi_description">إذا أوقف تشغيلُ نقطة اتصال السيارة شبكةَ Wi-Fi فيها، يعيد DiPlay تشغيلها ويتصل مجددًا بالشبكة المحفوظة، ثم يوقف البحث عن Wi-Fi مؤقتًا. يُطبَّق عند الاتصال التالي.</string>
-    <string name="settings_hotspot_companions_always">في سيارة Geely هذه، يُبقي DiPlay دائمًا إنترنت iPhone على البيانات الخلوية، ويعيد السيارة إلى نقطة اتصال iPhone بعد تشغيل نقطة اتصال السيارة.</string>
     <string name="settings_wifi_single_channel_title">قناة Wi-Fi واحدة لنقطة الاتصال (تجريبي)</string>
     <string name="settings_wifi_single_channel_description">عندما تعمل نقطة اتصال السيارة وشبكة Wi-Fi الخاصة بها على قناتين مختلفتين، ينتقل الراديو الوحيد بينهما فيتقطع صوت CarPlay. يجعل هذا الإعداد برنامج تشغيل Wi-Fi من Qualcomm ينقل نقطة الاتصال إلى قناة Wi-Fi. يغيّر قيمة واحدة في ملفين من ملفات نظام الوحدة الرئيسية، ويحتفظ بالأصل، ويتطلب الوصول عبر ADB وصلاحيات root وإعادة تشغيل الوحدة الرئيسية. استعد الأصل قبل تحديث برنامج الوحدة الرئيسية.</string>
     <string name="settings_wifi_single_channel_check">تحقق</string>

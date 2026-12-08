@@ -2643,16 +2643,16 @@ class CarPlayController(
     /**
      * Steps for a car that also joins the iPhone's hotspot; see [CarHotspotCompanion]. They run off the
      * startup path. The Wi-Fi scan pause waits for the rejoin: with automatic joining paused, the car would
-     * not find the iPhone's hotspot again. Always on for a head unit that keeps its Wi-Fi client beside its
+     * not find the iPhone's hotspot again. On by default for a head unit that keeps its Wi-Fi client beside its
      * hotspot (Geely/ECARX, confirmed on a Monjaro 2026-12-08); opt-in elsewhere.
      */
     private fun startHotspotCompanions(generation: Int, info: WirelessHotspotInfo) {
         val manualHotspot = info.backend == WirelessHotspotBackend.MANUAL_HOTSPOT
-        val always = config.wifiClientBesideHotspot
+        val defaultOn = config.wifiClientBesideHotspot
         val block = manualHotspot &&
-            (always || com.shilapi.xcertplay.network.CarHotspotCompanion.blockForwarding(appContext))
+            com.shilapi.xcertplay.network.CarHotspotCompanion.blockForwarding(appContext, defaultOn)
         val rejoin = manualHotspot &&
-            (always || com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(appContext))
+            com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(appContext, defaultOn)
         if (!block && !rejoin) {
             pauseWifiScans(info.backend)
             return

@@ -1041,10 +1041,9 @@
     <string name="setup_car_make_choose">這是哪款車？</string>
     <string name="setup_car_other">DiPlay 未辨識出比亞迪或吉利車機。將保留 Android 預設的聲音路由，並顯示所有設定。</string>
     <string name="settings_hotspot_block_forwarding">讓 iPhone 的網際網路保持使用行動網路（實驗性）</string>
-    <string name="settings_hotspot_block_forwarding_description">適用於同時連接 iPhone 個人熱點的汽車。汽車熱點啟動後，DiPlay 會阻止 iPhone 的網際網路流量經汽車繞回，讓 iPhone 使用行動數據。不影響 CarPlay。需要車機的 ADB 存取和 root 權限。下次連線時生效。</string>
+    <string name="settings_hotspot_block_forwarding_description">適用於同時連接 iPhone 個人熱點的汽車。汽車熱點啟動後，DiPlay 會阻止 iPhone 的網際網路流量經汽車繞回，讓 iPhone 使用行動數據。不影響 CarPlay。需要車機的 ADB 存取和 root 權限。下次連線時生效。如果車輛透過自帶數據機向 iPhone 分享網路，請關閉此項。</string>
     <string name="settings_hotspot_rejoin_wifi">將汽車重新連接到 iPhone 個人熱點（實驗性）</string>
     <string name="settings_hotspot_rejoin_wifi_description">如果啟動汽車熱點會關閉汽車的 Wi-Fi，DiPlay 會重新開啟 Wi-Fi 並重新連接到已儲存的網路，然後暫停 Wi-Fi 搜尋。下次連線時生效。</string>
-    <string name="settings_hotspot_companions_always">在這台 Geely 上，DiPlay 一律讓 iPhone 使用行動數據上網，並在開啟車輛熱點後讓車輛重新連上 iPhone 熱點。</string>
     <string name="settings_wifi_single_channel_title">熱點使用單一 Wi-Fi 頻道（實驗性）</string>
     <string name="settings_wifi_single_channel_description">當汽車熱點與汽車本身的 Wi-Fi 使用不同頻道時，唯一的射頻會在兩者之間切換，導致 CarPlay 聲音斷斷續續。此設定讓高通 Wi-Fi 驅動程式把熱點移到 Wi-Fi 所在頻道。它會修改車機兩個系統檔案中的一個值並保留原檔案，需要 ADB 存取、root 權限並重新啟動車機。更新車機韌體前請還原原檔案。</string>
     <string name="settings_wifi_single_channel_check">檢查</string>

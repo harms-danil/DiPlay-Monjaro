@@ -1077,10 +1077,9 @@
     <string name="setup_car_make_choose">어떤 차량인가요?</string>
     <string name="setup_car_other">DiPlay가 BYD 또는 Geely 헤드 유닛을 인식하지 못했습니다. Android 기본 오디오 라우팅을 유지하고 모든 설정을 표시합니다.</string>
     <string name="settings_hotspot_block_forwarding">iPhone 인터넷을 셀룰러로 유지 (실험 기능)</string>
-    <string name="settings_hotspot_block_forwarding_description">iPhone 개인용 핫스팟에도 연결하는 차량용입니다. 차량 핫스팟이 시작된 후 DiPlay는 iPhone 인터넷이 차량을 거쳐 되돌아가지 않도록 막아 iPhone이 셀룰러 데이터를 사용하게 합니다. CarPlay에는 영향이 없습니다. 헤드 유닛의 ADB 액세스와 root가 필요합니다. 다음 연결 때 적용됩니다.</string>
+    <string name="settings_hotspot_block_forwarding_description">iPhone 개인용 핫스팟에도 연결하는 차량용입니다. 차량 핫스팟이 시작된 후 DiPlay는 iPhone 인터넷이 차량을 거쳐 되돌아가지 않도록 막아 iPhone이 셀룰러 데이터를 사용하게 합니다. CarPlay에는 영향이 없습니다. 헤드 유닛의 ADB 액세스와 root가 필요합니다. 다음 연결 때 적용됩니다. 차량이 자체 모뎀의 인터넷을 iPhone과 공유하는 경우 끄세요.</string>
     <string name="settings_hotspot_rejoin_wifi">차량을 iPhone 개인용 핫스팟에 다시 연결 (실험 기능)</string>
     <string name="settings_hotspot_rejoin_wifi_description">차량 핫스팟을 시작할 때 차량의 Wi-Fi가 꺼지면 DiPlay가 Wi-Fi를 다시 켜고 저장된 네트워크에 다시 연결한 뒤 Wi-Fi 검색을 일시 중지합니다. 다음 연결 때 적용됩니다.</string>
-    <string name="settings_hotspot_companions_always">이 Geely에서는 DiPlay가 항상 iPhone 인터넷을 셀룰러 데이터로 유지하고, 차량 핫스팟을 시작한 뒤 차량을 iPhone 핫스팟에 다시 연결합니다.</string>
     <string name="settings_wifi_single_channel_title">핫스팟에 Wi-Fi 채널 하나 사용 (실험 기능)</string>
     <string name="settings_wifi_single_channel_description">차량 핫스팟과 차량 자체 Wi-Fi가 서로 다른 채널을 쓰면 하나뿐인 무선 모듈이 둘 사이를 오가며 CarPlay 소리가 끊깁니다. 이 설정은 Qualcomm Wi-Fi 드라이버가 핫스팟을 Wi-Fi 채널로 옮기도록 합니다. 헤드 유닛의 시스템 파일 두 개에서 값 하나를 바꾸고 원본을 보관하며, ADB 액세스, root, 헤드 유닛 재시작이 필요합니다. 헤드 유닛 펌웨어를 업데이트하기 전에 원본으로 되돌리세요.</string>
     <string name="settings_wifi_single_channel_check">확인</string>

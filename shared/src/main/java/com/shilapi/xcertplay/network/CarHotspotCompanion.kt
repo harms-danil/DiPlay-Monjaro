@@ -8,9 +8,9 @@ import com.shilapi.xcertplay.adb.LocalAdb
 
 /**
  * Optional steps after DiPlay starts the car hotspot, for a car that also joins the iPhone's hotspot for
- * its own internet (Geely Monjaro, 2026-11-26). A Monjaro confirmed both on 2026-12-08, so a head unit that
- * keeps its Wi-Fi client beside its hotspot always runs them; on other cars they stay opt-in, since a car
- * with its own SIM may share its internet through the hotspot.
+ * its own internet (Geely Monjaro, 2026-11-26). A Monjaro confirmed both on 2026-12-08, so they are on by
+ * default on a head unit that keeps its Wi-Fi client beside its hotspot, and opt-in elsewhere. Both stay
+ * switches: a car with its own modem may share its internet through the hotspot.
  *
  * - Forward block: the car hotspot would otherwise forward the iPhone's internet through the car and
  *   back into the iPhone's own hotspot, and the iPhone lost its internet. Dropping what the hotspot
@@ -29,12 +29,14 @@ object CarHotspotCompanion {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun blockForwarding(context: Context): Boolean = prefs(context).getBoolean(KEY_BLOCK_FORWARDING, false)
+    /** [defaultOn]: the value until the driver changes it; true on a Geely/ECARX head unit. */
+    fun blockForwarding(context: Context, defaultOn: Boolean): Boolean =
+        prefs(context).getBoolean(KEY_BLOCK_FORWARDING, defaultOn)
 
     fun setBlockForwarding(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean(KEY_BLOCK_FORWARDING, enabled).apply()
 
-    fun rejoinWifi(context: Context): Boolean = prefs(context).getBoolean(KEY_REJOIN_WIFI, false)
+    fun rejoinWifi(context: Context, defaultOn: Boolean): Boolean = prefs(context).getBoolean(KEY_REJOIN_WIFI, defaultOn)
 
     fun setRejoinWifi(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean(KEY_REJOIN_WIFI, enabled).apply()
