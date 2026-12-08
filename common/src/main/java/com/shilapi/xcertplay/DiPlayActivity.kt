@@ -2977,6 +2977,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     matchButton(8, 54))
             }
             // For a car that also joins the iPhone's hotspot for its own internet; both need the next connection.
+            // A Geely/ECARX head unit always runs both (CarPlayController.startHotspotCompanions).
+            if (EcarxWheelSpeed.present()) {
+                card.addView(label(getString(R.string.settings_hotspot_companions_always), 14, MUTED).apply {
+                    setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0)
+                })
+                return@section
+            }
             toggle(card, getString(R.string.settings_hotspot_block_forwarding),
                 getString(R.string.settings_hotspot_block_forwarding_description),
                 com.shilapi.xcertplay.network.CarHotspotCompanion.blockForwarding(this)) {
@@ -6438,6 +6445,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         WheelKeyLog.report(WheelKeyService.connected()).forEach { appendLine(it) }
         appendLine()
         appendLine(UpdateAvailability.report(appContext, System.currentTimeMillis()))
+        appendLine()
+        appendLine("--- Head-unit sound settings (read only) ---")
+        CarAudioProbe.report(appContext).lineSequence().forEach { line ->
+            DiagnosticRedactor.redact(line)?.let { appendLine(it) }
+        }
         appendLine()
         appendLine("--- Recent own-app process exits (Android 11+) ---")
         appendLine(ProcessExitDiagnostics.report(appContext))

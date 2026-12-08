@@ -8,7 +8,9 @@ import com.shilapi.xcertplay.adb.LocalAdb
 
 /**
  * Optional steps after DiPlay starts the car hotspot, for a car that also joins the iPhone's hotspot for
- * its own internet (Geely Monjaro, 2026-11-26). Both are opt-in until a car confirms them.
+ * its own internet (Geely Monjaro, 2026-11-26). A Monjaro confirmed both on 2026-12-08, so a head unit that
+ * keeps its Wi-Fi client beside its hotspot always runs them; on other cars they stay opt-in, since a car
+ * with its own SIM may share its internet through the hotspot.
  *
  * - Forward block: the car hotspot would otherwise forward the iPhone's internet through the car and
  *   back into the iPhone's own hotspot, and the iPhone lost its internet. Dropping what the hotspot

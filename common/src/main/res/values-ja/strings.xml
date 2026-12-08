@@ -1086,6 +1086,7 @@
     <string name="settings_hotspot_block_forwarding_description">iPhone のインターネット共有にも接続する車向けです。車のアクセスポイントが起動した後、DiPlay は iPhone のインターネット通信が車を経由して戻るのを防ぎ、iPhone がモバイルデータ通信を使うようにします。CarPlay には影響しません。ヘッドユニットの ADB アクセスと root が必要です。次回の接続時に適用されます。</string>
     <string name="settings_hotspot_rejoin_wifi">車を iPhone のインターネット共有に再接続する（実験的機能）</string>
     <string name="settings_hotspot_rejoin_wifi_description">車のアクセスポイントを起動すると車の Wi-Fi がオフになる場合、DiPlay は Wi-Fi をオンに戻して保存済みのネットワークに再接続し、その後 Wi-Fi の検索を一時停止します。次回の接続時に適用されます。</string>
+    <string name="settings_hotspot_companions_always">この Geely では、DiPlay は常に iPhone のインターネットをモバイル通信のままにし、車のホットスポットを開始した後、車を iPhone のホットスポットに戻します。</string>
     <string name="settings_wifi_single_channel_title">アクセスポイントに 1 つの Wi-Fi チャンネルを使う（実験的機能）</string>
     <string name="settings_wifi_single_channel_description">車のアクセスポイントと車自身の Wi-Fi が別のチャンネルを使うと、1 つの無線がその間を切り替え、CarPlay の音が途切れます。この設定は Qualcomm の Wi-Fi ドライバーに、アクセスポイントを Wi-Fi のチャンネルへ移させます。ヘッドユニットの 2 つのシステムファイルの値を 1 つ変更し、元のファイルを保存します。ADB アクセス、root、ヘッドユニットの再起動が必要です。ヘッドユニットのファームウェア更新の前に元に戻してください。</string>
     <string name="settings_wifi_single_channel_check">確認</string>
