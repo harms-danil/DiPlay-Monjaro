@@ -2962,7 +2962,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun systemHotspotSettings(parent: LinearLayout) {
         section(parent, getString(R.string.settings_car_hotspot_control), R.drawable.ic_dp_permissions) { card ->
             toggle(card, getString(R.string.auto_car_hotspot_title),
-                getString(R.string.settings_auto_car_hotspot_system_description), CarHotspotSettings.enabled(this)) { enabled ->
+                getString(R.string.settings_auto_car_hotspot_system_description), CarHotspotSettings.enabled(this),
+                details = getString(R.string.settings_auto_car_hotspot_system_details)) { enabled ->
                 CarHotspotSettings.setEnabled(this, enabled)
                 if (!enabled) startupHotspotCancelled = true
                 else if (!CarHotspotTethering.permitted(this)) openWriteSettingsAccess()

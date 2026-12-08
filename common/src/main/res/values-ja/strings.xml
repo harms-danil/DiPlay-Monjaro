@@ -1025,7 +1025,8 @@
     <string name="settings_navigation_attenuation_value">%1$d dB</string>
     <string name="settings_navigation_attenuation_description">CarPlayのナビ案内だけ音量を下げます。音楽や通話の音量は変わりません。変更はすぐに反映され、車載端末側のナビ音量も引き続き使用できます。</string>
     <string name="settings_car_hotspot_control">車のホットスポット</string>
-    <string name="settings_auto_car_hotspot_system_description">DiPlay を開いたときとワイヤレス接続の前に、保存済みの車のホットスポットをオンにします。Android の「システム設定の変更」へのアクセスが必要です。ADB は不要です。完全に再起動した後もホットスポットを使うには、車の起動後に DiPlay を開く設定もオンにしてください。ホットスポットは自動ではオフになりません。</string>
+    <string name="settings_auto_car_hotspot_system_description">DiPlay を開いたときとワイヤレス接続の前に、保存済みの車のホットスポットをオンにします。</string>
+    <string name="settings_auto_car_hotspot_system_details">Android の「システム設定の変更」へのアクセスが必要です。ADB は不要です。完全に再起動した後もホットスポットを使うには、車の起動後に DiPlay を開く設定もオンにしてください。ホットスポットは自動ではオフになりません。</string>
     <string name="settings_write_settings_granted">「システム設定の変更」へのアクセス: 許可済み</string>
     <string name="settings_write_settings_missing">「システム設定の変更」へのアクセスがまだ許可されていません。DiPlay がホットスポットをオンにできるよう許可してください。</string>
     <string name="settings_write_settings_allow">アクセスを許可</string>

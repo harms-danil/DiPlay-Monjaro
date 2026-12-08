@@ -958,7 +958,8 @@
     <string name="settings_navigation_attenuation_value">%1$d dB</string>
     <string name="settings_navigation_attenuation_description">Müzik veya arama sesini değiştirmeden CarPlay navigasyon yönlendirmesini azaltın. Hemen geçerli olur; ana ünitenizin navigasyon ses düzeyi çalışmaya devam eder.</string>
     <string name="settings_car_hotspot_control">Araç erişim noktası</string>
-    <string name="settings_auto_car_hotspot_system_description">DiPlay açıldığında ve kablosuz bağlantıdan önce kayıtlı araç erişim noktasını açar. DiPlay\'in Android\'in “Sistem ayarlarını değiştir” erişimine ihtiyacı vardır; ADB gerekmez. Tam yeniden başlatmanın ardından erişim noktasına sahip olmak için araç çalıştıktan sonra DiPlay\'i açmayı da etkinleştirin. Erişim noktası otomatik olarak kapatılmaz.</string>
+    <string name="settings_auto_car_hotspot_system_description">DiPlay açıldığında ve kablosuz bağlantıdan önce kayıtlı araç erişim noktasını açar.</string>
+    <string name="settings_auto_car_hotspot_system_details">DiPlay\'in Android\'in “Sistem ayarlarını değiştir” erişimine ihtiyacı vardır; ADB gerekmez. Tam yeniden başlatmanın ardından erişim noktasına sahip olmak için araç çalıştıktan sonra DiPlay\'i açmayı da etkinleştirin. Erişim noktası otomatik olarak kapatılmaz.</string>
     <string name="settings_car_hotspot_config_title">Araç erişim noktası ayrıntılarını içe aktar (deneysel)</string>
     <string name="settings_car_hotspot_config_description">Yazacak hiçbir şey yok: araç erişim noktası ayarları içe aktarılır; araçta hiçbiri olmadığında DiPlay onayınızın ardından kendi ayrıntılarını oraya yazar ve bu erişim noktasını kullanan cihazların yeniden bağlanması gerekebilir. Android 11 ve daha yenisinde ADB gerektirir; Android 8 ila 10\'da kullanılamaz.</string>
     <string name="settings_car_hotspot_config_unsupported">Araç erişim noktası ayrıntılarını içe aktarma bu Android sürümünde desteklenmiyor.</string>
