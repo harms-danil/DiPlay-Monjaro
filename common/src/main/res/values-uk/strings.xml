@@ -992,10 +992,13 @@
     <string name="car_make_other">Інший автомобіль</string>
     <string name="setup_car_make_choose">Який у вас автомобіль?</string>
     <string name="setup_car_other">DiPlay не розпізнав головний пристрій BYD або Geely. Залишається звичайна маршрутизація звуку Android, і видно всі налаштування.</string>
-    <string name="settings_hotspot_block_forwarding">Залишати інтернет iPhone на мобільній мережі (експериментально)</string>
-    <string name="settings_hotspot_block_forwarding_description">Для автомобіля, який також підключається до точки доступу iPhone. Після запуску точки доступу автомобіля DiPlay забороняє ганяти інтернет iPhone через автомобіль і назад, тому iPhone користується мобільною мережею. На CarPlay не впливає. Потрібні доступ ADB і root на головному пристрої. Застосовується під час наступного підключення. Вимкніть, якщо автомобіль роздає на iPhone інтернет зі свого модема.</string>
-    <string name="settings_hotspot_rejoin_wifi">Перепідключати автомобіль до точки доступу iPhone (експериментально)</string>
-    <string name="settings_hotspot_rejoin_wifi_description">Якщо запуск точки доступу автомобіля вимикає Wi-Fi автомобіля, DiPlay вмикає його знову й перепідключається до збереженої мережі, а потім призупиняє пошук Wi-Fi. Застосовується під час наступного підключення.</string>
+    <string name="settings_hotspot_block_forwarding">Залишати інтернет iPhone на мобільній мережі</string>
+    <string name="settings_hotspot_block_forwarding_description">iPhone бере інтернет із мобільної мережі, а не через автомобіль. Застосовується під час наступного підключення.</string>
+    <string name="settings_hotspot_block_forwarding_details">Для автомобіля, який сам підключається до точки доступу iPhone. Інакше інтернет iPhone може піти по колу через автомобіль і назад, і iPhone його втрачає. Після запуску точки доступу автомобіля DiPlay забороняє автомобілю пересилати трафік з його точки доступу, тож iPhone користується мобільною мережею. На CarPlay не впливає. Потрібні доступ ADB і root на головному пристрої. Вимкніть, якщо автомобіль роздає на iPhone інтернет зі свого модема.</string>
+    <string name="settings_hotspot_rejoin_wifi">Перепідключати автомобіль до точки доступу iPhone</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Повертає Wi-Fi автомобіля до iPhone після запуску його точки доступу. Застосовується під час наступного підключення.</string>
+    <string name="settings_hotspot_rejoin_wifi_details">Якщо запуск точки доступу автомобіля вимикає його Wi-Fi, DiPlay вмикає його знову й чекає на підключення до збереженої мережі — точки доступу iPhone. Потім призупиняє пошук Wi-Fi, щоб музика не заїкалася.</string>
+    <string name="settings_more_details">Докладніше</string>
     <string name="settings_wifi_single_channel_title">Один канал Wi-Fi для точки доступу (експериментально)</string>
     <string name="settings_wifi_single_channel_description">Коли точка доступу автомобіля і його власний Wi-Fi працюють на різних каналах, єдиний радіомодуль перемикається між ними, і звук CarPlay заїкається. Це налаштування змушує драйвер Wi-Fi Qualcomm переводити точку доступу на канал Wi-Fi. Воно змінює одне значення у двох системних файлах головного пристрою, зберігає оригінали, потребує доступу ADB, root і перезавантаження головного пристрою. Перед оновленням прошивки головного пристрою поверніть оригінал.</string>
     <string name="settings_wifi_single_channel_check">Перевірити</string>

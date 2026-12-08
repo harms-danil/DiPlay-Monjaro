@@ -2981,13 +2981,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val companionsDefault = EcarxWheelSpeed.present()
             toggle(card, getString(R.string.settings_hotspot_block_forwarding),
                 getString(R.string.settings_hotspot_block_forwarding_description),
-                com.shilapi.xcertplay.network.CarHotspotCompanion.blockForwarding(this, companionsDefault)) {
+                com.shilapi.xcertplay.network.CarHotspotCompanion.blockForwarding(this, companionsDefault),
+                details = getString(R.string.settings_hotspot_block_forwarding_details)) {
                 com.shilapi.xcertplay.network.CarHotspotCompanion.setBlockForwarding(this, it)
                 markReconnectNeeded()
             }
             toggle(card, getString(R.string.settings_hotspot_rejoin_wifi),
                 getString(R.string.settings_hotspot_rejoin_wifi_description),
-                com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(this, companionsDefault)) {
+                com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(this, companionsDefault),
+                details = getString(R.string.settings_hotspot_rejoin_wifi_details)) {
                 com.shilapi.xcertplay.network.CarHotspotCompanion.setRejoinWifi(this, it)
                 markReconnectNeeded()
             }
@@ -6686,7 +6688,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
-    private fun toggle(parent: LinearLayout, title: String, description: String, value: Boolean, enabled: Boolean = true, save: (Boolean) -> Unit): Switch {
+    /** [details]: a longer explanation behind an "i" button, so [description] can stay one line. */
+    private fun toggle(parent: LinearLayout, title: String, description: String, value: Boolean, enabled: Boolean = true,
+        details: String? = null, save: (Boolean) -> Unit): Switch {
         searchIndexSink?.add(title)
         val result = SettingsWidgets.createSwitchRow(
             context = this,
@@ -6696,6 +6700,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             theme = SettingsTheme.card(palette),
             contentDescription = title,
             enabled = enabled,
+            onDetails = details?.let { text ->
+                { appDialogBuilder().setTitle(title).setMessage(text).setPositiveButton(getString(R.string.close), null).show() }
+            },
+            detailsDescription = getString(R.string.settings_more_details),
             onChanged = save,
         )
         parent.addView(result.rowView)

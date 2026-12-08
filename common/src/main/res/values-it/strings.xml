@@ -1070,10 +1070,13 @@
     <string name="car_make_other">Un\'altra auto</string>
     <string name="setup_car_make_choose">Che auto è?</string>
     <string name="setup_car_other">DiPlay non ha riconosciuto un\'unità principale BYD o Geely. Mantiene l\'instradamento audio di Android e mostra tutte le impostazioni.</string>
-    <string name="settings_hotspot_block_forwarding">Mantieni internet dell\'iPhone sulla rete cellulare (sperimentale)</string>
-    <string name="settings_hotspot_block_forwarding_description">Per un\'auto che si collega anche all\'hotspot dell\'iPhone. Dopo l\'avvio dell\'hotspot dell\'auto, DiPlay impedisce che internet dell\'iPhone passi dall\'auto e torni indietro, così l\'iPhone usa i dati cellulari. Non influisce su CarPlay. Richiede accesso ADB e root sull\'unità principale. Si applica alla prossima connessione. Disattivalo se l\'auto condivide con l\'iPhone la connessione del proprio modem.</string>
-    <string name="settings_hotspot_rejoin_wifi">Ricollega l\'auto all\'hotspot dell\'iPhone (sperimentale)</string>
-    <string name="settings_hotspot_rejoin_wifi_description">Se l\'avvio dell\'hotspot dell\'auto spegne il Wi-Fi dell\'auto, DiPlay lo riaccende e si ricollega alla rete salvata, poi sospende la ricerca Wi-Fi. Si applica alla prossima connessione.</string>
+    <string name="settings_hotspot_block_forwarding">Mantieni la connessione dell\'iPhone sui dati cellulari</string>
+    <string name="settings_hotspot_block_forwarding_description">L\'iPhone usa i dati cellulari, non l\'auto. Si applica alla prossima connessione.</string>
+    <string name="settings_hotspot_block_forwarding_details">Per un\'auto che si collega anche all\'hotspot dell\'iPhone. Altrimenti la connessione dell\'iPhone può girare attraverso l\'auto e tornare indietro, e l\'iPhone la perde. Dopo l\'avvio dell\'hotspot dell\'auto, DiPlay impedisce all\'auto di inoltrare ciò che arriva al suo hotspot, così l\'iPhone usa i dati cellulari. CarPlay non ne risente. Richiede accesso ADB e root sull\'head unit. Disattivalo se l\'auto condivide con l\'iPhone la connessione del proprio modem.</string>
+    <string name="settings_hotspot_rejoin_wifi">Ricollega l\'auto all\'hotspot dell\'iPhone</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Riporta il Wi-Fi dell\'auto sull\'iPhone dopo l\'avvio dell\'hotspot dell\'auto. Si applica alla prossima connessione.</string>
+    <string name="settings_hotspot_rejoin_wifi_details">Se l\'avvio dell\'hotspot dell\'auto spegne il suo Wi-Fi, DiPlay lo riaccende e attende che si colleghi alla rete salvata, l\'hotspot dell\'iPhone. Poi sospende la ricerca Wi-Fi perché la musica non si interrompa.</string>
+    <string name="settings_more_details">Altri dettagli</string>
     <string name="settings_wifi_single_channel_title">Un canale Wi-Fi per l\'hotspot (sperimentale)</string>
     <string name="settings_wifi_single_channel_description">Quando l\'hotspot dell\'auto e il Wi-Fi dell\'auto usano canali diversi, l\'unica radio passa dall\'uno all\'altro e l\'audio di CarPlay si interrompe. Questa impostazione fa spostare al driver Wi-Fi Qualcomm l\'hotspot sul canale del Wi-Fi. Cambia un valore in due file di sistema dell\'unità principale, conserva gli originali e richiede accesso ADB, root e il riavvio dell\'unità principale. Ripristina l\'originale prima di aggiornare il firmware dell\'unità principale.</string>
     <string name="settings_wifi_single_channel_check">Controlla</string>

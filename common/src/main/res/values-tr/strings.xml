@@ -1068,10 +1068,13 @@
     <string name="car_make_other">Başka bir araç</string>
     <string name="setup_car_make_choose">Bu hangi araç?</string>
     <string name="setup_car_other">DiPlay bir BYD veya Geely ana ünitesi tanımadı. Android\'in kendi ses yönlendirmesini korur ve tüm ayarları gösterir.</string>
-    <string name="settings_hotspot_block_forwarding">iPhone\'un internetini hücresel ağda tut (deneysel)</string>
-    <string name="settings_hotspot_block_forwarding_description">iPhone\'un erişim noktasına da bağlanan araçlar için. Araç erişim noktası başladıktan sonra DiPlay, iPhone\'un internetinin araç üzerinden geçip geri dönmesini engeller; böylece iPhone hücresel verisini kullanır. CarPlay etkilenmez. Ana ünitede ADB erişimi ve root gerekir. Bir sonraki bağlantıda uygulanır. Araç kendi modeminin internetini iPhone ile paylaşıyorsa kapatın.</string>
-    <string name="settings_hotspot_rejoin_wifi">Aracı iPhone\'un erişim noktasına yeniden bağla (deneysel)</string>
-    <string name="settings_hotspot_rejoin_wifi_description">Araç erişim noktasını başlatmak aracın Wi-Fi\'ını kapatırsa DiPlay onu yeniden açar ve kayıtlı ağa yeniden bağlanır, ardından Wi-Fi aramasını duraklatır. Bir sonraki bağlantıda uygulanır.</string>
+    <string name="settings_hotspot_block_forwarding">iPhone\'un internetini hücresel veride tut</string>
+    <string name="settings_hotspot_block_forwarding_description">iPhone, aracı değil hücresel veriyi kullanır. Sonraki bağlantıda uygulanır.</string>
+    <string name="settings_hotspot_block_forwarding_details">iPhone\'un erişim noktasına da bağlanan bir araç içindir. Aksi halde iPhone\'un interneti araç üzerinden dönüp geri gelebilir ve iPhone interneti kaybeder. Araç erişim noktası başladıktan sonra DiPlay, aracın erişim noktasına gelen trafiği iletmesini engeller; böylece iPhone hücresel veriyi kullanır. CarPlay\'i etkilemez. Ana ünitede ADB erişimi ve root gerekir. Araç kendi modeminin internetini iPhone ile paylaşıyorsa kapatın.</string>
+    <string name="settings_hotspot_rejoin_wifi">Aracı iPhone\'un erişim noktasına yeniden bağla</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Araç erişim noktası başladıktan sonra aracın Wi-Fi\'ını iPhone\'a geri bağlar. Sonraki bağlantıda uygulanır.</string>
+    <string name="settings_hotspot_rejoin_wifi_details">Araç erişim noktasını başlatmak aracın Wi-Fi\'ını kapatırsa DiPlay onu yeniden açar ve kayıtlı ağa, yani iPhone\'un erişim noktasına bağlanmasını bekler. Ardından müzik takılmasın diye Wi-Fi aramasını duraklatır.</string>
+    <string name="settings_more_details">Daha fazla ayrıntı</string>
     <string name="settings_wifi_single_channel_title">Erişim noktası için tek Wi-Fi kanalı (deneysel)</string>
     <string name="settings_wifi_single_channel_description">Araç erişim noktası ile aracın kendi Wi-Fi\'ı farklı kanallarda çalıştığında tek radyo bunlar arasında geçiş yapar ve CarPlay sesi takılır. Bu ayar, Qualcomm Wi-Fi sürücüsünün erişim noktasını Wi-Fi kanalına taşımasını sağlar. Ana ünitenin iki sistem dosyasında bir değeri değiştirir, orijinalleri saklar; ADB erişimi, root ve ana ünitenin yeniden başlatılmasını gerektirir. Ana ünite yazılım güncellemesinden önce orijinali geri yükleyin.</string>
     <string name="settings_wifi_single_channel_check">Kontrol et</string>

@@ -108,6 +108,9 @@ object SettingsWidgets {
         contentDescription: String = label,
         enabled: Boolean = true,
         labelSizeSp: Float = 18f,
+        /** Opens the longer explanation; adds an "i" button before the switch. Card rows only. */
+        onDetails: (() -> Unit)? = null,
+        detailsDescription: String = "",
         onChanged: (Boolean) -> Unit,
     ): SwitchRowResult {
         val row = LinearLayout(context).apply {
@@ -153,6 +156,20 @@ object SettingsWidgets {
             textCol.addView(labelView)
             textCol.addView(descView)
             row.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (onDetails != null) {
+                // As tall as the switch row's minimum, and round: the radius follows the height.
+                val size = theme.dp(context, 56)
+                val info = android.widget.ImageButton(context).apply {
+                    setImageResource(R.drawable.ic_dp_about)
+                    imageTintList = ColorStateList.valueOf(theme.textSecondary)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER
+                    background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(theme.ripple), null,
+                        GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
+                    this.contentDescription = detailsDescription
+                    setOnClickListener { onDetails() }
+                }
+                row.addView(info, LinearLayout.LayoutParams(size, size).apply { marginEnd = theme.dp(context, 8) })
+            }
             row.addView(switch)
             // The whole row is the target; the switch stays out of the focus order so D-pad stops once.
             switch.isFocusable = false

@@ -1082,10 +1082,13 @@
     <string name="car_make_other">その他の車</string>
     <string name="setup_car_make_choose">どの車ですか？</string>
     <string name="setup_car_other">DiPlay は BYD または Geely のヘッドユニットを認識できませんでした。Android 標準の音声ルーティングのまま、すべての設定を表示します。</string>
-    <string name="settings_hotspot_block_forwarding">iPhone のインターネットをモバイル通信のままにする（実験的機能）</string>
-    <string name="settings_hotspot_block_forwarding_description">iPhone のインターネット共有にも接続する車向けです。車のアクセスポイントが起動した後、DiPlay は iPhone のインターネット通信が車を経由して戻るのを防ぎ、iPhone がモバイルデータ通信を使うようにします。CarPlay には影響しません。ヘッドユニットの ADB アクセスと root が必要です。次回の接続時に適用されます。車が自身のモデムのインターネットを iPhone と共有している場合はオフにしてください。</string>
-    <string name="settings_hotspot_rejoin_wifi">車を iPhone のインターネット共有に再接続する（実験的機能）</string>
-    <string name="settings_hotspot_rejoin_wifi_description">車のアクセスポイントを起動すると車の Wi-Fi がオフになる場合、DiPlay は Wi-Fi をオンに戻して保存済みのネットワークに再接続し、その後 Wi-Fi の検索を一時停止します。次回の接続時に適用されます。</string>
+    <string name="settings_hotspot_block_forwarding">iPhone のインターネットをモバイル通信のままにする</string>
+    <string name="settings_hotspot_block_forwarding_description">iPhone は車経由ではなくモバイル通信を使います。次回の接続時に適用されます。</string>
+    <string name="settings_hotspot_block_forwarding_details">iPhone のホットスポットにも接続する車向けです。そうしないと iPhone のインターネットが車を経由して戻ってきてしまい、iPhone が通信できなくなります。車のホットスポットの開始後、DiPlay は車がホットスポットに届いた通信を転送しないようにするため、iPhone はモバイル通信を使います。CarPlay には影響しません。車載機の ADB アクセスと root が必要です。車が自身のモデムのインターネットを iPhone と共有している場合はオフにしてください。</string>
+    <string name="settings_hotspot_rejoin_wifi">車を iPhone のホットスポットに再接続する</string>
+    <string name="settings_hotspot_rejoin_wifi_description">車のホットスポットの開始後、車の Wi-Fi を iPhone に戻します。次回の接続時に適用されます。</string>
+    <string name="settings_hotspot_rejoin_wifi_details">車のホットスポットを開始すると車の Wi-Fi がオフになる場合、DiPlay はそれを再びオンにし、保存済みのネットワーク（iPhone のホットスポット）への接続を待ちます。その後、音楽が途切れないよう Wi-Fi の検索を一時停止します。</string>
+    <string name="settings_more_details">詳細</string>
     <string name="settings_wifi_single_channel_title">アクセスポイントに 1 つの Wi-Fi チャンネルを使う（実験的機能）</string>
     <string name="settings_wifi_single_channel_description">車のアクセスポイントと車自身の Wi-Fi が別のチャンネルを使うと、1 つの無線がその間を切り替え、CarPlay の音が途切れます。この設定は Qualcomm の Wi-Fi ドライバーに、アクセスポイントを Wi-Fi のチャンネルへ移させます。ヘッドユニットの 2 つのシステムファイルの値を 1 つ変更し、元のファイルを保存します。ADB アクセス、root、ヘッドユニットの再起動が必要です。ヘッドユニットのファームウェア更新の前に元に戻してください。</string>
     <string name="settings_wifi_single_channel_check">確認</string>
