@@ -1341,9 +1341,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             AirPlayPersistence.saveHideBottomBar(this@DiPlayActivity, enabled)
             applyFullscreenMode()
         }
-        toggle(this, getString(R.string.report_location_to_iphone),
-            "${getString(R.string.location_reporting_reconnects)} ${getString(R.string.sends_precise_android_location_as_carplay_gps_data_when_th)}",
-            AirPlayPersistence.loadLocationReportingEnabled(this@DiPlayActivity), save = ::onLocationReportingChanged)
+        // The same switch, persistence and ADB setup as on the Connection page.
+        openAfterCarStartsToggle(this)
         Unit
     }
 
@@ -1836,14 +1835,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             ), connectionModes.indexOf(DiPlayPreferences.defaultConnectionMode(this)), reconnects = false) {
                 DiPlayPreferences.saveDefaultConnectionMode(this, connectionModes[it])
             }
-            adbToggle(card, R.string.open_after_the_car_starts,
-                R.string.availability_depends_on_your_head_unit_s_startup_settings,
-                read = { AirPlayPersistence.loadAutoStartOnBoot(this) },
-                needsAdb = { CarHotspotSettings.enabled(this) &&
-                    AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL },
-                permissions = { listOf(CarHotspotSetup.Permission.BOOT_LAUNCH) }) {
-                AirPlayPersistence.saveAutoStartOnBoot(this, it)
-            }
+            openAfterCarStartsToggle(card)
             val autoConfirmActive = UsbPermissionSetup.Permission.ACCESSIBILITY.granted(this)
             toggle(
                 card,
@@ -3221,6 +3213,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     setPadding(0, dp(6), 0, dp(4))
                 })
             }
+        }
+    }
+
+    private fun openAfterCarStartsToggle(parent: LinearLayout) {
+        adbToggle(parent, R.string.open_after_the_car_starts,
+            R.string.availability_depends_on_your_head_unit_s_startup_settings,
+            read = { AirPlayPersistence.loadAutoStartOnBoot(this) },
+            needsAdb = { CarHotspotSettings.enabled(this) &&
+                AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL },
+            permissions = { listOf(CarHotspotSetup.Permission.BOOT_LAUNCH) }) {
+            AirPlayPersistence.saveAutoStartOnBoot(this, it)
         }
     }
 

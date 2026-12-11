@@ -678,6 +678,19 @@ class AdaptiveSettingsUiTest {
         assertEquals(true, fullScreen.isChecked)
     }
 
+    @Test fun quickSettingsOfferOpeningAfterTheCarStartsAndNotLocation() {
+        AirPlayPersistence.saveAutoStartOnBoot(context, false)
+        val screen = openSettings()
+        val switches = descendants(screen.window.decorView).filterIsInstance<Switch>().toList()
+        assertTrue(switches.none { it.contentDescription == screen.getString(R.string.report_location_to_iphone) })
+        val openAfterStart = switches.single { it.contentDescription == screen.getString(R.string.open_after_the_car_starts) }
+
+        // Without the manual car hotspot no ADB is needed, so the switch saves at once.
+        openAfterStart.performClick()
+
+        assertTrue(AirPlayPersistence.loadAutoStartOnBoot(context))
+    }
+
     @Test fun systemBackFromConnectionSetupReturnsToConnectionSettings() {
         val screen = openConnectionSetupFromSettings()
 
