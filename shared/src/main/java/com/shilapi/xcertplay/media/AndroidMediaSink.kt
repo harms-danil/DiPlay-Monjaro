@@ -2482,6 +2482,7 @@ private class AudioRenderer(
                 "audio first PCM type=${format.payloadType} bytes=$length",
             )
         }
+        if (CarPhoneCallGate.silences(format.audioType)) data.fill(0, offset, offset + length)
         voiceFilter?.process(data, offset, length)
         applyNavigationAttenuation()
         attenuateNavigation(data, offset, length)

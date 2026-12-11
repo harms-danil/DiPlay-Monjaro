@@ -1011,4 +1011,7 @@
     <string name="settings_hotspot_off_on_exit">Apagar el punto de acceso del coche al salir de DiPlay</string>
     <string name="settings_hotspot_off_on_exit_description">Apaga el punto de acceso cuando tocas Salir en la pantalla principal.</string>
     <string name="settings_hotspot_off_on_exit_details">Solo lo hace el botón Salir de la pantalla principal de DiPlay. Si DiPlay se cierra de otra forma (deslizado desde las apps recientes o al apagar el coche), el punto de acceso queda como estaba. Usa el mismo acceso «Modificar ajustes del sistema» que el encendido automático. Desactívalo si otros dispositivos usan el punto de acceso del coche.</string>
+    <string name="settings_car_phone_calls_only">Llamadas solo por el teléfono del coche</string>
+    <string name="settings_car_phone_calls_only_short">CarPlay calla mientras el teléfono Bluetooth del coche reproduce la llamada. Activado por defecto.</string>
+    <string name="settings_car_phone_calls_only_details">La unidad principal también es el manos libres Bluetooth del iPhone. En una llamada, el iPhone puede enviar el tono y la conversación a CarPlay y al teléfono del coche a la vez, y se superponen. Con esta opción, DiPlay silencia el tono y el sonido de la llamada de CarPlay mientras el teléfono del coche tenga la llamada; el Bluetooth del coche, el micrófono y el resto de CarPlay no cambian. Se aplica al momento. Si una llamada queda en silencio, desactívala.</string>
 </resources>

@@ -25,7 +25,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 
-/** The home screen's Exit button sits right under Disconnect, in full, compact and large-font layouts. */
+/**
+ * The home screen's Exit button sits in the header after "Home in the car" (icon only when compact), and
+ * Disconnect stays under Choose iPhone, in full, compact, large-font and head-unit layouts.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29], qualifiers = "ru-w960dp-h540dp")
@@ -39,15 +42,44 @@ class HomeExitButtonUiTest {
         context.getSharedPreferences("xcertplay_airplay", 0).edit().clear().commit()
     }
 
-    @Test fun exitFollowsDisconnectOnTheFullHomeScreen() = checkHome("home-exit")
+    @Test fun exitSitsInTheHeaderOnTheFullHomeScreen() = checkHome("home-exit")
 
     @Config(qualifiers = "ru-w960dp-h400dp")
-    @Test fun exitFollowsDisconnectOnTheCompactHomeScreen() = checkHome("home-exit-compact")
+    @Test fun exitSitsInTheHeaderOnTheCompactHomeScreen() = checkHome("home-exit-compact", compact = true)
+
+    /** Arabic: the header row and the exit arrow mirror. */
+    @Config(qualifiers = "ar-w1760dp-h656dp")
+    @Test fun exitSitsInTheHeaderRightToLeft() = checkHome("home-exit-rtl")
 
     @Config(qualifiers = "ru-w960dp-h540dp")
-    @Test fun exitFollowsDisconnectWithALargeFont() {
+    @Test fun exitSitsInTheHeaderWithALargeFont() {
         RuntimeEnvironment.setFontScale(1.3f)
         checkHome("home-exit-large-font")
+    }
+
+    /** The Monjaro's window (1760x656 dp at density 1, from its CarPlay size): the hero stays whole, Exit shows at the top. */
+    @Config(qualifiers = "ru-w1760dp-h656dp")
+    @Test fun exitShowsOnTheMonjaroWindow() = checkHeadUnit("home-exit-head-unit")
+
+    /** The same window with a large font. */
+    @Config(qualifiers = "ru-w1760dp-h656dp")
+    @Test fun exitShowsOnTheMonjaroWindowWithALargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        checkHeadUnit("home-exit-head-unit-large-font")
+    }
+
+    private fun checkHeadUnit(name: String) {
+        val screen = open("home")
+        layoutRoot(screen)
+        val texts = texts(screen).map { it.text.toString() }
+        assertTrue(screen.getString(R.string.your_phone_your_drive) in texts)
+        assertTrue(screen.getString(R.string.your_maps_music_and_conversations_carplay_right_here_on_yo) in texts)
+        val exit = descendants(screen.window.decorView).single { it.contentDescription == screen.getString(R.string.home_exit) }
+        val root = screen.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val at = IntArray(2).also(exit::getLocationInWindow)
+        assertTrue("Exit bottom ${at[1] + exit.height} should fit the ${root.height} px window",
+            at[1] + exit.height <= root.height)
+        capture(screen, name)
     }
 
     /** HEVC now lives on the Display page beside the frame rate. */
@@ -63,38 +95,30 @@ class HomeExitButtonUiTest {
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_hevc_short) })
     }
 
-    private fun checkHome(name: String) {
+    private fun checkHome(name: String, compact: Boolean = false) {
         val screen = open("home")
         layoutRoot(screen)
         val buttons = descendants(screen.window.decorView).filterIsInstance<Button>().toList()
         val disconnect = buttons.single { it.text == screen.getString(R.string.disconnect) }
-        val exit = buttons.single { it.text == screen.getString(R.string.home_exit) }
+        val exit = descendants(screen.window.decorView).single { it.contentDescription == screen.getString(R.string.home_exit) }
+        val choose = buttons.single { it.text == screen.getString(R.string.choose_iphone) }
+        val carHome = buttons.single { it.text == screen.getString(R.string.car_home) }
         val card = disconnect.parent as ViewGroup
-        assertEquals(card, exit.parent)
-        assertEquals(card.indexOfChild(disconnect) + 1, card.indexOfChild(exit))
+        assertEquals(card, choose.parent)
+        assertEquals(card.indexOfChild(choose) + 1, card.indexOfChild(disconnect))
+        val header = exit.parent as ViewGroup
+        assertEquals(header, carHome.parent)
+        assertEquals(header.indexOfChild(carHome) + 1, header.indexOfChild(exit))
+        if (compact) assertTrue(exit is android.widget.ImageButton)
+        else assertEquals(screen.getString(R.string.home_exit), (exit as Button).text.toString())
         assertEquals(View.VISIBLE, exit.visibility)
         assertTrue(exit.isEnabled)
-        scrollTo(exit)
-        layoutRoot(screen)
         assertTrue("Exit should be on screen", exit.getGlobalVisibleRect(Rect()))
+        disconnect.visibility = View.VISIBLE
+        layoutRoot(screen)
         capture(screen, name)
-        // The page scroll does not apply under Robolectric, so the whole card is captured too.
+        // The page scroll does not apply under Robolectric, so the card is captured too.
         drawToPng(card, "$name-card")
-    }
-
-    /** Scrolls the page so [view]'s bottom sits near the bottom of its scroll container. */
-    private fun scrollTo(view: View) {
-        var top = 0
-        var current: View = view
-        while (true) {
-            val parent = current.parent as? View ?: return
-            top += current.top
-            if (parent is android.widget.ScrollView) {
-                parent.scrollTo(0, (top + view.height + 24 - parent.height).coerceAtLeast(0))
-                return
-            }
-            current = parent
-        }
     }
 
     private fun open(page: String) = Robolectric.buildActivity(DiPlayActivity::class.java,

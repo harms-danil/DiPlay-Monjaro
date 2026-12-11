@@ -1099,4 +1099,7 @@
     <string name="settings_hotspot_off_on_exit">DiPlay\'den çıkınca araç erişim noktasını kapat</string>
     <string name="settings_hotspot_off_on_exit_description">Ana ekranda Çıkış\'a dokunduğunuzda erişim noktasını kapatır.</string>
     <string name="settings_hotspot_off_on_exit_details">Bunu yalnızca DiPlay ana ekranındaki Çıkış düğmesi yapar. DiPlay başka bir şekilde kapanırsa (son uygulamalardan kaydırılırsa veya araç kapanırsa) erişim noktası olduğu gibi kalır. Otomatik açma ile aynı «Sistem ayarlarını değiştir» erişimini kullanır. Araç erişim noktasını başka cihazlar kullanıyorsa bunu kapatın.</string>
+    <string name="settings_car_phone_calls_only">Aramalar yalnızca aracın telefonundan</string>
+    <string name="settings_car_phone_calls_only_short">Aracın Bluetooth telefonu aramayı çalarken CarPlay sessiz kalır. Varsayılan olarak açık.</string>
+    <string name="settings_car_phone_calls_only_details">Ana ünite aynı zamanda iPhone\'un Bluetooth eller serbest kitidir. Arama sırasında iPhone zil sesini ve konuşmayı hem CarPlay\'e hem aracın telefonuna gönderebilir ve sesler üst üste biner. Bu açıkken DiPlay, arama aracın telefonundayken CarPlay\'in zil ve arama sesini sessiz çalar; aracın Bluetooth\'u, mikrofon ve CarPlay\'in geri kalanı değişmez. Hemen geçerli olur. Bir arama sessiz kalırsa bunu kapatın.</string>
 </resources>

@@ -1071,4 +1071,7 @@
     <string name="settings_hotspot_off_on_exit">退出 DiPlay 后自动关闭车机热点</string>
     <string name="settings_hotspot_off_on_exit_description">在主屏幕点按“退出”时关闭热点。</string>
     <string name="settings_hotspot_off_on_exit_details">仅通过 DiPlay 主屏幕上的“退出”按钮生效。如果 DiPlay 以其他方式关闭（从最近任务中划掉或车辆熄火），热点保持原样。使用与自动开启相同的“修改系统设置”权限。如果其他设备在使用车机热点，请关闭此项。</string>
+    <string name="settings_car_phone_calls_only">仅通过车机电话通话</string>
+    <string name="settings_car_phone_calls_only_short">车机蓝牙电话播放通话时，CarPlay 保持静音。默认开启。</string>
+    <string name="settings_car_phone_calls_only_details">车机同时也是 iPhone 的蓝牙免提设备。通话时 iPhone 可能把铃声和通话同时发送到 CarPlay 和车机电话，声音会重叠。开启后，只要通话在车机电话上，DiPlay 会将 CarPlay 的铃声和通话声音静音；车机蓝牙、麦克风和 CarPlay 其他部分不变。立即生效。如果通话没有声音，请关闭此项。</string>
 </resources>

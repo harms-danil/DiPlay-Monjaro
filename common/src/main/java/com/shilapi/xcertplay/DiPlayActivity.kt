@@ -844,6 +844,22 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             if (page == "home") startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
             else navigateBack()
         }, LinearLayout.LayoutParams(-2, if (compact) dp(44) else dp(52)))
+        // Exit sits apart from the connection controls, always in sight on the home page, pale red like
+        // Disconnect; a compact window keeps only its icon, square like the appearance button.
+        if (page == "home") {
+            lateinit var exit: View
+            exit = if (compact) {
+                iconButton(R.drawable.ic_dp_exit, getString(R.string.home_exit)) { exitDiPlay(exit) }
+                    .apply { imageTintList = ColorStateList.valueOf(TEXT) }
+            } else {
+                headerButton(getString(R.string.home_exit), R.drawable.ic_dp_exit, false) { exitDiPlay(exit) }
+                    .apply { contentDescription = getString(R.string.home_exit) }
+            }
+            exit.paleDanger()
+            addView(exit, LinearLayout.LayoutParams(if (compact) dp(44) else -2, if (compact) dp(44) else dp(52)).apply {
+                marginStart = dp(if (compact) 8 else 12)
+            })
+        }
     }
 
     private fun navigateBack() {
@@ -966,7 +982,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
      * ([DiPlayExit]), clears the cache and ends the process. Accessibility services the driver enabled (wheel keys, USB auto-confirm) are bound by
      * Android, which starts a bare process for them again; no screen or CarPlay comes back with it.
      */
-    private fun exitDiPlay(exit: Button) {
+    private fun exitDiPlay(exit: View) {
         exit.isEnabled = false
         disconnectButton?.isEnabled = false
         connectButton?.isEnabled = false
@@ -1040,11 +1056,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         disconnectButton = homeButton(getString(R.string.disconnect), false) {
             disconnectButton?.isEnabled = false
             CarPlayBackgroundSession.stop { runOnUiThread { refreshStatus() } }
-        }.apply { visibility = View.GONE }
+        }.apply {
+            visibility = View.GONE
+            paleDanger()
+        }
         card.addView(disconnectButton, matchButton(if (compact) CONTROL_GAP_DP else 16, if (compact) 46 else 56))
-        lateinit var exitButton: Button
-        exitButton = homeButton(getString(R.string.home_exit), false) { exitDiPlay(exitButton) }
-        card.addView(exitButton, matchButton(if (compact) CONTROL_GAP_DP else 16, if (compact) 46 else 56))
         val right = column().apply { gravity = Gravity.CENTER_HORIZONTAL }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_carplay)
@@ -2205,6 +2221,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 com.shilapi.xcertplay.media.CallMusicPause.enabled(this)) {
                 com.shilapi.xcertplay.media.CallMusicPause.setEnabled(this, it)
             }
+            // Read at each Bluetooth event of the car's phone, so it needs no reconnect.
+            toggle(card, getString(R.string.settings_car_phone_calls_only), getString(R.string.settings_car_phone_calls_only_short),
+                AirPlayPersistence.loadCarPhoneCallsOnly(this),
+                details = getString(R.string.settings_car_phone_calls_only_details)) {
+                AirPlayPersistence.saveCarPhoneCallsOnly(this, it)
+                CarPhoneAudioWatch.settingChanged(it)
+            }
         }
         filteredSection(content, SettingsSection.NAVIGATION_WHEEL,
             getString(R.string.settings_navigation_wheel_volume), R.drawable.ic_dp_audio) { card ->
@@ -2652,6 +2675,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 import = { SettingsBackupCodec.import(this, it) },
                 report = { diagnosticReportText(applicationContext).toByteArray(Charsets.UTF_8) },
                 codePage = assets.open("settings-code.html").use { it.readBytes() },
+                headUnitCode = if (HeadUnitServiceProbe.codeAvailable(applicationContext)) {
+                    { HeadUnitServiceProbe.codeArchive(applicationContext) }
+                } else null,
             )
             created.onCodeEntryClosed = {
                 runOnUiThread {
@@ -6481,8 +6507,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             "writeSettings=${CarHotspotTethering.permitted(appContext)} " +
             "bydHeadUnit=${runCatching { CarHotspotSetup.isBydHeadUnit(appContext) }.getOrNull()} " +
             "hotspotOn=${runCatching { com.shilapi.xcertplay.network.CarHotspotStatus.isEnabled(appContext) }.getOrNull()}")
+        appendLine(DiPlayExit.report(appContext))
+        appContext.resources.let { res ->
+            appendLine("DiPlay window: ${res.configuration.screenWidthDp}x${res.configuration.screenHeightDp} dp " +
+                "density=${res.displayMetrics.density} fontScale=${res.configuration.fontScale}")
+        }
         appendLine(WheelKeyService.report(appContext))
         WheelKeyLog.report(WheelKeyService.connected()).forEach { appendLine(it) }
+        appendLine()
+        appendLine(HeadUnitServiceProbe.report(appContext))
         appendLine()
         appendLine(UpdateAvailability.report(appContext, System.currentTimeMillis()))
         appendLine()
@@ -7105,6 +7138,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val shape = buttonShape(if (primary) ACCENT else BUTTON, if (primary) ACCENT else BORDER, height)
             background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(RIPPLE), shape, null)
             foreground = focusRing((shape.cornerRadius / resources.displayMetrics.density).roundToInt())
+        }
+    }
+
+    /** A pale red fill for a control that ends something (Disconnect, Exit); same shape and height as its row. */
+    private fun View.paleDanger() {
+        val fill = androidx.core.graphics.ColorUtils.blendARGB(BUTTON, palette.danger, 0.35f)
+        val stroke = androidx.core.graphics.ColorUtils.blendARGB(BORDER, palette.danger, 0.6f)
+        background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(RIPPLE), buttonShape(fill, stroke), null)
+        // button() sets its own shape at first layout; this runs after it. Icon buttons keep a fixed radius.
+        if (this is Button) doOnLayout {
+            background = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(RIPPLE), buttonShape(fill, stroke, height), null)
         }
     }
 

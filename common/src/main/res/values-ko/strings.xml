@@ -1107,4 +1107,7 @@
     <string name="settings_hotspot_off_on_exit">DiPlay 종료 후 차량 핫스팟 자동 끄기</string>
     <string name="settings_hotspot_off_on_exit_description">홈 화면에서 종료를 누르면 핫스팟을 끕니다.</string>
     <string name="settings_hotspot_off_on_exit_details">DiPlay 홈 화면의 종료 버튼으로만 동작합니다. 다른 방법으로 DiPlay가 닫히면(최근 앱에서 밀어서 닫기, 차량 시동 끄기) 핫스팟은 그대로입니다. 자동 켜기와 같은 「시스템 설정 수정」 권한을 사용합니다. 다른 기기가 차량 핫스팟을 사용한다면 끄세요.</string>
+    <string name="settings_car_phone_calls_only">통화는 차량 전화로만</string>
+    <string name="settings_car_phone_calls_only_short">차량 Bluetooth 전화가 통화를 재생하는 동안 CarPlay는 무음입니다. 기본적으로 켜져 있습니다.</string>
+    <string name="settings_car_phone_calls_only_details">헤드 유닛은 iPhone의 Bluetooth 핸즈프리이기도 합니다. 통화 중 iPhone이 벨소리와 통화를 CarPlay와 차량 전화 모두에 보내 소리가 겹칠 수 있습니다. 켜면 통화가 차량 전화에 있는 동안 DiPlay가 CarPlay 벨소리와 통화음을 무음으로 재생합니다. 차량 Bluetooth, 마이크, CarPlay의 나머지는 그대로입니다. 바로 적용됩니다. 통화가 들리지 않으면 끄세요.</string>
 </resources>

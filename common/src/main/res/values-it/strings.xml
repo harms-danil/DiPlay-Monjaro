@@ -1101,4 +1101,7 @@
     <string name="settings_hotspot_off_on_exit">Spegni l\'hotspot dell\'auto all\'uscita da DiPlay</string>
     <string name="settings_hotspot_off_on_exit_description">Spegne l\'hotspot quando tocchi Esci nella schermata principale.</string>
     <string name="settings_hotspot_off_on_exit_details">Lo fa solo il pulsante Esci nella schermata principale di DiPlay. Se DiPlay si chiude in altro modo (rimosso dalle app recenti o auto spenta), l\'hotspot resta com\'era. Usa lo stesso accesso «Modifica impostazioni di sistema» dell\'accensione automatica. Disattivalo se altri dispositivi usano l\'hotspot dell\'auto.</string>
+    <string name="settings_car_phone_calls_only">Chiamate solo dal telefono dell\'auto</string>
+    <string name="settings_car_phone_calls_only_short">CarPlay resta in silenzio mentre il telefono Bluetooth dell\'auto riproduce la chiamata. Attivo per impostazione predefinita.</string>
+    <string name="settings_car_phone_calls_only_details">L\'unità principale è anche il vivavoce Bluetooth dell\'iPhone. Durante una chiamata l\'iPhone può inviare suoneria e conversazione sia a CarPlay sia al telefono dell\'auto, e si sovrappongono. Con questa opzione DiPlay rende muti la suoneria e l\'audio della chiamata di CarPlay finché la chiamata passa dal telefono dell\'auto; Bluetooth dell\'auto, microfono e resto di CarPlay non cambiano. Ha effetto subito. Se una chiamata resta muta, disattivala.</string>
 </resources>

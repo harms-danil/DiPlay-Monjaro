@@ -41,6 +41,11 @@ class SettingsBackupServer(
     private val report: (() -> ByteArray)? = null,
     /** The page that asks for the typed code, or null when the address cannot be typed. */
     private val codePage: ByteArray? = null,
+    /**
+     * A zip of the head unit's own button-service files for a developer, or null when this head unit has
+     * none to offer. The page shows its link only when it is offered.
+     */
+    private val headUnitCode: (() -> ByteArray?)? = null,
 ) {
     private var server: ServerSocket? = null
     private var thread: Thread? = null
@@ -230,6 +235,23 @@ class SettingsBackupServer(
                 ),
                 report(),
             )
+            route == "extras" && request.method == "GET" -> Triple(
+                200,
+                mapOf("Content-Type" to "application/json", "Cache-Control" to "no-store"),
+                "{\"headUnitCode\":${headUnitCode != null}}".toByteArray(Charsets.UTF_8),
+            )
+            route == HEAD_UNIT_CODE_FILE && request.method == "GET" && headUnitCode != null ->
+                headUnitCode.invoke()?.let { zip ->
+                    Triple(
+                        200,
+                        mapOf(
+                            "Content-Type" to "application/zip",
+                            "Content-Disposition" to "attachment; filename=\"$HEAD_UNIT_CODE_FILE\"",
+                            "Cache-Control" to "no-store",
+                        ),
+                        zip,
+                    )
+                } ?: notFound()
             route == "import" && request.method == "POST" -> {
                 val outcome = import(request.body)
                 onImported?.invoke(outcome)
@@ -274,6 +296,7 @@ class SettingsBackupServer(
         private const val MAX_REQUEST = 2 shl 20
         const val EXPORT_FILE = "diplay-settings.json"
         const val REPORT_FILE = "diplay-report.txt"
+        const val HEAD_UNIT_CODE_FILE = "diplay-head-unit-code.zip"
         const val CODE_DIGITS = 6
         private const val CODE_SPACE = 1_000_000
         /** Five tries in a million codes: one page opening is guessed about once in 200,000. */

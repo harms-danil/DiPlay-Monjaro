@@ -164,6 +164,55 @@ class SettingsBackupServerTest {
         }
     }
 
+    // The page asks whether to show the button-service link; a head unit without the service has none.
+    @Test
+    fun withoutButtonServiceFilesThePageHidesTheirLinkAndTheRouteIsAbsent() {
+        assertEquals(200 to "{\"headUnitCode\":false}", get("/b/${endpoint.token}/extras"))
+        assertEquals(404, get("/b/${endpoint.token}/${SettingsBackupServer.HEAD_UNIT_CODE_FILE}").first)
+        assertEquals(404, get("/extras").first)
+    }
+
+    @Test
+    fun buttonServiceFilesAreADownloadableZipUnderTheTokenPath() {
+        val zip = byteArrayOf(0x50, 0x4b, 0x03, 0x04, 1, 2, 3)
+        val withCode = SettingsBackupServer(page = ByteArray(0), export = { ByteArray(0) },
+            import = { SettingsImportOutcome(0, 0, invalid = false) }, headUnitCode = { zip })
+        val started = withCode.start()!!
+        try {
+            val base = "http://127.0.0.1:${started.port}/b/${started.token}"
+            val extras = URL("$base/extras").openConnection() as HttpURLConnection
+            assertEquals("{\"headUnitCode\":true}", extras.inputStream.readBytes().toString(Charsets.UTF_8))
+            extras.disconnect()
+            val connection = URL("$base/${SettingsBackupServer.HEAD_UNIT_CODE_FILE}").openConnection() as HttpURLConnection
+            assertEquals(200, connection.responseCode)
+            assertEquals("application/zip", connection.getHeaderField("Content-Type"))
+            assertTrue(connection.getHeaderField("Content-Disposition").contains(SettingsBackupServer.HEAD_UNIT_CODE_FILE))
+            assertTrue(zip.contentEquals(connection.inputStream.readBytes()))
+            connection.disconnect()
+            val outside = URL("http://127.0.0.1:${started.port}/${SettingsBackupServer.HEAD_UNIT_CODE_FILE}").openConnection() as HttpURLConnection
+            assertEquals(404, outside.responseCode)
+            outside.disconnect()
+        } finally {
+            withCode.stop()
+        }
+    }
+
+    // The service can disappear (a firmware update) after the page opened; the link then finds nothing.
+    @Test
+    fun buttonServiceFilesThatAreGoneAreNotFound() {
+        val gone = SettingsBackupServer(page = ByteArray(0), export = { ByteArray(0) },
+            import = { SettingsImportOutcome(0, 0, invalid = false) }, headUnitCode = { null })
+        val started = gone.start()!!
+        try {
+            val connection = URL("http://127.0.0.1:${started.port}/b/${started.token}/${SettingsBackupServer.HEAD_UNIT_CODE_FILE}")
+                .openConnection() as HttpURLConnection
+            assertEquals(404, connection.responseCode)
+            connection.disconnect()
+        } finally {
+            gone.stop()
+        }
+    }
+
     // A page opened by a build that has no report to give does not grow a dead link's worth of route.
     @Test
     fun aServerWithoutAReportHasNoReportRoute() {

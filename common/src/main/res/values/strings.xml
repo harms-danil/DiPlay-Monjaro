@@ -1114,4 +1114,7 @@
     <string name="settings_hotspot_off_on_exit">Turn the car hotspot off after leaving DiPlay</string>
     <string name="settings_hotspot_off_on_exit_description">Turns the car hotspot off when you tap Exit on the home screen.</string>
     <string name="settings_hotspot_off_on_exit_details">Only the Exit button on DiPlay\'s home screen does this. If DiPlay closes another way (swiped away from recent apps, or the car switches off), the hotspot stays as it is. It uses the same \"Modify system settings\" access as turning the hotspot on. Turn this off if other devices use the car hotspot.</string>
+    <string name="settings_car_phone_calls_only">Calls only through the car\'s phone</string>
+    <string name="settings_car_phone_calls_only_short">CarPlay stays silent while the car\'s own Bluetooth phone plays the call. On by default.</string>
+    <string name="settings_car_phone_calls_only_details">The head unit is also the iPhone\'s Bluetooth hands-free kit. During a call the iPhone can send the ringtone and the call to both CarPlay and the car\'s phone, and they overlap. With this on, DiPlay plays CarPlay\'s ringtone and call sound as silence for as long as the car\'s phone has the call; the car\'s Bluetooth, the microphone and the rest of CarPlay stay as they are. Takes effect at once. If a call goes silent, turn this off.</string>
 </resources>

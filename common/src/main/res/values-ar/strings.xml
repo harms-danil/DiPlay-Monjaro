@@ -1060,4 +1060,7 @@
     <string name="settings_hotspot_off_on_exit">إيقاف نقطة اتصال السيارة تلقائيًا بعد الخروج من DiPlay</string>
     <string name="settings_hotspot_off_on_exit_description">يوقف نقطة الاتصال عند الضغط على «خروج» في الشاشة الرئيسية.</string>
     <string name="settings_hotspot_off_on_exit_details">يحدث ذلك فقط عبر زر «خروج» في الشاشة الرئيسية لـ DiPlay. إذا أُغلق DiPlay بطريقة أخرى (سحبه من التطبيقات الأخيرة أو إطفاء السيارة)، تبقى نقطة الاتصال كما هي. يستخدم إذن «تعديل إعدادات النظام» نفسه المستخدم في التشغيل التلقائي. أوقف هذا الخيار إذا كانت أجهزة أخرى تستخدم نقطة اتصال السيارة.</string>
+    <string name="settings_car_phone_calls_only">المكالمات عبر هاتف السيارة فقط</string>
+    <string name="settings_car_phone_calls_only_short">يبقى CarPlay صامتًا بينما يشغّل هاتف السيارة عبر Bluetooth المكالمة. مفعّل افتراضيًا.</string>
+    <string name="settings_car_phone_calls_only_details">الوحدة الرئيسية هي أيضًا سماعة Bluetooth لهاتف iPhone. أثناء المكالمة قد يرسل iPhone النغمة والمحادثة إلى CarPlay وإلى هاتف السيارة معًا فيتداخل الصوت. عند تفعيل هذا الخيار يكتم DiPlay نغمة CarPlay وصوت المكالمة ما دامت المكالمة عبر هاتف السيارة؛ ولا يتغير Bluetooth السيارة ولا الميكروفون ولا باقي CarPlay. يسري فورًا. إذا صارت المكالمة بلا صوت فأوقف هذا الخيار.</string>
 </resources>

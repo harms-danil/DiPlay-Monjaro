@@ -19,21 +19,58 @@ import java.io.File
 internal object DiPlayExit {
     private const val TAG = "DiPlay-Exit"
 
+    private const val PREFS = "diplay_exit"
+    private const val KEY_LAST = "last"
+    private const val HOTSPOT_SETTLE_MILLIS = 3_000L
+    private const val HOTSPOT_RECHECK_MILLIS = 1_000L
+
     /** Blocking; call off the main thread, after the session stopped. */
     fun release(context: Context) {
         val app = context.applicationContext ?: context
-        val log: (String) -> Unit = { Log.i(TAG, it) }
-        if (turnsCarHotspotOff(app) && CarHotspotStatus.isEnabled(app) == true) {
-            log("car hotspot off on exit: ${CarHotspotTethering.disable(app, log)}")
+        val notes = mutableListOf<String>()
+        val log: (String) -> Unit = { Log.i(TAG, it); notes += it }
+        val hotspot = when {
+            !turnsCarHotspotOff(app) -> "kept (switch off or CarPlay not over the car hotspot)"
+            CarHotspotStatus.isEnabled(app) != true -> "already off (state=${CarHotspotStatus.isEnabled(app)})"
+            else -> {
+                val accepted = CarHotspotTethering.disable(app, log)
+                // The head unit may turn its hotspot straight back on; the report says which.
+                "stop accepted=$accepted ${settledHotspotState(app)}"
+            }
         }
         // "Pause the car's Bluetooth during CarPlay" turns it back on from a worker thread after the session;
         // wait for that here, or ending the process could leave the car's Bluetooth off.
-        if (BydBluetoothSuspend.isSuspendedByUs(app)) {
-            log("car Bluetooth back on before exit: ${BydBluetoothSuspend.resumeAndWait(app, BluetoothAdapter.getDefaultAdapter())}")
-        }
+        val bluetooth = if (BydBluetoothSuspend.isSuspendedByUs(app)) {
+            "back on=${BydBluetoothSuspend.resumeAndWait(app, BluetoothAdapter.getDefaultAdapter())}"
+        } else "untouched"
         runCatching { app.stopService(Intent(app, DiPlaySessionService::class.java)) }
         val cleared = listOfNotNull(app.cacheDir, app.externalCacheDir).sumOf { clear(it) }
-        log("cache cleared on exit: $cleared entries")
+        val failure = notes.lastOrNull { "unavailable" in it || "failed" in it || "rejected" in it }
+        val summary = "hotspot $hotspot; car Bluetooth $bluetooth; cache entries cleared=$cleared" +
+            (failure?.let { "; ${it.take(240)}" } ?: "")
+        Log.i(TAG, summary)
+        // commit(): the process ends right after this returns.
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_LAST, "${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                .format(java.util.Date())} $summary").commit()
+    }
+
+    /** The diagnostic report's line about the last Exit, which ends the process and so its own log. */
+    fun report(context: Context): String =
+        "Last Exit: " + (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST, null) ?: "never")
+
+    /** Whether the hotspot went off, and whether it was on again a second later (the head unit's own keeper). */
+    private fun settledHotspotState(context: Context): String {
+        val started = android.os.SystemClock.elapsedRealtime()
+        while (android.os.SystemClock.elapsedRealtime() - started < HOTSPOT_SETTLE_MILLIS) {
+            if (CarHotspotStatus.isEnabled(context) == false) {
+                val offAfter = android.os.SystemClock.elapsedRealtime() - started
+                android.os.SystemClock.sleep(HOTSPOT_RECHECK_MILLIS)
+                return "off after ${offAfter} ms, on again ${HOTSPOT_RECHECK_MILLIS} ms later=${CarHotspotStatus.isEnabled(context)}"
+            }
+            android.os.SystemClock.sleep(200)
+        }
+        return "still on=${CarHotspotStatus.isEnabled(context)} after ${HOTSPOT_SETTLE_MILLIS} ms"
     }
 
     /** Whether Exit turns the car hotspot off: the switch is on and CarPlay runs over the car hotspot. */

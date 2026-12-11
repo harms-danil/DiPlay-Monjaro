@@ -1071,4 +1071,7 @@
     <string name="settings_hotspot_off_on_exit">退出 DiPlay 後自動關閉車機熱點</string>
     <string name="settings_hotspot_off_on_exit_description">在主畫面點一下「結束」時關閉熱點。</string>
     <string name="settings_hotspot_off_on_exit_details">僅透過 DiPlay 主畫面上的「結束」按鈕生效。如果 DiPlay 以其他方式關閉（從最近使用的應用程式中滑掉或車輛熄火），熱點維持原樣。使用與自動開啟相同的「修改系統設定」權限。如果其他裝置在使用車機熱點，請關閉此項。</string>
+    <string name="settings_car_phone_calls_only">僅透過車機電話通話</string>
+    <string name="settings_car_phone_calls_only_short">車機藍牙電話播放通話時，CarPlay 保持靜音。預設開啟。</string>
+    <string name="settings_car_phone_calls_only_details">車機同時也是 iPhone 的藍牙免持裝置。通話時 iPhone 可能把鈴聲和通話同時傳送到 CarPlay 和車機電話，聲音會重疊。開啟後，只要通話在車機電話上，DiPlay 會將 CarPlay 的鈴聲和通話聲音靜音；車機藍牙、麥克風和 CarPlay 其他部分不變。立即生效。如果通話沒有聲音，請關閉此項。</string>
 </resources>

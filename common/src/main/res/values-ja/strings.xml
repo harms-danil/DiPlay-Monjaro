@@ -1113,4 +1113,7 @@
     <string name="settings_hotspot_off_on_exit">DiPlay終了後に車のアクセスポイントを自動でオフ</string>
     <string name="settings_hotspot_off_on_exit_description">ホーム画面で「終了」をタップするとアクセスポイントをオフにします。</string>
     <string name="settings_hotspot_off_on_exit_details">DiPlayのホーム画面の「終了」ボタンでのみ動作します。ほかの方法でDiPlayが閉じた場合（最近のアプリからスワイプ、車の電源オフ）、アクセスポイントはそのままです。自動オンと同じ「システム設定の変更」の許可を使います。ほかの機器が車のアクセスポイントを使う場合はオフにしてください。</string>
+    <string name="settings_car_phone_calls_only">通話は車の電話のみ</string>
+    <string name="settings_car_phone_calls_only_short">車のBluetooth電話が通話を再生している間、CarPlayは無音になります。既定でオンです。</string>
+    <string name="settings_car_phone_calls_only_details">ヘッドユニットはiPhoneのBluetoothハンズフリーでもあります。通話中、iPhoneが着信音と通話をCarPlayと車の電話の両方に送り、音が重なることがあります。オンにすると、通話が車の電話にある間、DiPlayはCarPlayの着信音と通話音を無音で再生します。車のBluetooth、マイク、CarPlayのほかの部分は変わりません。すぐに反映されます。通話が無音になる場合はオフにしてください。</string>
 </resources>

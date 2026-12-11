@@ -793,6 +793,7 @@ class AdaptiveSettingsUiTest {
         assertTrue(text(R.string.settings_wheel_keys) in vehicle)
         assertTrue(text(R.string.settings_navigation_wheel_volume) in advanced)
         assertFalse(text(R.string.settings_navigation_wheel_volume) in audio)
+        assertTrue(text(R.string.settings_car_phone_calls_only) in audio)
         assertFalse(text(R.string.settings_navigation_wheel_volume) in vehicle)
         assertTrue(text(R.string.settings_ambient_title) in advanced)
         assertFalse(text(R.string.settings_ambient_title) in audio)
