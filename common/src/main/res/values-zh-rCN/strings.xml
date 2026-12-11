@@ -1002,9 +1002,9 @@
     <string name="black_corner_overlay_off">关闭</string>
     <string name="black_corner_overlay_value">%1$d dp</string>
     <string name="iphone_corner_mask_mode">iPhone 遮罩（实验性）</string>
-    <string name="settings_launcher_bubble">桌面悬浮球（实验性）</string>
+    <string name="settings_launcher_bubble">桌面应用图标</string>
     <string name="settings_launcher_bubble_description">在车机桌面显示一个 DiPlay 悬浮球：点它直接回到 CarPlay，可拖动位置；打开 DiPlay 时自动隐藏，离开后重新出现。长按锁定位置，再次长按解锁。需要“显示在其他应用上层”权限。</string>
-    <string name="settings_launcher_bubble_size">悬浮球大小</string>
+    <string name="settings_launcher_bubble_size">图标大小</string>
     <string name="settings_launcher_bubble_locked">位置已锁定</string>
     <string name="settings_launcher_bubble_unlocked">位置已解锁</string>
     <string name="settings_launcher_bubble_hold_to_lock">长按 锁定</string>
@@ -1063,4 +1063,8 @@
     <string name="settings_wifi_single_channel_other">驱动设置为 %1$s。DiPlay 只修改默认值 0。</string>
     <string name="settings_wifi_single_channel_enable_confirm">DiPlay 将修改两个系统文件中的一个值并保留原文件。之后请重启车机。是否继续？</string>
     <string name="settings_wifi_single_channel_restore_confirm">DiPlay 将恢复原始文件。之后请重启车机。是否继续？</string>
+    <string name="settings_auto_connect_short">打开 DiPlay 时立即连接所选 iPhone。</string>
+    <string name="settings_launcher_bubble_short">主屏幕上的 DiPlay 悬浮图标，点按即可返回 CarPlay。</string>
+    <string name="settings_hevc_short">CarPlay 画面更流畅、更快。下次连接时生效。</string>
+    <string name="settings_hevc_details">HEVC（H.265）的视频压缩效率高于 H.264。在 Geely Monjaro 上，每帧解码速度约快三倍，触控响应约快两倍，因此在吉利车机上默认开启。如果您的车机出现花屏或黑屏，请关闭。</string>
 </resources>

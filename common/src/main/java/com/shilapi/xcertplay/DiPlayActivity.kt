@@ -158,7 +158,7 @@ internal object SettingsInformationArchitecture {
             SettingsSection.HEAD_UNIT_ADB,
             SettingsSection.PERMISSIONS_AND_HELP,
         ),
-        SettingsCategory.DISPLAY to setOf(SettingsSection.DISPLAY_AND_PERFORMANCE),
+        SettingsCategory.DISPLAY to setOf(SettingsSection.DISPLAY_AND_PERFORMANCE, SettingsSection.LAUNCHER_BUBBLE),
         SettingsCategory.AUDIO to setOf(SettingsSection.AUDIO_ROUTING),
         SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.BYD_NAVIGATION),
         SettingsCategory.VEHICLE to setOf(
@@ -170,7 +170,6 @@ internal object SettingsInformationArchitecture {
         SettingsCategory.DIAGNOSTICS to setOf(SettingsSection.DIAGNOSTICS),
         SettingsCategory.ADVANCED to setOf(
             SettingsSection.CLUSTER_MAP,
-            SettingsSection.LAUNCHER_BUBBLE,
             SettingsSection.EXPERIMENTAL_DISPLAY,
             SettingsSection.ADVANCED_MEDIA,
             SettingsSection.NAVIGATION_WHEEL,
@@ -1332,8 +1331,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun buildQuickSettings(card: LinearLayout): Unit = card.run {
         toggle(this, getString(R.string.connect_when_diplay_opens),
-            getString(R.string.default_connection_description),
-            DiPlayPreferences.autoConnect(this@DiPlayActivity)) { DiPlayPreferences.saveAutoConnect(this@DiPlayActivity, it) }
+            getString(R.string.settings_auto_connect_short),
+            DiPlayPreferences.autoConnect(this@DiPlayActivity),
+            details = getString(R.string.default_connection_description)) { DiPlayPreferences.saveAutoConnect(this@DiPlayActivity, it) }
         appearanceControl(this)
         toggle(this, getString(R.string.full_screen), getString(R.string.settings_full_screen_description),
             AirPlayPersistence.loadHideTopBar(this@DiPlayActivity) && AirPlayPersistence.loadHideBottomBar(this@DiPlayActivity)) { enabled ->
@@ -1817,7 +1817,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         filteredSection(content, SettingsSection.AUTOMATIC_CONNECTION,
             getString(R.string.automatic_connection), R.drawable.ic_dp_automation) { card ->
-            toggle(card, getString(R.string.connect_when_diplay_opens), getString(R.string.default_connection_description), DiPlayPreferences.autoConnect(this)) { DiPlayPreferences.saveAutoConnect(this, it) }
+            toggle(card, getString(R.string.connect_when_diplay_opens), getString(R.string.settings_auto_connect_short),
+                DiPlayPreferences.autoConnect(this), details = getString(R.string.default_connection_description)) {
+                DiPlayPreferences.saveAutoConnect(this, it)
+            }
             toggle(card, getString(R.string.connect_when_iphone_bluetooth_connects),
                 getString(R.string.connect_when_iphone_bluetooth_connects_description),
                 DiPlayPreferences.connectOnPhoneBluetooth(this)) { enabled ->
@@ -2051,7 +2054,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     getString(R.string.settings_hud_map_auto_description),
                     GeelyClusterMap.hudAuto(this)) { GeelyClusterMap.saveHudAuto(this, it) }
             }
-            toggle(card, getString(R.string.efficient_video), getString(R.string.use_hevc_leave_off_for_the_widest_head_unit_compatibility), AirPlayPersistence.loadHevcEnabled(this)) {
+            toggle(card, getString(R.string.efficient_video), getString(R.string.settings_hevc_short), AirPlayPersistence.loadHevcEnabled(this),
+                details = getString(R.string.settings_hevc_details)) {
                 AirPlayPersistence.saveHevcEnabled(this, it)
                 markReconnectNeeded()
                 render()
@@ -2202,8 +2206,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         filteredSection(content, SettingsSection.LAUNCHER_BUBBLE,
             getString(R.string.settings_launcher_bubble), R.drawable.ic_dp_bubble) { card ->
             toggle(card, getString(R.string.settings_launcher_bubble),
-                getString(R.string.settings_launcher_bubble_description),
-                AirPlayPersistence.loadLauncherBubble(this)) { enabled ->
+                getString(R.string.settings_launcher_bubble_short),
+                AirPlayPersistence.loadLauncherBubble(this),
+                details = getString(R.string.settings_launcher_bubble_description)) { enabled ->
                 AirPlayPersistence.saveLauncherBubble(this, enabled)
                 if (enabled && !LauncherBubble.permitted(this)) openOverlayPermission()
                 if (!enabled) LauncherBubble.hide()
@@ -3770,7 +3775,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val before = card.childCount
             when (entry.feature) {
                 SetupGuide.Feature.AUTO_CONNECT -> toggle(card, getString(R.string.connect_when_diplay_opens),
-                    getString(R.string.default_connection_description), DiPlayPreferences.autoConnect(this)) {
+                    getString(R.string.settings_auto_connect_short), DiPlayPreferences.autoConnect(this),
+                    details = getString(R.string.default_connection_description)) {
                     DiPlayPreferences.saveAutoConnect(this, it)
                 }
                 SetupGuide.Feature.LOCATION -> toggle(card, getString(R.string.report_location_to_iphone),

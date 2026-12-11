@@ -991,9 +991,9 @@
     <string name="black_corner_overlay_off">Kapalı</string>
     <string name="black_corner_overlay_value">%1$d dp</string>
     <string name="iphone_corner_mask_mode">iPhone maskesi (deneysel)</string>
-    <string name="settings_launcher_bubble">Ana ekran balonu (deneysel)</string>
+    <string name="settings_launcher_bubble">Ana ekranda uygulama simgesi</string>
     <string name="settings_launcher_bubble_description">DiPlay simgesini ana ünitenin ana ekranında bir balon olarak gösterir: CarPlay\'e geri dönmek için dokunun ve istediğiniz yere sürükleyin. Bir DiPlay ekranı açılır açılmaz gizlenir ve ayrıldığınızda geri gelir. Yerini kilitlemek için basılı tutun, kilidi açmak için tekrar basılı tutun. “Diğer uygulamaların üzerinde görüntüleme” izni gerektirir.</string>
-    <string name="settings_launcher_bubble_size">Balon boyutu</string>
+    <string name="settings_launcher_bubble_size">Simge boyutu</string>
     <string name="settings_launcher_bubble_locked">Yer kilitlendi</string>
     <string name="settings_launcher_bubble_unlocked">Yerin kilidi açıldı</string>
     <string name="settings_launcher_bubble_hold_to_lock">Kilitlemek için basılı tutun</string>
@@ -1091,4 +1091,8 @@
     <string name="settings_wifi_single_channel_other">Sürücü ayarı %1$s. DiPlay yalnızca varsayılan 0 değerini değiştirir.</string>
     <string name="settings_wifi_single_channel_enable_confirm">DiPlay iki sistem dosyasında bir değeri değiştirecek ve orijinalleri saklayacak. Ardından ana üniteyi yeniden başlatın. Devam edilsin mi?</string>
     <string name="settings_wifi_single_channel_restore_confirm">DiPlay orijinal dosyaları geri koyacak. Ardından ana üniteyi yeniden başlatın. Devam edilsin mi?</string>
+    <string name="settings_auto_connect_short">DiPlay açılır açılmaz seçilen iPhone\'u bağlar.</string>
+    <string name="settings_launcher_bubble_short">Ana ekranın üzerinde kayan DiPlay simgesi; CarPlay\'e dönmek için dokunun.</string>
+    <string name="settings_hevc_short">Daha akıcı ve hızlı CarPlay videosu. Bir sonraki bağlantıda uygulanır.</string>
+    <string name="settings_hevc_details">HEVC (H.265) videoyu H.264\'ten daha iyi sıkıştırır. Geely Monjaro\'da her kareyi yaklaşık üç kat daha hızlı çözer ve dokunmalara yaklaşık iki kat daha hızlı yanıt verir; bu yüzden Geely ana ünitelerinde varsayılan olarak açıktır. Ana ünitenizde bozulmalar veya siyah ekran görürseniz kapatın.</string>
 </resources>

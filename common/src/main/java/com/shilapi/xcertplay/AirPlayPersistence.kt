@@ -197,9 +197,13 @@ object AirPlayPersistence {
             .apply()
     }
 
-    fun loadHevcEnabled(context: Context): Boolean =
+    /**
+     * Off by default for the widest compatibility, except on Geely/ECARX head units: on the Monjaro (2026-12-11)
+     * HEVC decoded frames in 14 ms instead of 42 and answered touches in 115 ms instead of 270.
+     */
+    fun loadHevcEnabled(context: Context, defaultOn: Boolean = EcarxWheelSpeed.present()): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_HEVC_ENABLED, false)
+            .getBoolean(KEY_HEVC_ENABLED, defaultOn)
 
     fun loadUiScalePercent(context: Context): Int = CarPlayUiScale.sanitize(
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

@@ -28,7 +28,7 @@ Ask which goal the driver has when they look for the setting. Use the first row 
 | Category | Put a setting here when it controls… | Examples |
 | --- | --- | --- |
 | Connection | how the iPhone connects and how DiPlay starts | connection setup, connect on open, start with the car, USB permissions, car hotspot automation, iPhone choice, Android permissions |
-| Display | how CarPlay looks on the head-unit screen | day/night mode, picture, size, resolution, frame rate, dock, system bars, multi-window resolution |
+| Display | how CarPlay and DiPlay look on the head-unit screen | day/night mode, picture, size, resolution, frame rate, dock, system bars, multi-window resolution, app icon on the home screen |
 | Audio | what the driver hears | media and navigation streams, music buffer |
 | Navigation | location and turn-by-turn guidance | location to iPhone, BYD HUD and cluster guidance |
 | Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, BYD joystick and map zoom), car button, gestures that conflict with the head unit |

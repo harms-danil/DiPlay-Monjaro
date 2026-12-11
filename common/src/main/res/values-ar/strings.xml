@@ -991,9 +991,9 @@
     <string name="black_corner_overlay_off">إيقاف</string>
     <string name="black_corner_overlay_value">%1$d dp</string>
     <string name="iphone_corner_mask_mode">قناع iPhone (تجريبي)</string>
-    <string name="settings_launcher_bubble">فقاعة الشاشة الرئيسية (تجريبي)</string>
+    <string name="settings_launcher_bubble">أيقونة التطبيق على الشاشة الرئيسية</string>
     <string name="settings_launcher_bubble_description">يعرض أيقونة DiPlay كفقاعة فوق الشاشة الرئيسية للوحدة: المسها للعودة إلى CarPlay واسحبها إلى أي مكان. تختفي فور فتح DiPlay وتعود عند مغادرته. اضغط مطولاً لتثبيت الموضع واضغط مطولاً مرة أخرى لتحريره. تحتاج إلى إذن العرض فوق التطبيقات الأخرى.</string>
-    <string name="settings_launcher_bubble_size">حجم الفقاعة</string>
+    <string name="settings_launcher_bubble_size">حجم الأيقونة</string>
     <string name="settings_launcher_bubble_locked">تم تثبيت الموضع</string>
     <string name="settings_launcher_bubble_unlocked">تم تحرير الموضع</string>
     <string name="settings_launcher_bubble_hold_to_lock">اضغط مطولاً للتثبيت</string>
@@ -1052,4 +1052,8 @@
     <string name="settings_wifi_single_channel_other">قيمة برنامج التشغيل هي %1$s. يغيّر DiPlay القيمة الافتراضية 0 فقط.</string>
     <string name="settings_wifi_single_channel_enable_confirm">سيغيّر DiPlay قيمة واحدة في ملفين من ملفات النظام ويحتفظ بالأصل. بعد ذلك أعد تشغيل الوحدة الرئيسية. هل تريد المتابعة؟</string>
     <string name="settings_wifi_single_channel_restore_confirm">سيعيد DiPlay الملفات الأصلية. بعد ذلك أعد تشغيل الوحدة الرئيسية. هل تريد المتابعة؟</string>
+    <string name="settings_auto_connect_short">يتصل بجهاز iPhone المحدد فور فتح DiPlay.</string>
+    <string name="settings_launcher_bubble_short">أيقونة DiPlay عائمة فوق الشاشة الرئيسية؛ اضغط عليها للعودة إلى CarPlay.</string>
+    <string name="settings_hevc_short">فيديو CarPlay أكثر سلاسة وسرعة. يُطبَّق عند الاتصال التالي.</string>
+    <string name="settings_hevc_details">يضغط HEVC (H.265) الفيديو بشكل أفضل من H.264. في Geely Monjaro يفك ترميز كل إطار أسرع بنحو ثلاث مرات ويستجيب للمس أسرع بنحو مرتين، لذا يكون مفعّلًا افتراضيًا على وحدات Geely. إذا ظهرت تشوهات أو شاشة سوداء على وحدتك، فأوقفه.</string>
 </resources>

@@ -1045,9 +1045,9 @@
     <string name="black_corner_overlay_off">Off</string>
     <string name="black_corner_overlay_value">%1$d dp</string>
     <string name="iphone_corner_mask_mode">iPhone mask (experimental)</string>
-    <string name="settings_launcher_bubble">Home-screen bubble (experimental)</string>
+    <string name="settings_launcher_bubble">App icon on the home screen</string>
     <string name="settings_launcher_bubble_description">Shows the DiPlay icon as a bubble over the head unit\'s home screen: tap it to come back to CarPlay and drag it anywhere. It hides as soon as a DiPlay screen is open and comes back when you leave. Hold it to lock its place, hold it again to unlock. Needs \"display over other apps\".</string>
-    <string name="settings_launcher_bubble_size">Bubble size</string>
+    <string name="settings_launcher_bubble_size">Icon size</string>
     <string name="settings_launcher_bubble_locked">Place locked</string>
     <string name="settings_launcher_bubble_unlocked">Place unlocked</string>
     <string name="settings_launcher_bubble_hold_to_lock">Hold to lock</string>
@@ -1106,4 +1106,8 @@
     <string name="settings_wifi_single_channel_other">The driver setting is %1$s. DiPlay changes only the stock value 0.</string>
     <string name="settings_wifi_single_channel_enable_confirm">DiPlay will change one value in two system files and keep the originals. Restart the head unit afterwards. Continue?</string>
     <string name="settings_wifi_single_channel_restore_confirm">DiPlay will put the original files back. Restart the head unit afterwards. Continue?</string>
+    <string name="settings_auto_connect_short">Connects the chosen iPhone as soon as DiPlay opens.</string>
+    <string name="settings_launcher_bubble_short">A floating DiPlay icon over the home screen; tap it to return to CarPlay.</string>
+    <string name="settings_hevc_short">Smoother, faster CarPlay video. Applies at the next connection.</string>
+    <string name="settings_hevc_details">HEVC (H.265) compresses video better than H.264. On the Geely Monjaro it decodes each frame about three times faster and answers touches about twice as fast, so it is on by default on Geely head units. If the picture shows artifacts or stays black on your head unit, turn it off.</string>
 </resources>

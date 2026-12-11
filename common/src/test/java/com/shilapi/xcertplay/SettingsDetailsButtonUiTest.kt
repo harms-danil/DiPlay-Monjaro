@@ -55,11 +55,12 @@ class SettingsDetailsButtonUiTest {
         assertFalse(title.contains("экспериментально"))
         val buttons = descendants(screen.window.decorView)
             .filter { it.contentDescription == screen.getString(R.string.settings_more_details) }.toList()
-        // Auto hotspot, iPhone internet on cellular, car Wi-Fi rejoin.
-        assertEquals(3, buttons.size)
+        // Connect when DiPlay opens; then the hotspot card: auto hotspot, iPhone internet on cellular, car Wi-Fi rejoin.
+        assertEquals(4, buttons.size)
+        val hotspot = buttons.takeLast(3)
 
-        val first = buttons[1]
-        val last = buttons.last()
+        val first = hotspot[1]
+        val last = hotspot.last()
         last.requestRectangleOnScreen(Rect(0, 0, last.width, last.height + 120), true)
         layoutRoot(screen)
         assertTrue("Both i buttons should be on screen",
@@ -94,6 +95,24 @@ class SettingsDetailsButtonUiTest {
         row.requestRectangleOnScreen(Rect(0, 0, row.width, row.height + 200), true)
         layoutRoot(screen)
         capture(screen.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), "overview-quick-settings")
+    }
+
+    /** The home-screen icon sits on the Display page, with one short line and its details behind "i". */
+    @Test fun displayPageShowsTheHomeScreenIconWithDetails() {
+        val screen = Robolectric.buildActivity(DiPlayActivity::class.java,
+            Intent(context, DiPlayActivity::class.java).putExtra("page", "settings")).setup().get().also { activity = it }
+        ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.DISPLAY)
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+        layoutRoot(screen)
+        val title = screen.getString(R.string.settings_launcher_bubble)
+        assertFalse(title.contains("экспериментально"))
+        val row = descendants(screen.window.decorView).filterIsInstance<TextView>()
+            .last { it.text == title }
+        row.requestRectangleOnScreen(Rect(0, 0, row.width, row.height + 200), true)
+        layoutRoot(screen)
+        capture(screen.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), "display-home-icon")
+        assertTrue(screen.getString(R.string.settings_launcher_bubble_short) in
+            descendants(screen.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList())
     }
 
     private fun capture(view: View, name: String) {

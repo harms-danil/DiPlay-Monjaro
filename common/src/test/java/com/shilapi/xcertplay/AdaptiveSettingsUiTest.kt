@@ -769,6 +769,9 @@ class AdaptiveSettingsUiTest {
         val connection = visibleIn(R.string.connection)
 
         assertTrue(display.any { it.startsWith(text(R.string.carplay_dock)) })
+        // The home-screen icon is how DiPlay shows on the head unit's screen, no longer an experiment.
+        assertTrue(text(R.string.settings_launcher_bubble) in display)
+        assertFalse(text(R.string.settings_launcher_bubble) in advanced)
         assertFalse(vehicle.any { it.startsWith(text(R.string.carplay_dock)) })
 
         assertTrue(connection.any { it.startsWith(text(R.string.settings_usb_charging)) })

@@ -1016,9 +1016,9 @@
     <string name="black_corner_overlay_off">Disattivato</string>
     <string name="black_corner_overlay_value">%1$d dp</string>
     <string name="iphone_corner_mask_mode">Maschera iPhone (sperimentale)</string>
-    <string name="settings_launcher_bubble">Bolla nella schermata Home (sperimentale)</string>
+    <string name="settings_launcher_bubble">Icona dell\'app nella schermata Home</string>
     <string name="settings_launcher_bubble_description">Mostra l’icona di DiPlay in una bolla sopra la schermata Home della head unit: toccala per tornare a CarPlay e trascinala dove vuoi. Scompare quando è aperta una schermata di DiPlay e riappare quando la lasci. Tienila premuta per bloccarne la posizione e premila di nuovo a lungo per sbloccarla. Richiede il permesso “Mostra sopra altre app”.</string>
-    <string name="settings_launcher_bubble_size">Dimensione della bolla</string>
+    <string name="settings_launcher_bubble_size">Dimensione dell\'icona</string>
     <string name="settings_launcher_bubble_locked">Posizione bloccata</string>
     <string name="settings_launcher_bubble_unlocked">Posizione sbloccata</string>
     <string name="settings_launcher_bubble_hold_to_lock">Tieni premuto per bloccare</string>
@@ -1093,4 +1093,8 @@
     <string name="settings_wifi_single_channel_other">Il valore del driver è %1$s. DiPlay modifica solo il valore predefinito 0.</string>
     <string name="settings_wifi_single_channel_enable_confirm">DiPlay modificherà un valore in due file di sistema e conserverà gli originali. Poi riavvia l\'unità principale. Continuare?</string>
     <string name="settings_wifi_single_channel_restore_confirm">DiPlay ripristinerà i file originali. Poi riavvia l\'unità principale. Continuare?</string>
+    <string name="settings_auto_connect_short">Collega l\'iPhone scelto appena si apre DiPlay.</string>
+    <string name="settings_launcher_bubble_short">Un\'icona mobile di DiPlay sopra la schermata Home; toccala per tornare a CarPlay.</string>
+    <string name="settings_hevc_short">Video CarPlay più fluido e veloce. Si applica alla prossima connessione.</string>
+    <string name="settings_hevc_details">HEVC (H.265) comprime il video meglio di H.264. Sulla Geely Monjaro decodifica ogni fotogramma circa tre volte più velocemente e risponde ai tocchi circa due volte più velocemente, per questo è attivo di default sulle unità Geely. Se sulla tua unità compaiono artefatti o lo schermo resta nero, disattivalo.</string>
 </resources>

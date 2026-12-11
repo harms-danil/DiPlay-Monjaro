@@ -1044,9 +1044,9 @@
     <string name="black_corner_overlay_off">オフ</string>
     <string name="black_corner_overlay_value">%1$d dp</string>
     <string name="iphone_corner_mask_mode">iPhoneのマスク（実験的機能）</string>
-    <string name="settings_launcher_bubble">ホーム画面のバブル（実験的機能）</string>
+    <string name="settings_launcher_bubble">ホーム画面のアプリアイコン</string>
     <string name="settings_launcher_bubble_description">車載機のホーム画面に DiPlay のアイコンをバブルとして表示します。タップすると CarPlay に戻り、ドラッグでどこへでも移動できます。DiPlay の画面を開くと隠れ、離れると再び表示されます。長押しで位置をロックし、もう一度長押しで解除します。「他のアプリの上に重ねて表示」が必要です。</string>
-    <string name="settings_launcher_bubble_size">バブルのサイズ</string>
+    <string name="settings_launcher_bubble_size">アイコンのサイズ</string>
     <string name="settings_launcher_bubble_locked">位置をロック中</string>
     <string name="settings_launcher_bubble_unlocked">位置のロックを解除</string>
     <string name="settings_launcher_bubble_hold_to_lock">長押しでロック</string>
@@ -1105,4 +1105,8 @@
     <string name="settings_wifi_single_channel_other">ドライバーの設定は %1$s です。DiPlay が変更するのは標準値 0 のみです。</string>
     <string name="settings_wifi_single_channel_enable_confirm">DiPlay は 2 つのシステムファイルの値を 1 つ変更し、元のファイルを保存します。その後ヘッドユニットを再起動してください。続けますか？</string>
     <string name="settings_wifi_single_channel_restore_confirm">DiPlay は元のファイルに戻します。その後ヘッドユニットを再起動してください。続けますか？</string>
+    <string name="settings_auto_connect_short">DiPlayを開くとすぐに選択したiPhoneに接続します。</string>
+    <string name="settings_launcher_bubble_short">ホーム画面に浮かぶDiPlayアイコン。タップするとCarPlayに戻ります。</string>
+    <string name="settings_hevc_short">CarPlayの映像がより滑らかで速くなります。次回の接続から適用されます。</string>
+    <string name="settings_hevc_details">HEVC（H.265）はH.264より効率よく映像を圧縮します。Geely Monjaroでは1フレームのデコードが約3倍速く、タッチへの反応も約2倍速くなったため、Geelyのヘッドユニットでは既定でオンです。お使いのヘッドユニットでノイズや黒い画面が出る場合はオフにしてください。</string>
 </resources>
