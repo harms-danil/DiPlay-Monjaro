@@ -737,6 +737,9 @@ class CarPlayController(
         }
     }
 
+    /** The iPhone's last reported play state. */
+    fun iphonePlaying(): Boolean = synchronized(playbackStatus) { playbackStatus.playing }
+
     fun sendMediaButton(index: Int): Boolean {
         if (closed) return false
         val session = activeSession ?: return false
