@@ -34,7 +34,7 @@ class PlatformTetheringStartTest {
         val receiver = Any()
 
         assertTrue(PlatformTetheringStart.invoke(proxy, listOf(FakeConnectivity::class.java, proxy.javaClass),
-            listOf(candidate), receiver, "com.example", failures, log::add))
+            listOf(candidate), receiver, "com.example", failures, log = log::add))
         assertEquals(listOf(listOf(0, receiver, false, "com.example")), fakeCalls(proxy))
         assertTrue(failures.isEmpty())
         assertTrue(log.single().contains("FakeConnectivity.startTethering/4"))
@@ -47,10 +47,22 @@ class PlatformTetheringStartTest {
         val log = mutableListOf<String>()
 
         assertTrue(PlatformTetheringStart.invoke(proxy, listOf(proxy.javaClass), listOf(candidate),
-            null, "com.example", failures, log::add))
+            null, "com.example", failures, log = log::add))
         assertEquals(1, fakeCalls(proxy).size)
         assertTrue(failures.single().contains("IllegalAccessException"))
         assertTrue(log.single().endsWith("(accessible)"))
+    }
+
+    @Test
+    fun theStopCallLooksUpStopTetheringByName() {
+        val proxy = fakeProxy()
+        val failures = mutableListOf<String>()
+        val stop = PlatformTetheringStart.Candidate(arrayOf(Int::class.javaPrimitiveType!!, String::class.java)) { _, pkg -> arrayOf(0, pkg) }
+
+        assertFalse(PlatformTetheringStart.invoke(proxy, listOf(FakeConnectivity::class.java), listOf(stop),
+            null, "com.example", failures, log = {}, name = "stopTethering"))
+        assertTrue(fakeCalls(proxy).isEmpty())
+        assertTrue(failures.single().contains("FakeConnectivity.stopTethering/2"))
     }
 
     @Test
@@ -71,7 +83,7 @@ class PlatformTetheringStartTest {
         val log = mutableListOf<String>()
         try {
             PlatformTetheringStart.invoke(proxy, listOf(FakeConnectivity::class.java), listOf(candidate),
-                null, "com.example", mutableListOf(), log::add)
+                null, "com.example", mutableListOf(), log = log::add)
             fail("The system's answer must reach the caller")
         } catch (error: InvocationTargetException) {
             assertTrue(error.targetException is SecurityException)

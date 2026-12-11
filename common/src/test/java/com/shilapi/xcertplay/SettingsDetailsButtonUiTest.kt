@@ -55,11 +55,12 @@ class SettingsDetailsButtonUiTest {
         assertFalse(title.contains("экспериментально"))
         val buttons = descendants(screen.window.decorView)
             .filter { it.contentDescription == screen.getString(R.string.settings_more_details) }.toList()
-        // Connect when DiPlay opens; then the hotspot card: auto hotspot, iPhone internet on cellular, car Wi-Fi rejoin.
-        assertEquals(4, buttons.size)
-        val hotspot = buttons.takeLast(3)
+        // Connect when DiPlay opens; then the hotspot card: auto hotspot, hotspot off on exit,
+        // iPhone internet on cellular, car Wi-Fi rejoin.
+        assertEquals(5, buttons.size)
+        val hotspot = buttons.takeLast(4)
 
-        val first = hotspot[1]
+        val first = hotspot[2]
         val last = hotspot.last()
         last.requestRectangleOnScreen(Rect(0, 0, last.width, last.height + 120), true)
         layoutRoot(screen)

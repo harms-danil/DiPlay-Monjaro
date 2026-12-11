@@ -81,6 +81,7 @@ internal object CarPlayMediaKeys {
         controller = next
         GeelyWheelKeys.start(context)
         GeelyVolumeKnob.start(context, next)
+        CarPhoneAudioWatch.start(context, next)
         com.shilapi.xcertplay.media.AmbientMusicController.claimPlaybackOwner(next)
         next.playbackListener = { playing ->
             com.shilapi.xcertplay.media.AmbientMusicController.phonePlaybackChanged(next, playing)
@@ -104,6 +105,7 @@ internal object CarPlayMediaKeys {
         controller = null
         GeelyWheelKeys.stop()
         GeelyVolumeKnob.stop()
+        CarPhoneAudioWatch.stop()
         releaseLocked()
     }
 

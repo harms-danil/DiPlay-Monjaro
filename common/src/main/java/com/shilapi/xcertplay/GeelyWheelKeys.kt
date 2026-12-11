@@ -81,7 +81,23 @@ internal object GeelyWheelKeys {
         Log.i(TAG, "bind geely input service requested=$bound")
         WheelKeyLog.note("geely wheel: input service bind=$bound" +
             if (bound) "" else " inputPackages=${inputPackages(context)}")
+        if (!bound) WheelKeyLog.note("geely wheel: ${ECARX_INPUT_PACKAGE} services=${services(context, ECARX_INPUT_PACKAGE)}")
     }
+
+    /**
+     * The Monjaro's own input stack (2026-12-11: its volume-knob press never reached DiPlay as a key or a
+     * media button). Its services, whether each is exported and the permission it needs, show whether
+     * DiPlay can subscribe there the way it does to com.geely.inputservice.
+     */
+    private const val ECARX_INPUT_PACKAGE = "ecarx.xsf.inputservice"
+
+    internal fun services(context: Context, packageName: String): String = runCatching {
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SERVICES)
+        info.services.orEmpty().joinToString(",") { service ->
+            service.name + "[exported=${service.exported}" + (service.permission?.let { " permission=$it" } ?: "") + "]"
+        }.ifEmpty { "none" }
+    }.getOrElse { if (it is android.content.pm.PackageManager.NameNotFoundException) "absent" else "unknown" }
 
     /** What the car has instead when its input service is missing: installed packages named for input or keys. */
     private fun inputPackages(context: Context): String = runCatching {

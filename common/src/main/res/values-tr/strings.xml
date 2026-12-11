@@ -1095,4 +1095,8 @@
     <string name="settings_launcher_bubble_short">Ana ekranın üzerinde kayan DiPlay simgesi; CarPlay\'e dönmek için dokunun.</string>
     <string name="settings_hevc_short">Daha akıcı ve hızlı CarPlay videosu. Bir sonraki bağlantıda uygulanır.</string>
     <string name="settings_hevc_details">HEVC (H.265) videoyu H.264\'ten daha iyi sıkıştırır. Geely Monjaro\'da her kareyi yaklaşık üç kat daha hızlı çözer ve dokunmalara yaklaşık iki kat daha hızlı yanıt verir; bu yüzden Geely ana ünitelerinde varsayılan olarak açıktır. Ana ünitenizde bozulmalar veya siyah ekran görürseniz kapatın.</string>
+    <string name="home_exit">Çıkış</string>
+    <string name="settings_hotspot_off_on_exit">DiPlay\'den çıkınca araç erişim noktasını kapat</string>
+    <string name="settings_hotspot_off_on_exit_description">Ana ekranda Çıkış\'a dokunduğunuzda erişim noktasını kapatır.</string>
+    <string name="settings_hotspot_off_on_exit_details">Bunu yalnızca DiPlay ana ekranındaki Çıkış düğmesi yapar. DiPlay başka bir şekilde kapanırsa (son uygulamalardan kaydırılırsa veya araç kapanırsa) erişim noktası olduğu gibi kalır. Otomatik açma ile aynı «Sistem ayarlarını değiştir» erişimini kullanır. Araç erişim noktasını başka cihazlar kullanıyorsa bunu kapatın.</string>
 </resources>

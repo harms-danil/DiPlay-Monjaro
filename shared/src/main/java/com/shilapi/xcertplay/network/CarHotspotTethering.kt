@@ -12,8 +12,9 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
-/** Uses the car's saved hotspot configuration. This never stops a running hotspot and never writes
- *  the saved configuration; writes happen once from the settings screen, after the driver confirms. */
+/** Uses the car's saved hotspot configuration. It never writes the saved configuration; writes happen once
+ *  from the settings screen, after the driver confirms. It stops a running hotspot only in [disable], when
+ *  the driver leaves DiPlay with the Exit button. */
 object CarHotspotTethering {
     private val startupLock = ReentrantLock()
     enum class Result(val diagnostic: String) {
@@ -26,6 +27,10 @@ object CarHotspotTethering {
     }
 
     fun permitted(context: Context): Boolean = Settings.System.canWrite(context)
+
+    /** Stops the car's hotspot with the same access that starts it; false when the system refused or the access is missing. */
+    fun disable(context: Context, log: (String) -> Unit): Boolean =
+        permitted(context) && appStartSupported() && PlatformTetheringStart.stop(context, log)
 
     /** Whether this Android version lets an app with [permitted] access start tethering itself, without ADB. */
     fun appStartSupported(): Boolean = PlatformTetheringStart.supported()

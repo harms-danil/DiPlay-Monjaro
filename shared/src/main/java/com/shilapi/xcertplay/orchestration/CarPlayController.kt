@@ -737,6 +737,9 @@ class CarPlayController(
         }
     }
 
+    /** A line in this session's diagnostic log, for helpers outside the controller. */
+    fun note(message: String) = debugLog(message)
+
     /** The iPhone's last reported play state. */
     fun iphonePlaying(): Boolean = synchronized(playbackStatus) { playbackStatus.playing }
 

@@ -961,6 +961,28 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         tag = APPEARANCE_BUTTON_TAG
     }
 
+    /**
+     * Leaves DiPlay completely: ends CarPlay, turns the car hotspot off when the driver keeps that switch on
+     * ([DiPlayExit]), clears the cache and ends the process. Accessibility services the driver enabled (wheel keys, USB auto-confirm) are bound by
+     * Android, which starts a bare process for them again; no screen or CarPlay comes back with it.
+     */
+    private fun exitDiPlay(exit: Button) {
+        exit.isEnabled = false
+        disconnectButton?.isEnabled = false
+        connectButton?.isEnabled = false
+        LauncherBubble.hide()
+        val app = applicationContext
+        CarPlayBackgroundSession.stop {
+            Thread({
+                runCatching { DiPlayExit.release(app) }.onFailure { Log.w("DiPlay-Exit", "exit cleanup failed", it) }
+                runOnUiThread {
+                    finishAndRemoveTask()
+                    Handler(Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+                }
+            }, "diplay-exit").start()
+        }
+    }
+
     private fun home(content: LinearLayout) {
         val compact = isCompactLayout
         fun homeButton(title: String, primary: Boolean, click: () -> Unit) = button(title, primary, click)
@@ -1020,6 +1042,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             CarPlayBackgroundSession.stop { runOnUiThread { refreshStatus() } }
         }.apply { visibility = View.GONE }
         card.addView(disconnectButton, matchButton(if (compact) CONTROL_GAP_DP else 16, if (compact) 46 else 56))
+        lateinit var exitButton: Button
+        exitButton = homeButton(getString(R.string.home_exit), false) { exitDiPlay(exitButton) }
+        card.addView(exitButton, matchButton(if (compact) CONTROL_GAP_DP else 16, if (compact) 46 else 56))
         val right = column().apply { gravity = Gravity.CENTER_HORIZONTAL }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_carplay)
@@ -1957,6 +1982,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 save = { AirPlayPersistence.saveDisplayScalePercent(this, it) },
             )
             frameRateControl(card)
+            // Safe at its default: on for ECARX head units, where the Monjaro decoded HEVC faster, off elsewhere.
+            toggle(card, getString(R.string.efficient_video), getString(R.string.settings_hevc_short), AirPlayPersistence.loadHevcEnabled(this),
+                details = getString(R.string.settings_hevc_details)) {
+                AirPlayPersistence.saveHevcEnabled(this, it)
+                markReconnectNeeded()
+                render()
+            }
             carPlayDockControl(card)
             addSystemBarControls(
                 hideTopBar = AirPlayPersistence.loadHideTopBar(this),
@@ -2053,12 +2085,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 toggle(card, getString(R.string.settings_hud_map_auto),
                     getString(R.string.settings_hud_map_auto_description),
                     GeelyClusterMap.hudAuto(this)) { GeelyClusterMap.saveHudAuto(this, it) }
-            }
-            toggle(card, getString(R.string.efficient_video), getString(R.string.settings_hevc_short), AirPlayPersistence.loadHevcEnabled(this),
-                details = getString(R.string.settings_hevc_details)) {
-                AirPlayPersistence.saveHevcEnabled(this, it)
-                markReconnectNeeded()
-                render()
             }
             val hevc = AirPlayPersistence.loadHevcEnabled(this)
             val selectedMime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
@@ -2964,6 +2990,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 CarHotspotSettings.setEnabled(this, enabled)
                 if (!enabled) startupHotspotCancelled = true
                 else if (!CarHotspotTethering.permitted(this)) openWriteSettingsAccess()
+            }
+            // Read by the home screen's Exit button only, so it needs no reconnect.
+            toggle(card, getString(R.string.settings_hotspot_off_on_exit),
+                getString(R.string.settings_hotspot_off_on_exit_description), CarHotspotSettings.disableOnExit(this),
+                details = getString(R.string.settings_hotspot_off_on_exit_details)) { enabled ->
+                CarHotspotSettings.setDisableOnExit(this, enabled)
+                if (enabled && !CarHotspotTethering.permitted(this)) openWriteSettingsAccess()
             }
             val permitted = CarHotspotTethering.permitted(this)
             card.addView(label(getString(if (permitted) R.string.settings_write_settings_granted

@@ -43,6 +43,34 @@ internal object PlatformTetheringStart {
      */
     fun supported(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk in Build.VERSION_CODES.O..Build.VERSION_CODES.Q
 
+    private val stopCandidates = listOf(
+        Candidate(arrayOf(Int::class.javaPrimitiveType!!, String::class.java)) { _, packageName -> arrayOf(TETHERING_WIFI, packageName) },
+        Candidate(arrayOf(Int::class.javaPrimitiveType!!)) { _, _ -> arrayOf(TETHERING_WIFI) },
+    )
+
+    /**
+     * Stops the Wi-Fi hotspot through IConnectivityManager.stopTethering, which the same WRITE_SETTINGS access
+     * authorizes. Used only when the driver leaves DiPlay. Returns whether the system accepted the call.
+     */
+    fun stop(context: Context, log: (String) -> Unit): Boolean {
+        val failures = mutableListOf<String>()
+        fun attempt(): Boolean {
+            val service = connectivityService(context, failures) ?: return false
+            val owners = listOfNotNull(
+                runCatching { Class.forName("android.net.IConnectivityManager") }
+                    .onFailure { failures += "IConnectivityManager: ${describe(it)}" }.getOrNull(),
+                service.javaClass,
+            )
+            return invoke(service, owners, stopCandidates, null, context.packageName, failures, "stopTethering", log)
+        }
+        return runCatching {
+            attempt() || (Build.VERSION.SDK_INT in 28..29 && exemptHiddenApis() && attempt())
+        }.getOrElse {
+            log("car hotspot stop failed: ${describe(it)}")
+            false
+        }.also { if (!it) log("car hotspot stop unavailable: ${failures.joinToString("; ")}") }
+    }
+
     fun start(context: Context, receiver: ResultReceiver, log: (String) -> Unit) {
         val failures = mutableListOf<String>()
         fun attempt(): Boolean {
@@ -52,7 +80,7 @@ internal object PlatformTetheringStart {
                     .onFailure { failures += "IConnectivityManager: ${describe(it)}" }.getOrNull(),
                 service.javaClass,
             )
-            return invoke(service, owners, candidates, receiver, context.packageName, failures, log)
+            return invoke(service, owners, candidates, receiver, context.packageName, failures, log = log)
         }
         if (attempt()) return
         // Android 9 and 10 may hide these non-SDK members from apps that target a newer SDK.
@@ -75,12 +103,13 @@ internal object PlatformTetheringStart {
         receiver: Any?,
         packageName: String,
         failures: MutableList<String>,
+        name: String = "startTethering",
         log: (String) -> Unit,
     ): Boolean {
         for (owner in owners) for (candidate in candidates) {
-            val label = "${owner.name}.startTethering/${candidate.types.size}"
+            val label = "${owner.name}.$name/${candidate.types.size}"
             val method: Method = try {
-                owner.getMethod("startTethering", *candidate.types)
+                owner.getMethod(name, *candidate.types)
             } catch (error: ReflectiveOperationException) {
                 failures += "$label: ${describe(error)}"
                 continue
@@ -93,10 +122,10 @@ internal object PlatformTetheringStart {
                 try {
                     if (forceAccess) method.isAccessible = true
                     method.invoke(service, *arguments)
-                    log("car hotspot start: called $label${if (forceAccess) " (accessible)" else ""}")
+                    log("car hotspot: called $label${if (forceAccess) " (accessible)" else ""}")
                     return true
                 } catch (error: InvocationTargetException) {
-                    log("car hotspot start: $label rejected by the system: ${describe(error.targetException)}")
+                    log("car hotspot: $label rejected by the system: ${describe(error.targetException)}")
                     throw error
                 } catch (error: IllegalAccessException) {
                     failures += "$label${if (forceAccess) " (accessible)" else ""}: ${describe(error)}"

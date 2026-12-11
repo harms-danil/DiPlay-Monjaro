@@ -1103,4 +1103,8 @@
     <string name="settings_launcher_bubble_short">홈 화면 위에 떠 있는 DiPlay 아이콘. 누르면 CarPlay로 돌아갑니다.</string>
     <string name="settings_hevc_short">CarPlay 영상이 더 부드럽고 빨라집니다. 다음 연결부터 적용됩니다.</string>
     <string name="settings_hevc_details">HEVC(H.265)는 H.264보다 영상을 더 효율적으로 압축합니다. Geely Monjaro에서는 프레임 디코딩이 약 3배, 터치 반응이 약 2배 빨라져 Geely 헤드 유닛에서는 기본으로 켜져 있습니다. 헤드 유닛에서 깨짐이나 검은 화면이 나타나면 끄세요.</string>
+    <string name="home_exit">종료</string>
+    <string name="settings_hotspot_off_on_exit">DiPlay 종료 후 차량 핫스팟 자동 끄기</string>
+    <string name="settings_hotspot_off_on_exit_description">홈 화면에서 종료를 누르면 핫스팟을 끕니다.</string>
+    <string name="settings_hotspot_off_on_exit_details">DiPlay 홈 화면의 종료 버튼으로만 동작합니다. 다른 방법으로 DiPlay가 닫히면(최근 앱에서 밀어서 닫기, 차량 시동 끄기) 핫스팟은 그대로입니다. 자동 켜기와 같은 「시스템 설정 수정」 권한을 사용합니다. 다른 기기가 차량 핫스팟을 사용한다면 끄세요.</string>
 </resources>

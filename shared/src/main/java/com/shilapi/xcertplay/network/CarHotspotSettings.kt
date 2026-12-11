@@ -12,6 +12,15 @@ object CarHotspotSettings {
     fun setEnabled(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean("auto_enable", enabled).apply()
 
+    /**
+     * The home screen's Exit button turns the car hotspot off as well. Until the driver chooses, it follows
+     * [enabled]: a hotspot DiPlay turns on goes off with it, one the driver turns on stays on.
+     */
+    fun disableOnExit(context: Context): Boolean = prefs(context).getBoolean("disable_on_exit", enabled(context))
+
+    fun setDisableOnExit(context: Context, enabled: Boolean) =
+        prefs(context).edit().putBoolean("disable_on_exit", enabled).apply()
+
     fun configWrite(context: Context): Boolean = prefs(context).getBoolean("config_write", false)
 
     fun setConfigWrite(context: Context, enabled: Boolean) =

@@ -1097,4 +1097,8 @@
     <string name="settings_launcher_bubble_short">Un\'icona mobile di DiPlay sopra la schermata Home; toccala per tornare a CarPlay.</string>
     <string name="settings_hevc_short">Video CarPlay più fluido e veloce. Si applica alla prossima connessione.</string>
     <string name="settings_hevc_details">HEVC (H.265) comprime il video meglio di H.264. Sulla Geely Monjaro decodifica ogni fotogramma circa tre volte più velocemente e risponde ai tocchi circa due volte più velocemente, per questo è attivo di default sulle unità Geely. Se sulla tua unità compaiono artefatti o lo schermo resta nero, disattivalo.</string>
+    <string name="home_exit">Esci</string>
+    <string name="settings_hotspot_off_on_exit">Spegni l\'hotspot dell\'auto all\'uscita da DiPlay</string>
+    <string name="settings_hotspot_off_on_exit_description">Spegne l\'hotspot quando tocchi Esci nella schermata principale.</string>
+    <string name="settings_hotspot_off_on_exit_details">Lo fa solo il pulsante Esci nella schermata principale di DiPlay. Se DiPlay si chiude in altro modo (rimosso dalle app recenti o auto spenta), l\'hotspot resta com\'era. Usa lo stesso accesso «Modifica impostazioni di sistema» dell\'accensione automatica. Disattivalo se altri dispositivi usano l\'hotspot dell\'auto.</string>
 </resources>

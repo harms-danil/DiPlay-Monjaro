@@ -1109,4 +1109,8 @@
     <string name="settings_launcher_bubble_short">ホーム画面に浮かぶDiPlayアイコン。タップするとCarPlayに戻ります。</string>
     <string name="settings_hevc_short">CarPlayの映像がより滑らかで速くなります。次回の接続から適用されます。</string>
     <string name="settings_hevc_details">HEVC（H.265）はH.264より効率よく映像を圧縮します。Geely Monjaroでは1フレームのデコードが約3倍速く、タッチへの反応も約2倍速くなったため、Geelyのヘッドユニットでは既定でオンです。お使いのヘッドユニットでノイズや黒い画面が出る場合はオフにしてください。</string>
+    <string name="home_exit">終了</string>
+    <string name="settings_hotspot_off_on_exit">DiPlay終了後に車のアクセスポイントを自動でオフ</string>
+    <string name="settings_hotspot_off_on_exit_description">ホーム画面で「終了」をタップするとアクセスポイントをオフにします。</string>
+    <string name="settings_hotspot_off_on_exit_details">DiPlayのホーム画面の「終了」ボタンでのみ動作します。ほかの方法でDiPlayが閉じた場合（最近のアプリからスワイプ、車の電源オフ）、アクセスポイントはそのままです。自動オンと同じ「システム設定の変更」の許可を使います。ほかの機器が車のアクセスポイントを使う場合はオフにしてください。</string>
 </resources>

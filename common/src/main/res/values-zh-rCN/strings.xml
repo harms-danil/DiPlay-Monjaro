@@ -1067,4 +1067,8 @@
     <string name="settings_launcher_bubble_short">主屏幕上的 DiPlay 悬浮图标，点按即可返回 CarPlay。</string>
     <string name="settings_hevc_short">CarPlay 画面更流畅、更快。下次连接时生效。</string>
     <string name="settings_hevc_details">HEVC（H.265）的视频压缩效率高于 H.264。在 Geely Monjaro 上，每帧解码速度约快三倍，触控响应约快两倍，因此在吉利车机上默认开启。如果您的车机出现花屏或黑屏，请关闭。</string>
+    <string name="home_exit">退出</string>
+    <string name="settings_hotspot_off_on_exit">退出 DiPlay 后自动关闭车机热点</string>
+    <string name="settings_hotspot_off_on_exit_description">在主屏幕点按“退出”时关闭热点。</string>
+    <string name="settings_hotspot_off_on_exit_details">仅通过 DiPlay 主屏幕上的“退出”按钮生效。如果 DiPlay 以其他方式关闭（从最近任务中划掉或车辆熄火），热点保持原样。使用与自动开启相同的“修改系统设置”权限。如果其他设备在使用车机热点，请关闭此项。</string>
 </resources>

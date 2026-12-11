@@ -26,6 +26,8 @@
         <package android:name="plus.monjaro" />
         <!-- mSpeed, a cluster dashboard that shows the same guidance. -->
         <package android:name="ru.stellar.mspeed" />
+        <!-- The Monjaro's input stack; the report lists its services (GeelyWheelKeys). -->
+        <package android:name="ecarx.xsf.inputservice" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
