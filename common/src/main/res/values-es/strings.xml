@@ -917,7 +917,7 @@
     <string name="settings_mfi_target_description">Elige USB/CH341 solo si hay un adaptador de autenticación CH341 conectado a la unidad principal. Sin él, elige Local sin conexión. Se aplica en la próxima conexión.</string>
     <string name="settings_call_speakerphone">Llamadas por el altavoz</string>
     <string name="settings_call_speakerphone_description">Para un teléfono o una tableta Android usados como unidad principal: reproduce las llamadas de CarPlay por su altavoz en lugar del auricular y usa su micrófono manos libres. Déjalo desactivado en la unidad principal de un coche. Se aplica desde la próxima llamada.</string>
-    <string name="settings_call_music_pause">Pausar la música durante las llamadas (experimental)</string>
+    <string name="settings_call_music_pause">Pausar la música durante las llamadas</string>
     <string name="settings_call_music_pause_description">Pausa la música del iPhone cuando empieza una llamada, en CarPlay o desde el teléfono del coche, y la reanuda al terminar, para que la canción no siga sin oírse.</string>
     <string name="settings_navigation_attenuation">Volumen de las indicaciones de navegación</string>
     <string name="settings_navigation_attenuation_value">%1$d dB</string>

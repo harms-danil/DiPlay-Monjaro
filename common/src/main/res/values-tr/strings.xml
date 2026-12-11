@@ -952,7 +952,7 @@
     <string name="settings_mfi_target_description">Yalnızca ana üniteye bir CH341 kimlik doğrulama adaptörü bağlıyken USB/CH341\'i seçin. Adaptör yoksa Yerel çevrimdışı\'nı seçin. Sonraki bağlantıda geçerli olur.</string>
     <string name="settings_call_speakerphone">Hoparlörden aramalar</string>
     <string name="settings_call_speakerphone_description">Ana ünite olarak kullanılan bir Android telefon veya tablet içindir: CarPlay aramalarını ahize yerine hoparlörden oynatır ve eller serbest mikrofonunu kullanır. Araç ana ünitesinde kapalı bırakın. Sonraki aramadan itibaren geçerli olur.</string>
-    <string name="settings_call_music_pause">Aramalar sırasında müziği duraklat (deneysel)</string>
+    <string name="settings_call_music_pause">Aramalar sırasında müziği duraklat</string>
     <string name="settings_call_music_pause_description">Bir arama başladığında, CarPlay\'de veya aracın telefonundan, iPhone müziğini duraklatır ve aramadan sonra sürdürür; böylece şarkı duyulmadan ilerlemez.</string>
     <string name="settings_navigation_attenuation">Navigasyon yönlendirme ses düzeyi</string>
     <string name="settings_navigation_attenuation_value">%1$d dB</string>

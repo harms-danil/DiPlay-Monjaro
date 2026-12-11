@@ -1019,7 +1019,7 @@
     <string name="settings_mfi_target_description">USB/CH341 は、CH341 認証アダプターを車載機に接続しているときだけ選択してください。接続していない場合は「ローカル／オフライン」を選択します。次回の接続から適用されます。</string>
     <string name="settings_call_speakerphone">通話をスピーカーで再生</string>
     <string name="settings_call_speakerphone_description">車載機として使う Android スマートフォンやタブレット向け：CarPlay の通話を受話口ではなくスピーカーで再生し、ハンズフリー用マイクを使います。車の車載機ではオフのままにしてください。次の通話から適用されます。</string>
-    <string name="settings_call_music_pause">通話中は音楽を一時停止（実験的機能）</string>
+    <string name="settings_call_music_pause">通話中は音楽を一時停止</string>
     <string name="settings_call_music_pause_description">CarPlay または車の電話で通話が始まると iPhone の音楽を一時停止し、通話後に再開します。曲が聞こえないまま進むのを防ぎます。</string>
     <string name="settings_navigation_attenuation">ナビ案内の音量</string>
     <string name="settings_navigation_attenuation_value">%1$d dB</string>

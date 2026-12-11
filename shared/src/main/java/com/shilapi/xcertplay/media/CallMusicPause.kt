@@ -3,7 +3,7 @@ package com.shilapi.xcertplay.media
 import android.content.Context
 
 /**
- * Optional: pause the iPhone's music while a call runs and play it again when the call ends.
+ * Pause the iPhone's music while a call runs and play it again when the call ends.
  *
  * On the Geely Monjaro (2026-12-08) the iPhone stopped sending music for a call but kept playing it, so
  * the driver lost the part of the song the call covered. It does so for a CarPlay call and for one made
@@ -11,7 +11,7 @@ import android.content.Context
  * DiPlay sends an explicit pause then, and an explicit play after the call only if it paused the music
  * itself and the music is still paused.
  *
- * Opt-in until a car confirms it.
+ * On by default since the Monjaro confirmed it (2026-12-11); the Audio settings switch turns it off.
  */
 class CallMusicPause {
     enum class Action { PAUSE, PLAY }
@@ -54,7 +54,7 @@ class CallMusicPause {
         private const val PHONE_CALL_APP_STATE = 2
 
         fun enabled(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
 
         fun setEnabled(context: Context, enabled: Boolean) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()

@@ -986,7 +986,7 @@
     <string name="settings_mfi_target_description">CH341 인증 어댑터가 헤드 유닛에 연결된 경우에만 USB/CH341을 선택하세요. 어댑터가 없으면 로컬 오프라인을 선택하세요. 다음 연결부터 적용됩니다.</string>
     <string name="settings_call_speakerphone">스피커폰으로 통화</string>
     <string name="settings_call_speakerphone_description">헤드 유닛으로 사용하는 Android 휴대전화 또는 태블릿용 설정입니다. CarPlay 통화를 수화부 대신 스피커로 재생하고 핸즈프리 마이크를 사용합니다. 차량 헤드 유닛에서는 끄세요. 다음 통화부터 적용됩니다.</string>
-    <string name="settings_call_music_pause">통화 중 음악 일시정지 (실험 기능)</string>
+    <string name="settings_call_music_pause">통화 중 음악 일시정지</string>
     <string name="settings_call_music_pause_description">CarPlay 또는 차량 전화에서 통화가 시작되면 iPhone 음악을 일시정지하고 통화 후 다시 재생하여 곡이 들리지 않은 채 넘어가지 않게 합니다.</string>
     <string name="settings_navigation_attenuation">내비게이션 안내 음량</string>
     <string name="settings_navigation_attenuation_value">%1$d dB</string>

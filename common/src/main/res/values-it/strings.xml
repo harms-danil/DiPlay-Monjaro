@@ -977,7 +977,7 @@
     <string name="settings_mfi_target_description">Scegli USB/CH341 solo mentre un adattatore di autenticazione CH341 è collegato alla head unit. Senza, scegli Locale offline. Si applica alla prossima connessione.</string>
     <string name="settings_call_speakerphone">Chiamate sul vivavoce</string>
     <string name="settings_call_speakerphone_description">Per un telefono o tablet Android usato come head unit: riproduce le chiamate CarPlay sul suo altoparlante invece che sull’auricolare e usa il suo microfono vivavoce. Lascialo disattivato su una head unit di un’auto. Si applica dalla prossima chiamata.</string>
-    <string name="settings_call_music_pause">Pausa della musica durante le chiamate (sperimentale)</string>
+    <string name="settings_call_music_pause">Pausa della musica durante le chiamate</string>
     <string name="settings_call_music_pause_description">Mette in pausa la musica dell\'iPhone quando inizia una chiamata, in CarPlay o dal telefono dell\'auto, e la riprende dopo la chiamata, così il brano non prosegue senza audio.</string>
     <string name="settings_navigation_attenuation">Volume delle indicazioni di navigazione</string>
     <string name="settings_navigation_attenuation_value">%1$d dB</string>
