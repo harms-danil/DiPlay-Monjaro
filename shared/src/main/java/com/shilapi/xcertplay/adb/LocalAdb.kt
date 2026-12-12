@@ -23,8 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class LocalAdb(
     private val key: KeyPair,
-    private val host: String = "127.0.0.1",
-    private val port: Int = 5555,
+    private val host: String = HEAD_UNIT_HOST,
+    private val port: Int = HEAD_UNIT_PORT,
 ) : Closeable {
     enum class Access { READY, NOT_APPROVED, UNREACHABLE, UNSUPPORTED }
 
@@ -38,6 +38,9 @@ class LocalAdb(
     fun connect(mayAsk: Boolean): Access {
         if (cancelled.get()) return Access.UNREACHABLE
         if (socket?.isClosed == false) return Access.READY
+        if (host == HEAD_UNIT_HOST && port == HEAD_UNIT_PORT && System.getProperty(HEAD_UNIT_ADB) == "off") {
+            return Access.UNREACHABLE
+        }
         return try {
             val address = InetSocketAddress(host, port)
             val opened = Socket().also { socket = it }.apply {
@@ -260,6 +263,16 @@ class LocalAdb(
     }
 
     internal companion object {
+        private const val HEAD_UNIT_HOST = "127.0.0.1"
+        private const val HEAD_UNIT_PORT = 5555
+
+        /**
+         * The root build file sets this to "off" for unit tests. They run on the computer, where
+         * 127.0.0.1:5555 is a running Android emulator's adbd, which needs no key; a test that reached it
+         * ran DiPlay's commands and tools there. Explicit test endpoints such as FakeAdbd still connect.
+         */
+        const val HEAD_UNIT_ADB = "diplay.headUnitAdb"
+
         const val CONNECT_TIMEOUT_MS = 2_000
         const val READ_TIMEOUT_MS = 5_000
         /** How long an asking connect waits for the driver to approve DiPlay on the car's screen. */

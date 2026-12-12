@@ -2,6 +2,7 @@ package com.shilapi.xcertplay.adb
 
 import java.io.ByteArrayInputStream
 import java.math.BigInteger
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -10,6 +11,7 @@ import java.security.interfaces.RSAPublicKey
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -77,6 +79,36 @@ class LocalAdbTest {
     fun closedPortIsReportedAsUnreachable() {
         val port = ServerSocket(0).use { it.localPort }
         LocalAdb(key, port = port).use { assertEquals(LocalAdb.Access.UNREACHABLE, it.connect(mayAsk = true)) }
+    }
+
+    /**
+     * Unit tests run on the computer, where 127.0.0.1:5555 is a running Android emulator's adbd, which
+     * needs no key. Tests that reached it ran DiPlay's tools there with a computer path as CLASSPATH,
+     * and app_process aborted on each one.
+     */
+    @Test
+    fun unitTestsNeverOpenTheHeadUnitAdbAddress() {
+        val listener = runCatching { ServerSocket(5555, 1, InetAddress.getByName("127.0.0.1")) }.getOrNull()
+        val reached = AtomicBoolean(false)
+        val adbd = listener?.let { server ->
+            thread(isDaemon = true) {
+                runCatching {
+                    server.accept().use { socket ->
+                        reached.set(true)
+                        AdbPacket.read(socket.getInputStream())
+                        socket.getOutputStream().write(AdbPacket(AdbPacket.CNXN, AdbPacket.VERSION,
+                            AdbPacket.MAX_PAYLOAD, "device::\u0000".toByteArray()).encode())
+                    }
+                }
+            }
+        }
+        try {
+            LocalAdb(key).use { assertEquals(LocalAdb.Access.UNREACHABLE, it.connect(mayAsk = false)) }
+            assertFalse(reached.get())
+        } finally {
+            listener?.close()
+            adbd?.join(1_000)
+        }
     }
 
     @Test fun cancellationUnblocksAStalledShellAndPreventsImplicitReconnect() {
