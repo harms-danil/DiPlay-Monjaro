@@ -302,6 +302,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     @Volatile private var updateGeneration = 0
     @Volatile private var updateProgress: Int? = null
     private var updateRelease: UpdateRelease? = null
+    /** The older release the driver chose from Previous versions; null in the update flow. */
+    private var rollbackRelease: UpdateRelease? = null
+    private var rollbackLoading = false
     private var updateFile: File? = null
     private var updateMessage: String? = null
     private var carButtonCard: LinearLayout? = null
@@ -3083,6 +3086,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 card.addView(label(getString(R.string.about_based_on, base), 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
             }
             card.addView(updateRow())
+            if (GeelyUpdates.active) {
+                card.addView(button(getString(R.string.settings_rollback_open), false) { openPreviousVersions() },
+                    matchButton(CONTROL_GAP_DP, 60))
+            }
             toggle(card, getString(R.string.settings_background_update_checks),
                 getString(R.string.settings_background_update_checks_short),
                 UpdateAvailability.backgroundChecksEnabled(this),
@@ -3218,22 +3225,93 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             UpdateStage.IDLE, UpdateStage.FAILED ->
                 container.addView(button(getString(R.string.update_check), false) { checkForUpdates() },
                     matchButton(if (updateMessage == null) 0 else 10, 60))
-            UpdateStage.CHECKING -> container.addView(label(getString(R.string.update_checking), 14, MUTED))
+            UpdateStage.CHECKING -> container.addView(label(getString(
+                if (rollbackLoading) R.string.settings_rollback_loading else R.string.update_checking), 14, MUTED))
             UpdateStage.AVAILABLE -> {
                 updateNotes(container)
+                rollbackNote(container)
                 container.addView(button(getString(R.string.update_download), true) { downloadUpdate() }, matchButton(10, 60))
             }
             UpdateStage.DOWNLOADING -> container.addView(label(getString(R.string.update_downloading, updateProgress ?: 0), 14, MUTED))
             UpdateStage.VERIFYING -> container.addView(label(getString(R.string.update_verifying), 14, MUTED))
             UpdateStage.READY -> {
                 updateNotes(container)
+                rollbackNote(container)
                 container.addView(
                     button(getString(R.string.update_install, updateRelease?.tagName.orEmpty()), true) { installUpdate() },
                     matchButton(10, 60))
                 updateSavedPath?.let { container.addView(label(getString(R.string.update_saved_to, it), 13, MUTED).apply { setPadding(0, dp(10), 0, 0) }) }
             }
         }
+        if (rollbackRelease != null && updateStage in setOf(UpdateStage.AVAILABLE, UpdateStage.READY, UpdateStage.FAILED)) {
+            container.addView(button(getString(R.string.settings_rollback_cancel), false) { cancelRollback() },
+                matchButton(CONTROL_GAP_DP, 60))
+        }
         return container
+    }
+
+    /** Previous versions: up to five older releases of the fork, newest first. */
+    private fun openPreviousVersions() {
+        rollbackRelease = null
+        rollbackLoading = true
+        updateMessage = null
+        updateStage = UpdateStage.CHECKING
+        val generation = ++updateGeneration
+        render()
+        Thread({
+            val outcome = runCatching { UpdateReleaseLookup.previous(version(), userAgent(), internetConnection()) }
+            runOnUiThread {
+                if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
+                rollbackLoading = false
+                outcome.fold(
+                    { releases ->
+                        updateStage = UpdateStage.IDLE
+                        updateMessage = if (releases.isEmpty()) getString(R.string.settings_rollback_none) else null
+                        render()
+                        if (releases.isNotEmpty()) chooseRollback(releases)
+                    },
+                    { failure ->
+                        Log.w("DiPlay-Update", "previous versions failed", failure)
+                        updateMessage = updateFailureText(failure)
+                        updateStage = UpdateStage.FAILED
+                        render()
+                    },
+                )
+            }
+        }, "diplay-rollback-list").start()
+    }
+
+    private fun chooseRollback(releases: List<UpdateRelease>) {
+        appDialogBuilder().setTitle(getString(R.string.settings_rollback_choose))
+            .setItems(releases.map { GeelyUpdates.shownVersion(it.tagName.removePrefix("v")) }.toTypedArray()) { _, index ->
+                pickRollback(releases[index])
+            }
+            .setNegativeButton(getString(R.string.cancel), null).show()
+    }
+
+    /** The chosen older release goes through the update row: notes, download, install. */
+    private fun pickRollback(release: UpdateRelease) {
+        ++updateGeneration
+        rollbackRelease = release
+        updateRelease = release
+        updateFile = null
+        updateSavedPath = null
+        updateSavedUri = null
+        updateMessage = null
+        updateStage = UpdateStage.AVAILABLE
+        render()
+    }
+
+    private fun cancelRollback() {
+        ++updateGeneration
+        rollbackRelease = null
+        updateRelease = null
+        updateFile = null
+        updateSavedPath = null
+        updateSavedUri = null
+        updateMessage = null
+        updateStage = UpdateStage.IDLE
+        render()
     }
 
     /** What is new in the release, from its GitHub description, as plain lines with bullets. */
@@ -3250,6 +3328,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }.replace("**", "").replace("`", "")
         }
         container.addView(label(text, 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
+    }
+
+    private fun rollbackNote(container: LinearLayout) {
+        if (rollbackRelease == null) return
+        container.addView(label(getString(R.string.settings_rollback_note), 14, MUTED).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
     }
 
     /** The driver's words for a failed check or download. */
@@ -3269,6 +3352,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun checkForUpdates() {
+        rollbackRelease = null
+        rollbackLoading = false
         updateStage = UpdateStage.CHECKING
         updateMessage = null
         val generation = ++updateGeneration
@@ -3318,6 +3403,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun openAvailableUpdate(release: UpdateRelease) {
+        rollbackRelease = null
         updateRelease = release
         updateMessage = null
         updateStage = UpdateStage.AVAILABLE
@@ -3339,6 +3425,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         updateProgress = null
         updateMessage = null
         val generation = ++updateGeneration
+        val rollback = rollbackRelease
         render()
         val listener = object : UpdateDownloader.Listener {
             override fun progress(percent: Int) {
@@ -3361,8 +3448,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         Thread({
             var release: UpdateRelease? = null
             val outcome = runCatching {
-                // The cached release can be an hour old. Download the newest one.
-                val latest = latestRelease() ?: return@runCatching null
+                // The cached release can be an hour old. Download the newest one, or the older one chosen to roll back to.
+                val latest = rollback ?: latestRelease() ?: return@runCatching null
                 release = latest
                 // The network is chosen again for each request: the car's Wi-Fi can come back as another network.
                 UpdateDownloader(File(cacheDir, "update"), { url -> internetConnection()(url) }).fetch(latest, listener)
@@ -3405,9 +3492,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (!GeelyUpdates.active) return installApk(file)
         // The private car build installs through adbd without a dialog; the installer is the fallback.
         val generation = updateGeneration
+        val rollback = rollbackRelease
         updateInstallWorker(Runnable {
-            val problem = GeelyUpdates.apkProblem(applicationContext, file)
-            val started = problem == null && GeelyUpdates.installQuietly(applicationContext, file)
+            val problem = GeelyUpdates.apkProblem(applicationContext, file, rollback != null)
+            val started = problem == null && GeelyUpdates.installQuietly(applicationContext, file, rollback != null)
             runOnUiThread {
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 if (problem != null) {
@@ -3421,8 +3509,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     render()
                     return@runOnUiThread
                 }
+                if (!started && rollback != null) {
+                    // The system installer cannot put an older build over a newer one.
+                    UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "rollback ${rollback.tagName} needs adb")
+                    updateMessage = getString(R.string.settings_rollback_needs_adb)
+                    render()
+                    return@runOnUiThread
+                }
                 if (!started) return@runOnUiThread installApk(file)
-                UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "adb")
+                UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(),
+                    rollback?.let { "adb rollback ${it.tagName}" } ?: "adb")
                 updateMessage = getString(R.string.update_installing_quietly)
                 render()
                 watchQuietInstall(generation)
