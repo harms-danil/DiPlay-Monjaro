@@ -866,6 +866,10 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Decided before a forward: the other screen starts without saved state or flags, where an old plug-in
+        // would look new. An old one goes on as a plain start of the CarPlay screen.
+        val usbAttached = isNewUsbAttachment(intent, savedInstanceState)
+        if (!usbAttached && isIphoneUsbAttachment(intent)) intent = withoutUsbAttachment(intent)
         if (CarPlayScreen.forwarded(this)) {
             forwarded = true
             return
@@ -883,7 +887,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         MapMirrors.sink = mirrorSink
         MapMirrors.onChanged = mirrorsChanged
         languagePreferenceAtCreate = AppLocale.preference(this)
-        if (isNewUsbAttachment(intent, savedInstanceState)) {
+        if (usbAttached) {
             CarPlayBackgroundSession.connectionStarted()
             AirPlayPersistence.saveWirelessEnabled(this, false)
         }
@@ -1183,7 +1187,7 @@ open class CarPlayHostActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (isIphoneUsbAttachment(intent)) {
+        if (isNewUsbAttachment(intent, savedInstanceState = null)) {
             CarPlayBackgroundSession.connectionStarted()
             if (wirelessEnabled) {
                 if (menuOpen) cancelSettingsEdits()
@@ -1208,6 +1212,9 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun isNewUsbAttachment(intent: Intent, savedInstanceState: Bundle?): Boolean =
         savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
             isIphoneUsbAttachment(intent)
+
+    private fun withoutUsbAttachment(intent: Intent): Intent =
+        Intent(intent).setAction(null).apply { removeExtra(UsbManager.EXTRA_DEVICE) }
 
     private fun isIphoneUsbAttachment(intent: Intent): Boolean {
         if (intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return false
@@ -7334,6 +7341,13 @@ internal object CarPlayBackgroundSession {
         private set
     @Synchronized fun connectionStarted() { connectionStarts++ }
     private val stopWaiters = mutableListOf<() -> Unit>()
+
+    /** Forgets every session, a stop under way included, so that one test does not inherit another's. */
+    @Synchronized internal fun resetForTest() {
+        clear()
+        stopping = false
+        stopWaiters.clear()
+    }
 
     fun stop(completion: () -> Unit = {}) {
         val action: (((() -> Unit)) -> Unit)?

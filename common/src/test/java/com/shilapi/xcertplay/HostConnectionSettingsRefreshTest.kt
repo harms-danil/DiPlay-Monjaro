@@ -3,6 +3,7 @@ package com.shilapi.xcertplay
 import android.content.Context
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.orchestration.CarPlayRuntimeConfig
+import com.shilapi.xcertplay.orchestration.MfiTarget
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -58,7 +59,7 @@ class HostConnectionSettingsRefreshTest {
     /** The projection screen must start without the private MFi identity used by real cars. */
     @Implements(DiPlayBootstrap::class, isInAndroidSdk = false)
     internal class Bootstrap {
-        @Implementation fun ensure(context: Context) = Unit
+        @Implementation fun ensure(context: Context, mfiTarget: MfiTarget) = Unit
 
         @Implementation fun deviceId(identity: AirPlayIdentity): String = "02:00:00:00:00:01"
     }
