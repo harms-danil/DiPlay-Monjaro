@@ -27,6 +27,10 @@ class GeelyUpdatesTest {
         assertFalse(GeelyUpdates.isOlder("v1.0.18", "1.0.17-geely"))
         assertTrue(GeelyUpdates.isOlder("v1.0.9", "1.0.17-geely"))
         assertFalse(GeelyUpdates.isOlder("not a version", "1.0.17-geely"))
+        // A new MAJOR.MINOR starts the build again at 0: 1.1.0 still offers the 1.0.x builds.
+        assertTrue(GeelyUpdates.isOlder("v1.0.18", "1.1.0-geely"))
+        assertFalse(GeelyUpdates.isOlder("v1.1.0", "1.0.18-geely"))
+        assertFalse(GeelyUpdates.isOlder("v1.1.0", "1.1.0-geely"))
         assertEquals("https://api.github.com/repos/harms-danil/DiPlay-Monjaro/releases?per_page=20",
             GeelyUpdates.previousReleasesUrl())
         GeelyUpdates.configure(null)
