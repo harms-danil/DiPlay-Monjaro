@@ -72,15 +72,6 @@ class SetupGuideTest {
         assertEquals(0, SetupGuide.navigationAudioChannelDefault(DiLinkGeneration.UNKNOWN))
     }
 
-    @Test fun diLink4ClusterRouteIsOnlyOfferedOnDiLink4() {
-        fun offered(generation: DiLinkGeneration) =
-            SetupGuide.features(generation).any { it.feature == Feature.DILINK4_ADB_CLUSTER }
-        assertTrue(offered(DiLinkGeneration.DILINK_4))
-        assertFalse(offered(DiLinkGeneration.DILINK_3))
-        assertFalse(offered(DiLinkGeneration.DILINK_5))
-        assertFalse(offered(DiLinkGeneration.UNKNOWN))
-    }
-
     @Test fun diLink3CallFeaturesAreExperimentalAndNeedAdb() {
         val features = SetupGuide.features(DiLinkGeneration.DILINK_3).associateBy { it.feature }
         assertEquals(Status.TESTED, features.getValue(Feature.CLUSTER_MAP).status)
@@ -89,12 +80,6 @@ class SetupGuideTest {
             assertTrue(features.getValue(it).needsAdb)
         }
         assertFalse(SetupGuide.features(DiLinkGeneration.DILINK_5).any { it.feature == Feature.CALL_KEYS })
-    }
-
-    @Test fun onlyDiLink3WithTheDiLink4RouteIsAConflict() {
-        assertTrue(SetupGuide.hasConflictingClusterRoute(DiLinkGeneration.DILINK_3, true))
-        assertFalse(SetupGuide.hasConflictingClusterRoute(DiLinkGeneration.DILINK_3, false))
-        assertFalse(SetupGuide.hasConflictingClusterRoute(DiLinkGeneration.DILINK_4, true))
     }
 
     @Test fun guideOpensByItselfOnlyOnAFreshSetup() {

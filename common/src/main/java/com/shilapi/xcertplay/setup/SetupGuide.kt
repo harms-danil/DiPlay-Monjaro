@@ -12,7 +12,7 @@ object SetupGuide {
     const val STEP_DONE = 4
     const val STEP_COUNT = 5
 
-    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, CALLS_ON_DASHBOARD, CALL_KEYS, DILINK4_ADB_CLUSTER, GEELY_HUD_MAP }
+    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, CALLS_ON_DASHBOARD, CALL_KEYS, GEELY_HUD_MAP }
 
     /** TESTED: confirmed on at least one car of this generation. HIDDEN: not offered in the guide. */
     enum class Status { TESTED, EXPERIMENTAL, HIDDEN }
@@ -23,13 +23,10 @@ object SetupGuide {
     fun features(generation: DiLinkGeneration): List<Entry> {
         fun entry(feature: Feature, status: Status, needsAdb: Boolean = false) = Entry(feature, status, needsAdb)
         val dilink3 = generation == DiLinkGeneration.DILINK_3
-        val dilink4 = generation == DiLinkGeneration.DILINK_4
         return listOf(
             entry(Feature.AUTO_CONNECT, Status.TESTED),
             entry(Feature.LOCATION, Status.TESTED),
             entry(Feature.CLUSTER_MAP, if (dilink3) Status.TESTED else Status.EXPERIMENTAL),
-            // DiLink 4 needs its own ADB cluster route; on DiLink 3 that route blocks the dashboard map.
-            entry(Feature.DILINK4_ADB_CLUSTER, if (dilink4) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
             entry(Feature.CALLS_ON_DASHBOARD, if (dilink3) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
             entry(Feature.CALL_KEYS, if (dilink3) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
         ).filter { it.status != Status.HIDDEN }
@@ -47,10 +44,6 @@ object SetupGuide {
             add(Entry(Feature.GEELY_HUD_MAP, Status.EXPERIMENTAL, needsAdb = false))
         }
     }
-
-    /** A DiLink 3 car with the DiLink 4 route on never sends the DiLink 3 dashboard commands. */
-    fun hasConflictingClusterRoute(generation: DiLinkGeneration, adbClusterEnabled: Boolean): Boolean =
-        generation == DiLinkGeneration.DILINK_3 && adbClusterEnabled
 
     fun navigationAudioChannelDefault(generation: DiLinkGeneration): Int = when (generation) {
         DiLinkGeneration.DILINK_3, DiLinkGeneration.DILINK_4 -> 14

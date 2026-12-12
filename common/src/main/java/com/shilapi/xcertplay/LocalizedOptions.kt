@@ -27,18 +27,6 @@ internal fun carPlaySizeChoices(context: Context, savedMillimeters: Int): List<C
     return presets + custom
 }
 
-internal fun DiLink51ClusterLayout.Theme.localizedLabel(context: Context): String = context.getString(when (this) {
-    DiLink51ClusterLayout.Theme.SCENARIO -> R.string.option_theme_scenario
-    DiLink51ClusterLayout.Theme.MAP -> R.string.option_theme_map
-    DiLink51ClusterLayout.Theme.SIMPLE -> R.string.option_theme_simple
-})
-
-internal fun DiLink51ClusterLayout.Contrast.localizedLabel(context: Context): String = context.getString(when (this) {
-    DiLink51ClusterLayout.Contrast.DEFAULT -> R.string.option_contrast_default
-    DiLink51ClusterLayout.Contrast.LIGHT -> R.string.option_contrast_light
-    DiLink51ClusterLayout.Contrast.DARK -> R.string.option_contrast_dark
-})
-
 internal fun BydClusterNaviMode.localizedLabel(context: Context): String = context.getString(when (this) {
     BydClusterNaviMode.OFF -> R.string.navi_mode_off
     BydClusterNaviMode.TURN_ON_BY_NAVI -> R.string.navi_mode_turn_on_by_navi

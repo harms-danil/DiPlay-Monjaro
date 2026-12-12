@@ -2,7 +2,6 @@
 <!-- Однострочные описания под переключателями и пояснения настроек; полный текст открывает кнопка «i». -->
 <resources>
     <string name="settings_adapt_pip_resolution_short">Подгоняет разрешение под окно или «картинку в картинке». Переподключает CarPlay.</string>
-    <string name="settings_adb_cluster_activity_short">Карта сразу на экране приборки через внутренний ADB. Нужно переподключение.</string>
     <string name="settings_ambient_album_short">Цвет подсветки по обложке песни.</string>
     <string name="settings_ambient_car_rhythm_feed_short">Подсветка следует за музыкой CarPlay, когда ритм машины остаётся тёмным.</string>
     <string name="settings_ambient_car_rhythm_short">Штатный музыкальный ритм подсветки во время музыки CarPlay.</string>
@@ -16,7 +15,6 @@
     <string name="settings_boot_start_repair_short">Если DiPlay не запускается вместе с машиной. Повторите после обновления прошивки.</string>
     <string name="settings_bt_suspend_during_carplay_short">Звонки только в CarPlay, Bluetooth машины на паузе. Со следующего подключения.</string>
     <string name="settings_buffered_music_short">Музыка идёт с запасом, короткие провалы Wi-Fi не слышны. Переподключает CarPlay.</string>
-    <string name="settings_byd_phone_navigation_short">Стрелки, расстояние и улицы с телефона на дисплеях BYD.</string>
     <string name="settings_call_at_call_rate_short">Звонки по USB в исходном формате, как у штатного CarPlay. Со следующего подключения.</string>
     <string name="settings_call_echo_cancellation_short">Меньше эха у собеседника в звонках. Со следующего подключения.</string>
     <string name="settings_call_music_pause_short">Ставит музыку на паузу на время звонка и продолжает после.</string>
@@ -39,7 +37,6 @@
     <string name="settings_cluster_map_short">Карта iPhone на приборной панели. Переподключает CarPlay.</string>
     <string name="settings_cluster_map_virtual_short">Вторая карта iPhone для карточки на центральном экране. Переподключает CarPlay.</string>
     <string name="settings_cluster_music_short">Обложка песни поверх карты на приборке.</string>
-    <string name="settings_cluster_projection_shape_short">Половина экрана оставляет скорость рядом с картой; весь экран — только карта.</string>
     <string name="settings_cluster_small_window_marker_short">Своё положение метки машины в малом окне. После «Переподключить сейчас».</string>
     <string name="settings_cluster_song_gate_short">Открывает медиа машины, чтобы появилась карточка; экран мигнёт.</string>
     <string name="settings_cluster_song_on_change_short">Новая песня видна на приборке 5 секунд.</string>
@@ -71,16 +68,12 @@
     <string name="settings_navigation_attenuation_short">Тише только подсказки навигации CarPlay. Применяется сразу.</string>
     <string name="settings_navigation_prompt_audio_focus_short">Музыка стихает на время подсказок навигации. Со следующего подключения.</string>
     <string name="settings_navigation_wheel_volume_short">Во время подсказок кнопки громкости меняют громкость навигации.</string>
-    <string name="settings_oem_cluster_map_short">Убирает штатную карту с приборки, пока там карта DiPlay. После переподключения.</string>
     <string name="settings_permissions_short">Разрешения нужны для связи с iPhone, Siri и звонков.</string>
     <string name="settings_phone_audio_route_apps_short">То же для звонков в WhatsApp, Telegram и Zoom.</string>
     <string name="settings_phone_audio_route_short">Звонки CarPlay идут через телефонный режим машины и её эхоподавление.</string>
-    <string name="settings_platform21_cluster_short">Для Tang DM-i 2023 с контроллером 21. Переподключает CarPlay.</string>
     <string name="settings_screen_gestures_short">Свои действия для свайпов и удержания на экране CarPlay.</string>
-    <string name="settings_side_map_card_only_short">Боковая карта только при открытой карточке.</string>
     <string name="settings_side_panel_short">Панель DiPlay рядом с CarPlay: часы и заряд. Со следующего подключения.</string>
     <string name="settings_smooth_video_short">Прокрутка ровнее, но касания чуть запаздывают. Переподключает CarPlay.</string>
-    <string name="settings_song_on_hud_short">Название или текст песни, пока нет подсказок навигации.</string>
     <string name="settings_speech_without_low_rates_short">Подсказки и Siri по USB звучат чище, без 8 кГц. Переподключает CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay заполняет окно разделённого экрана без чёрных полос. Со следующего подключения.</string>
     <string name="settings_turn_card_overlay_short" formatted="false">Карточка поверх карты, шаг 2 %. Применяется сразу.</string>

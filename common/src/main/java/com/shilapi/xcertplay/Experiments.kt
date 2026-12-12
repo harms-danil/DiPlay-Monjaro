@@ -125,13 +125,6 @@ internal object Experiments {
             ClusterMusicSettings::enabled, ClusterMusicSettings::saveEnabled, available = ::clusterMap),
         // Either DiLink 4 route stops DiLink 3's own dashboard display, so there they are offered only to turn off:
         // counted, and turned off by "Turn off all", only while on.
-        switch(Key.ADB_CLUSTER, R.string.adb_cluster_activity_mode, ExperimentGroup.DASHBOARD,
-            AirPlayPersistence::loadAdbClusterEnabled, AirPlayPersistence::saveAdbClusterEnabled,
-            available = { DiLinkGeneration.current(it) != DiLinkGeneration.DILINK_3 || AirPlayPersistence.loadAdbClusterEnabled(it) }),
-        switch(Key.PLATFORM21_CLUSTER, R.string.platform21_cluster_mode, ExperimentGroup.DASHBOARD,
-            AirPlayPersistence::loadLegacyClusterEnabled, AirPlayPersistence::saveLegacyClusterEnabled,
-            available = { DiLinkGeneration.current(it) != DiLinkGeneration.DILINK_3 ||
-                AirPlayPersistence.loadLegacyClusterEnabled(it) }),
 
         switch(Key.MCONFIG_COMMANDS, R.string.settings_mconfig_commands_title, ExperimentGroup.WHEEL,
             MConfigCommands::enabled, MConfigCommands::setEnabled),

@@ -497,36 +497,6 @@ class WheelSiriWindowTest {
         }
     }
 
-    @Test fun nonBydUnitWithThePreviouslySupportedClusterDisplayKeepsWheelControls() {
-        settings.setTheme(android.R.style.Theme_Material_NoActionBar)
-        WheelZoomSettings.setSiriKey(settings, false)
-        AirPlayPersistence.saveClusterMapEnabled(settings, true)
-        val displayId = ShadowDisplayManager.addDisplay("w1920dp-h720dp-mdpi", 5)
-        shadowOf(settings.getSystemService(DisplayManager::class.java).getDisplay(displayId)).apply {
-            setName(DiLink4ClusterDisplay.NAME)
-            setFlags(Display.FLAG_PRESENTATION)
-        }
-        try {
-            assertFalse(CarHotspotSetup.isBydHeadUnit(settings))
-            assertEquals(displayId, ClusterMapPresentation.findDisplay(settings)?.displayId)
-            val controls = wheelControls()
-            val zoom = views(controls).filterIsInstance<Switch>().single {
-                it.contentDescription == settings.getString(R.string.wheel_map_zoom)
-            }
-            assertFalse(zoom.isChecked)
-            assertTrue(views(controls).filterIsInstance<Switch>().any {
-                it.contentDescription == settings.getString(R.string.wheel_joystick)
-            })
-
-            zoom.performClick()
-
-            assertTrue(WheelZoomSettings.enabled(settings))
-            assertSharedServiceSetupOnce(wheelControls())
-        } finally {
-            ShadowDisplayManager.removeDisplay(displayId)
-        }
-    }
-
     private fun wheelControls() = LinearLayout(settings).also { controls ->
         settings.javaClass.getDeclaredMethod("wheelKeysSettings", LinearLayout::class.java)
             .apply { isAccessible = true }.invoke(settings, controls)

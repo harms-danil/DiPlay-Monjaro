@@ -2,7 +2,6 @@
 <!-- One-line descriptions under Settings switches and notes; the full text opens from the "i" button. -->
 <resources>
     <string name="settings_adapt_pip_resolution_short">Fits the resolution to a window or picture-in-picture. Reconnects CarPlay.</string>
-    <string name="settings_adb_cluster_activity_short">The map right on the cluster screen through internal ADB. Needs a reconnect.</string>
     <string name="settings_ambient_album_short">The light colour comes from the album cover.</string>
     <string name="settings_ambient_car_rhythm_feed_short">The lights follow CarPlay music when the car\'s rhythm stays dark.</string>
     <string name="settings_ambient_car_rhythm_short">The car\'s own ambient music rhythm while CarPlay music plays.</string>
@@ -16,7 +15,6 @@
     <string name="settings_boot_start_repair_short">If DiPlay does not start with the car. Repeat after a firmware update.</string>
     <string name="settings_bt_suspend_during_carplay_short">Calls ring only in CarPlay; the car\'s Bluetooth pauses. From the next connection.</string>
     <string name="settings_buffered_music_short">Music arrives ahead, so short Wi-Fi gaps go unheard. Reconnects CarPlay.</string>
-    <string name="settings_byd_phone_navigation_short">Arrows, distance and street names from the phone on BYD displays.</string>
     <string name="settings_call_at_call_rate_short">USB calls in their original format, like the stock CarPlay. From the next connection.</string>
     <string name="settings_call_echo_cancellation_short">Less echo for the other person on calls. From the next connection.</string>
     <string name="settings_call_music_pause_short">Pauses the music during a call and plays it again afterwards.</string>
@@ -39,7 +37,6 @@
     <string name="settings_cluster_map_short">The iPhone\'s map on the dashboard. Reconnects CarPlay.</string>
     <string name="settings_cluster_map_virtual_short">A second iPhone map for a card on the centre screen. Reconnects CarPlay.</string>
     <string name="settings_cluster_music_short">The album cover over the cluster map.</string>
-    <string name="settings_cluster_projection_shape_short">Half screen keeps the speed beside the map; full screen is all map.</string>
     <string name="settings_cluster_small_window_marker_short">Its own car marker position in the small window. After Reconnect now.</string>
     <string name="settings_cluster_song_gate_short">Opens the car\'s media so the card appears; the screen flashes.</string>
     <string name="settings_cluster_song_on_change_short">A new song shows on the cluster for 5 seconds.</string>
@@ -71,16 +68,12 @@
     <string name="settings_navigation_attenuation_short">Quieter CarPlay navigation prompts only. Applies at once.</string>
     <string name="settings_navigation_prompt_audio_focus_short">Music gets quieter during navigation prompts. From the next connection.</string>
     <string name="settings_navigation_wheel_volume_short">During prompts, the volume keys change the navigation volume.</string>
-    <string name="settings_oem_cluster_map_short">Hides the stock cluster map while DiPlay shows its own. After a reconnect.</string>
     <string name="settings_permissions_short">Permissions let DiPlay reach the iPhone and serve Siri and calls.</string>
     <string name="settings_phone_audio_route_apps_short">The same for WhatsApp, Telegram and Zoom calls.</string>
     <string name="settings_phone_audio_route_short">CarPlay calls use the car\'s phone mode and its echo cancellation.</string>
-    <string name="settings_platform21_cluster_short">For the 2023 Tang DM-i with controller 21. Reconnects CarPlay.</string>
     <string name="settings_screen_gestures_short">Your own actions for swipes and hold on the CarPlay screen.</string>
-    <string name="settings_side_map_card_only_short">The side map only while its card is open.</string>
     <string name="settings_side_panel_short">A DiPlay panel next to CarPlay: clock and battery. From the next connection.</string>
     <string name="settings_smooth_video_short">Smoother scrolling, but touches respond a little later. Reconnects CarPlay.</string>
-    <string name="settings_song_on_hud_short">The song title or lyrics while there is no navigation guidance.</string>
     <string name="settings_speech_without_low_rates_short">Clearer prompts and Siri over USB, without 8 kHz. Reconnects CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay fills a split-screen window without black bars. From the next connection.</string>
     <string name="settings_turn_card_overlay_short" formatted="false">A card over the map, in 2 % steps. Applies at once.</string>

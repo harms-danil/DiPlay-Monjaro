@@ -12,13 +12,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class ClusterMapPresentationTest {
-    @Test fun repeatedActiveNotificationsDoNotRestartTheFade() = withMeasuredPresentation { presentation ->
+    @Test fun repeatedActiveNotificationsDoNotRestartTheFade() = withPresentation { presentation ->
         presentation.setStreamActive(true)
         val video: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "videoView")
         val label: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "waitingLabel")
@@ -29,7 +30,7 @@ class ClusterMapPresentationTest {
         assertEquals(0.4f, label.alpha, 0.001f)
     }
 
-    @Test fun reversingTheFadeKeepsTheCurrentOpacityAndWaitingLabelVisible() = withMeasuredPresentation { presentation ->
+    @Test fun reversingTheFadeKeepsTheCurrentOpacityAndWaitingLabelVisible() = withPresentation { presentation ->
         presentation.setStreamActive(true)
         val video: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "videoView")
         val label: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "waitingLabel")
@@ -51,24 +52,13 @@ class ClusterMapPresentationTest {
         assertEquals(android.view.View.VISIBLE, label.visibility)
     }
 
-    @Test fun measuredDarkClusterKeepsReadableWaitingText() {
-        val original = android.os.Build.FINGERPRINT
-        val contrast = DiLink51ClusterLayout.contrast(context)
-        org.robolectric.shadows.ShadowBuild.setFingerprint(DiLink51ClusterLayout.FINGERPRINT)
-        DiLink51ClusterLayout.saveContrast(context, DiLink51ClusterLayout.Contrast.DARK)
-        try {
-            withPresentation(DiLink51ClusterLayout.FULL, DiLink51ClusterLayout.Theme.MAP) { presentation ->
-                val label: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "waitingLabel")
-                assertEquals(android.graphics.Color.WHITE, spinner(label).indeterminateTintList?.defaultColor)
-            }
-        } finally {
-            org.robolectric.shadows.ShadowBuild.setFingerprint(original)
-            DiLink51ClusterLayout.saveContrast(context, contrast)
-        }
+    @Test fun theDarkAppThemeKeepsReadableWaitingText() = withPresentation { presentation ->
+        val label: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "waitingLabel")
+        assertEquals(android.graphics.Color.WHITE, spinner(label).indeterminateTintList?.defaultColor)
     }
 
     @Test @Config(sdk = [28, 29])
-    fun legacySurfaceUsesAnOpaquePlaceholderWithoutChangingSurfaceAlpha() = withPresentation { presentation ->
+    fun surfaceUsesAnOpaquePlaceholderWithoutChangingSurfaceAlpha() = withPresentation { presentation ->
         val video: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "videoView")
         val label: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "waitingLabel")
         assertTrue(video is android.view.SurfaceView)
@@ -86,7 +76,7 @@ class ClusterMapPresentationTest {
         assertEquals(android.view.View.VISIBLE, label.visibility)
     }
 
-    @Test fun legacyPlaceholderFollowsALightAppTheme() {
+    @Test fun placeholderFollowsALightAppTheme() {
         val appearance = AirPlayPersistence.loadAppAppearance(context)
         AirPlayPersistence.saveAppAppearance(context, AppAppearance.LIGHT)
         try {
@@ -103,21 +93,20 @@ class ClusterMapPresentationTest {
     private fun spinner(view: android.view.View): android.widget.ProgressBar =
         (view as android.view.ViewGroup).getChildAt(0) as android.widget.ProgressBar
 
-    private fun withMeasuredPresentation(block: (ClusterMapPresentation) -> Unit) {
-        val original = android.os.Build.FINGERPRINT
-        org.robolectric.shadows.ShadowBuild.setFingerprint(DiLink51ClusterLayout.FINGERPRINT)
-        try { withPresentation(DiLink51ClusterLayout.FULL, DiLink51ClusterLayout.Theme.MAP, block = block) }
-        finally { org.robolectric.shadows.ShadowBuild.setFingerprint(original) }
-    }
-
-    private fun withPresentation(name: String = DiLink51ClusterLayout.BASE,
-        theme: DiLink51ClusterLayout.Theme = DiLink51ClusterLayout.Theme.SCENARIO,
+    private fun withPresentation(name: String = GEELY_CLUSTER_NAME,
         spec: String = "w1920dp-h720dp-mdpi",
         block: (ClusterMapPresentation) -> Unit) {
         val id = display(name, spec)
-        val presentation = ClusterMapPresentation(context, manager.getDisplay(id), theme) {}
+        val presentation = ClusterMapPresentation(context, manager.getDisplay(id)) {}
         try { presentation.create(); block(presentation) }
         finally { presentation.dismiss(); ShadowDisplayManager.removeDisplay(id) }
+    }
+
+    /** The Geely FX11 identifiers [GeelyClusterDisplay.supported] admits; Robolectric resets them after each test. */
+    private fun geelyHeadUnit() {
+        ShadowBuild.setDevice("msmnile_gvmq")
+        ShadowBuild.setProduct("geely_fx11")
+        ShadowBuild.setModel("CS11_A4")
     }
 
     private val context get() = RuntimeEnvironment.getApplication()
@@ -133,62 +122,6 @@ class ClusterMapPresentationTest {
         return id
     }
 
-    @Test fun sideMapViewportFollowsTheClusterWidth() {
-        assertSideViewport(DiLink51ClusterLayout.FINGERPRINT, "w1920dp-h720dp-mdpi", left = 1320, width = 600)
-        assertSideViewport(DiLink51ClusterLayout.DENZA_N9_FINGERPRINT, "w2560dp-h720dp-mdpi", left = 1760, width = 800)
-    }
-
-    private fun assertSideViewport(fingerprint: String, spec: String, left: Int, width: Int) {
-        val original = android.os.Build.FINGERPRINT
-        org.robolectric.shadows.ShadowBuild.setFingerprint(fingerprint)
-        try {
-            withPresentation(DiLink51ClusterLayout.SIDE, DiLink51ClusterLayout.Theme.SCENARIO, spec) { presentation ->
-                val video: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "videoView")
-                assertTrue(video is android.view.TextureView)
-                val params = video.layoutParams as android.widget.FrameLayout.LayoutParams
-                assertEquals(left, params.leftMargin)
-                assertEquals(width, params.width)
-                assertEquals(720, params.height)
-            }
-        } finally {
-            org.robolectric.shadows.ShadowBuild.setFingerprint(original)
-        }
-    }
-
-    @Test fun theDenzaN9SelectsItsWideSharedLayers() {
-        val original = android.os.Build.FINGERPRINT
-        org.robolectric.shadows.ShadowBuild.setFingerprint(DiLink51ClusterLayout.DENZA_N9_FINGERPRINT)
-        val (base, full, side) = listOf(DiLink51ClusterLayout.BASE, DiLink51ClusterLayout.FULL, DiLink51ClusterLayout.SIDE)
-            .map { display(it, "w2560dp-h720dp-mdpi") }
-        try {
-            assertEquals(side, ClusterMapPresentation.findDisplay(context, DiLink51ClusterLayout.Theme.SCENARIO)?.displayId)
-            assertEquals(full, ClusterMapPresentation.findDisplay(context, DiLink51ClusterLayout.Theme.MAP)?.displayId)
-        } finally {
-            listOf(side, full, base).forEach { ShadowDisplayManager.removeDisplay(it) }
-            org.robolectric.shadows.ShadowBuild.setFingerprint(original)
-        }
-    }
-
-    @Test fun legacyFirmwareKeepsOriginalBaseDisplayPreference() {
-        val base = display("fission_bg_XDJAScreenProjection")
-        val shared = display("shared_fission_bg_XDJAScreenProjection_0")
-        try {
-            assertEquals(base, ClusterMapPresentation.findDisplay(context)?.displayId)
-        } finally {
-            ShadowDisplayManager.removeDisplay(shared)
-            ShadowDisplayManager.removeDisplay(base)
-        }
-    }
-
-    @Test fun baseDisplayStillWorksWhenNoSharedLayerExists() {
-        val base = display("fission_bg_XDJAScreenProjection")
-        try {
-            assertEquals(base, ClusterMapPresentation.findDisplay(context)?.displayId)
-        } finally {
-            ShadowDisplayManager.removeDisplay(base)
-        }
-    }
-
     @Test fun unrelatedPresentationDisplayIsNotUsedForTheCluster() {
         val other = display("Passenger display")
         try {
@@ -197,8 +130,10 @@ class ClusterMapPresentationTest {
             ShadowDisplayManager.removeDisplay(other)
         }
     }
-    @Test fun dilink4MeasuredProjectionIsSelected() {
-        val id = display(DiLink4ClusterDisplay.NAME, "w1920dp-h720dp-mdpi")
+
+    @Test fun theGeelyClusterIsSelected() {
+        geelyHeadUnit()
+        val id = display(GEELY_CLUSTER_NAME, "w1920dp-h720dp-mdpi")
         try {
             assertEquals(id, ClusterMapPresentation.findDisplay(context)?.displayId)
         } finally {
@@ -206,17 +141,8 @@ class ClusterMapPresentationTest {
         }
     }
 
-    @Test fun dilink3SmallerProjectionDisplayIsSelected() {
-        val id = display(DiLink4ClusterDisplay.NAME, "w1280dp-h480dp-mdpi")
-        try {
-            assertEquals(id, ClusterMapPresentation.findDisplay(context)?.displayId)
-        } finally {
-            ShadowDisplayManager.removeDisplay(id)
-        }
-    }
-
-    @Test fun dilink4WrongGeometryIsRejected() {
-        val id = display(DiLink4ClusterDisplay.NAME, "w1280dp-h720dp-mdpi")
+    @Test fun theSameDisplayIsNotUsedOnAnotherHeadUnit() {
+        val id = display(GEELY_CLUSTER_NAME, "w1920dp-h720dp-mdpi")
         try {
             assertNull(ClusterMapPresentation.findDisplay(context))
         } finally {
@@ -224,36 +150,29 @@ class ClusterMapPresentationTest {
         }
     }
 
-    @Test fun dilink4RequiresPresentationFlag() {
-        val id = display(DiLink4ClusterDisplay.NAME, "w1920dp-h720dp-mdpi")
-        shadowOf(manager.getDisplay(id)).setFlags(0)
+    @Test fun theGeelyClusterNeedsItsSizeAndThePresentationFlag() {
+        geelyHeadUnit()
+        val smaller = display(GEELY_CLUSTER_NAME, "w1280dp-h720dp-mdpi")
+        val hidden = display(GEELY_CLUSTER_NAME, "w1920dp-h720dp-mdpi")
+        shadowOf(manager.getDisplay(hidden)).setFlags(0)
         try {
             assertNull(ClusterMapPresentation.findDisplay(context))
         } finally {
-            ShadowDisplayManager.removeDisplay(id)
+            ShadowDisplayManager.removeDisplay(hidden)
+            ShadowDisplayManager.removeDisplay(smaller)
         }
     }
 
-    @Test fun existingDilink5DisplayKeepsPriority() {
-        val legacy = display(DiLink4ClusterDisplay.NAME, "w1920dp-h720dp-mdpi")
-        val current = display(DiLink51ClusterLayout.BASE)
-        try {
-            assertEquals(current, ClusterMapPresentation.findDisplay(context)?.displayId)
-        } finally {
-            ShadowDisplayManager.removeDisplay(current)
-            ShadowDisplayManager.removeDisplay(legacy)
-        }
-    }
-
-    @Test fun disabledClusterStillReportsDisplayWithoutNavigationReceiver() {
+    @Test fun disabledClusterStillReportsTheDisplay() {
+        geelyHeadUnit()
         val enabled = AirPlayPersistence.loadClusterMapEnabled(context)
         AirPlayPersistence.saveClusterMapEnabled(context, false)
-        val id = display(DiLink4ClusterDisplay.NAME, "w1920dp-h720dp-mdpi")
+        val id = display(GEELY_CLUSTER_NAME, "w1920dp-h720dp-mdpi")
         try {
             val report = ClusterMapPresentation.diagnosticReport(context)
             assertTrue(report.contains("clusterEnabled=false"))
             assertTrue(report.contains("1920x720"))
-            assertTrue(report.contains("selectedCluster=$id:${DiLink4ClusterDisplay.NAME}"))
+            assertTrue(report.contains("selectedCluster=$id:$GEELY_CLUSTER_NAME"))
         } finally {
             ShadowDisplayManager.removeDisplay(id)
             AirPlayPersistence.saveClusterMapEnabled(context, enabled)
@@ -261,19 +180,20 @@ class ClusterMapPresentationTest {
     }
 
     @Test fun diagnosticsDistinguishVisibleDisplayFromEligiblePresentation() {
-        val id = display(DiLink4ClusterDisplay.NAME, "w1920dp-h720dp-mdpi")
+        geelyHeadUnit()
+        val id = display(GEELY_CLUSTER_NAME, "w1920dp-h720dp-mdpi")
         shadowOf(manager.getDisplay(id)).setFlags(0)
         try {
             val report = ClusterMapPresentation.diagnosticReport(context)
-            assertTrue(report.contains("$id:${DiLink4ClusterDisplay.NAME}"))
+            assertTrue(report.contains("$id:$GEELY_CLUSTER_NAME"))
             assertTrue(report.contains("selectedCluster=none"))
         } finally {
             ShadowDisplayManager.removeDisplay(id)
         }
     }
 
-    @Test fun legacyHolderSurfaceIsReportedAsPhysicalOutputWithoutTakingItsOwnership() {
-        val id = display("fission_bg_XDJAScreenProjection")
+    @Test fun holderSurfaceIsReportedAsPhysicalOutputWithoutTakingItsOwnership() {
+        val id = display(GEELY_CLUSTER_NAME, "w1920dp-h720dp-mdpi")
         val reported = mutableListOf<android.view.Surface?>()
         val presentation = ClusterMapPresentation(context, manager.getDisplay(id)) { reported += it }
         val surface = org.mockito.Mockito.mock(android.view.Surface::class.java)
@@ -288,7 +208,7 @@ class ClusterMapPresentationTest {
         }
         try {
             presentation.create()
-            val view = find(presentation.window!!.decorView) ?: error("Legacy route must use SurfaceView")
+            val view = find(presentation.window!!.decorView) ?: error("The cluster map must use SurfaceView")
             val callbacks = (view.holder as org.robolectric.shadows.ShadowSurfaceView.FakeSurfaceHolder).callbacks
             callbacks.forEach { it.surfaceCreated(holder) }
             assertSame(surface, presentation.outputSurface)
@@ -308,7 +228,7 @@ class ClusterMapPresentationTest {
     }
 
     @Test fun musicUpdatesAndFadesPreserveTheActiveMapSurface() {
-        val id = display("fission_bg_xdjaVirtualSurface", "w1280dp-h480dp-mdpi")
+        val id = display(GEELY_CLUSTER_NAME, "w1920dp-h720dp-mdpi")
         val reported = mutableListOf<android.view.Surface?>()
         val presentation = ClusterMapPresentation(context, manager.getDisplay(id)) { reported += it }
         val surface = org.mockito.Mockito.mock(android.view.Surface::class.java)
@@ -323,7 +243,7 @@ class ClusterMapPresentationTest {
         }
         try {
             presentation.show()
-            val view = find(presentation.window!!.decorView) ?: error("Legacy route must use SurfaceView")
+            val view = find(presentation.window!!.decorView) ?: error("The cluster map must use SurfaceView")
             val callbacks = (view.holder as org.robolectric.shadows.ShadowSurfaceView.FakeSurfaceHolder).callbacks
             callbacks.forEach { it.surfaceCreated(holder) }
             assertSame(surface, presentation.outputSurface)
@@ -359,4 +279,9 @@ class ClusterMapPresentationTest {
         }
     }
 
+
+    private companion object {
+        /** The Geely cluster's localized system name; the match does not use it. */
+        const val GEELY_CLUSTER_NAME = "HDMI"
+    }
 }

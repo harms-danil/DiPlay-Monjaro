@@ -3,14 +3,6 @@ package com.shilapi.xcertplay
 import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.LinearGradient
-import android.graphics.Shader
-import android.graphics.Matrix
-import android.graphics.SurfaceTexture
-import android.graphics.drawable.ColorDrawable
-import android.view.WindowManager
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Bundle
@@ -23,7 +15,6 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
-import android.view.TextureView
 import android.content.res.ColorStateList
 import android.widget.FrameLayout
 import android.widget.ProgressBar
@@ -32,16 +23,12 @@ import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.hud.ClusterTurnGuidance
 
 /**
- * Shows CarPlay's instrument-cluster stream on a BYD cluster projection display.
- *
- * BYD exposes the cluster's projection area as public presentation displays owned by
- * com.byd.containerservice (DiLink 5) or com.xdja.containerservice (DiLink 4). The
- * cluster only shows this display while its projection mode is on, which DiPlay cannot switch.
+ * Shows CarPlay's instrument-cluster stream on the Geely cluster's projection display (display 2).
+ * The cluster shows that display only while the DIM service projects it (see [GeelyClusterProjection]).
  */
 internal class ClusterMapPresentation(
     context: Context,
     display: Display,
-    private val theme: DiLink51ClusterLayout.Theme = DiLink51ClusterLayout.theme(context),
     private val onSurface: (Surface?) -> Unit,
 ) : Presentation(context, display) {
     // The placeholder until the map arrives: a small spinner.
@@ -68,79 +55,36 @@ internal class ClusterMapPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val size = sizeOf(display)
-        val adaptive = DiLink51ClusterLayout.supported()
-        val plan = if (adaptive) DiLink51ClusterLayout.plan(size.x, size.y, theme) else null
-        // The adaptive DiLink 5.1 layout follows the cluster's own contrast; elsewhere the cluster follows DiPlay's theme.
-        val dark = if (plan != null) DiLink51ClusterLayout.dark(context, theme) else context.resolveAppNightNow()
-        val backdrop = if (dark) Color.rgb(15, 22, 30) else Color.rgb(207, 218, 229)
+        // The cluster follows DiPlay's theme.
+        val dark = context.resolveAppNightNow()
         val placeholder = if (dark) Color.BLACK else Color.rgb(233, 238, 246)
-        val root = FrameLayout(context).apply {
-            setBackgroundColor(if (plan == null) placeholder else if (plan.fullMap) backdrop else Color.TRANSPARENT)
-        }
-        if (plan != null) {
-            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        }
-        val videoParams = if (plan == null) FrameLayout.LayoutParams(-1, -1) else
-            FrameLayout.LayoutParams(plan.width, plan.height, Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = plan.left; topMargin = plan.top
+        val root = FrameLayout(context).apply { setBackgroundColor(placeholder) }
+        val videoParams = FrameLayout.LayoutParams(-1, -1)
+        val surfaceView = SurfaceView(context)
+        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                Log.i(TAG, "cluster surface created")
+                outputSurface = holder.surface
+                onSurface(holder.surface)
             }
-        if (plan != null) {
-            val textureView = TextureView(context)
-            fun transform() {
-                textureView.setTransform(Matrix().apply {
-                    setScale(plan.streamWidth.toFloat() / plan.width, plan.streamHeight.toFloat() / plan.height)
-                    postTranslate(-plan.sourceLeft.toFloat(), -plan.sourceTop.toFloat())
-                })
-            }
-            textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                    texture.setDefaultBufferSize(plan.streamWidth, plan.streamHeight)
-                    transform()
-                    outputSurface = Surface(texture).also(onSurface)
-                }
-                override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = transform()
-                override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-                override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                    onSurface(null)
-                    outputSurface?.release()
-                    outputSurface = null
-                    return true
-                }
-            }
-            root.addView(textureView, videoParams)
-            videoView = textureView
-            if (plan.fullMap) root.addView(InstrumentContrastView(context, plan, backdrop), FrameLayout.LayoutParams(-1, -1))
-            Log.i(TAG, "layout=$theme viewport=$plan source=${plan.sourceLeft},${plan.sourceTop} dark=$dark")
-        } else {
-            // Preserve the original PR renderer for DiLink 5 and unverified firmware.
-            val surfaceView = SurfaceView(context)
-            surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-                override fun surfaceCreated(holder: SurfaceHolder) {
-                    Log.i(TAG, "cluster surface created")
-                    outputSurface = holder.surface
-                    onSurface(holder.surface)
-                }
 
-                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                    Log.i(TAG, "cluster surface ${width}x$height")
-                }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                Log.i(TAG, "cluster surface ${width}x$height")
+            }
 
-                override fun surfaceDestroyed(holder: SurfaceHolder) {
-                    Log.i(TAG, "cluster surface destroyed")
-                    onSurface(null)
-                    // SurfaceHolder owns this surface; do not release it ourselves.
-                    outputSurface = null
-                }
-            })
-            root.addView(surfaceView, videoParams)
-            videoView = surfaceView
-        }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                Log.i(TAG, "cluster surface destroyed")
+                onSurface(null)
+                // SurfaceHolder owns this surface; do not release it ourselves.
+                outputSurface = null
+            }
+        })
+        root.addView(surfaceView, videoParams)
+        videoView = surfaceView
         val waitingColor = if (dark) Color.WHITE else Color.DKGRAY
         val density = context.resources.displayMetrics.density
         waitingLabel = FrameLayout(context).apply {
-            if (plan == null) setBackgroundColor(placeholder)
+            setBackgroundColor(placeholder)
             addView(ProgressBar(context).apply {
                 isIndeterminate = true
                 indeterminateTintList = ColorStateList.valueOf(waitingColor)
@@ -247,32 +191,14 @@ internal class ClusterMapPresentation(
          */
         const val PROJECTION_TICK_MILLIS = 2_000L
 
-        /** Keep the 5/5.1 selection order, then try the measured DiLink 4 projection display. */
-        fun findDisplay(context: Context, theme: DiLink51ClusterLayout.Theme = DiLink51ClusterLayout.theme(context)): Display? {
+        /** Geely's cluster projection display; other head units have none DiPlay can use. */
+        fun findDisplay(context: Context): Display? {
+            if (!GeelyClusterDisplay.supported()) return null
             val displays = context.getSystemService(DisplayManager::class.java)
                 ?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION) ?: return null
-            val name = DiLink51ClusterLayout.displayName(
-                displays.map { it.name }, android.os.Build.FINGERPRINT, theme,
-            )
-            if (name == null) {
-                // Never replace a missing 5.1 side layer with a full-screen display.
-                if (DiLink51ClusterLayout.supported()) return null
-                if (GeelyClusterDisplay.supported()) {
-                    return displays.firstOrNull { display ->
-                        val size = sizeOf(display)
-                        GeelyClusterDisplay.matches(display, size.x, size.y)
-                    }
-                }
-                return displays.firstOrNull { display ->
-                    val size = sizeOf(display)
-                    DiLink4ClusterDisplay.accepts(display.name, size.x, size.y)
-                }
-            }
-            return displays.firstOrNull { it.name == name }?.takeIf {
-                if (!DiLink51ClusterLayout.supported()) true else {
-                    val size = sizeOf(it)
-                    DiLink51ClusterLayout.plan(size.x, size.y, theme) != null
-                }
+            return displays.firstOrNull { display ->
+                val size = sizeOf(display)
+                GeelyClusterDisplay.matches(display, size.x, size.y)
             }
         }
 
@@ -297,36 +223,5 @@ internal class ClusterMapPresentation(
             @Suppress("DEPRECATION")
             display.getRealSize(it)
         }
-    }
-}
-
-/** Shading belongs to DiPlay's map only; no stock cluster window is changed or covered outside the side card. */
-private class InstrumentContrastView(
-    context: Context,
-    private val plan: DiLink51ClusterLayout.Plan,
-    private val background: Int,
-) : View(context) {
-    private val paint = Paint()
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val left = plan.left.toFloat(); val top = plan.top.toFloat()
-        val right = left + plan.width; val bottom = top + plan.height
-        fun fade(x0: Float, y0: Float, x1: Float, y1: Float, start: Int, end: Int,
-                 l: Float, t: Float, r: Float, b: Float) {
-            paint.shader = LinearGradient(x0, y0, x1, y1, start, end, Shader.TileMode.CLAMP)
-            canvas.drawRect(l, t, r, b, paint)
-        }
-        val clear = background and 0x00ffffff
-        val soft = (background and 0x00ffffff) or (210 shl 24)
-        if (plan.fullMap) {
-            fade(left, top, left, top + 64, background, clear, left, top, right, top + 64)
-            fade(left, bottom - 48, left, bottom, clear, background, left, bottom - 48, right, bottom)
-            // The trip/menu readouts occupy the outer panels; keep the route and marker in the clear center.
-            // They are 460 px wide on the measured 1920 px cluster and assumed to scale with a wider one.
-            val panel = 460f * plan.width / DiLink51ClusterLayout.STREAM_WIDTH
-            fade(left, top, left + panel, top, soft, clear, left, top, left + panel, bottom)
-            fade(right - panel, top, right, top, clear, soft, right - panel, top, right, bottom)
-        }
-        paint.shader = null
     }
 }

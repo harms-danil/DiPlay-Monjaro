@@ -87,4 +87,11 @@ internal object GeelyClusterDisplay {
         return if (safeAreaRect == null) config else config.copy(safeArea = AirPlaySafeArea.toInsets(
             safeAreaRect, STREAM_WIDTH, STREAM_HEIGHT, STREAM_WIDTH, STREAM_HEIGHT))
     }
+
+    /** The safe area the settings editor starts from: the stream's own margins around the car marker. */
+    fun defaultSafeAreaRect(markerXPercent: Int? = null, markerYPercent: Int? = null): SafeAreaRect {
+        val insets = streamConfig(CarPlayClusterDisplay.Content.MAP,
+            markerXPercent = markerXPercent, markerYPercent = markerYPercent).safeArea!!
+        return SafeAreaRect(insets.left, insets.top, STREAM_WIDTH - insets.right, STREAM_HEIGHT - insets.bottom)
+    }
 }
