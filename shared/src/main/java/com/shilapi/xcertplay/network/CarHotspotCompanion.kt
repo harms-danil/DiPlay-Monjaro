@@ -90,7 +90,7 @@ object CarHotspotCompanion {
             wifi.isWifiEnabled && (wifi.connectionInfo?.networkId ?: -1) != -1
         }.getOrDefault(false)
         if (connected()) {
-            log("car Wi-Fi rejoin: already connected")
+            log("car Wi-Fi rejoin: already connected ${clientRadio(context)}")
             return true
         }
         if (!runCatching { wifi.isWifiEnabled }.getOrDefault(false)) {
@@ -110,7 +110,7 @@ object CarHotspotCompanion {
         while (!cancelled()) {
             if (connected()) {
                 log("car Wi-Fi rejoin: connected after ${(System.nanoTime() - started) / 1_000_000} ms " +
-                    "hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"}")
+                    "hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"} ${clientRadio(context)}")
                 return true
             }
             val elapsed = (System.nanoTime() - started) / 1_000_000
@@ -126,7 +126,13 @@ object CarHotspotCompanion {
                 return false
             }
         }
-        log("car Wi-Fi rejoin: not connected cancelled=${cancelled()} hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"}")
+        log("car Wi-Fi rejoin: not connected cancelled=${cancelled()} hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"} " +
+            clientRadio(context))
         return false
+    }
+
+    /** The client's band and frequency for the rejoin's last line. */
+    private fun clientRadio(context: Context): String = CarWifiClientState.read(context).let {
+        "band=${CarWifiClientState.band(it.frequencyMHz)} freq=${it.frequencyMHz ?: "unknown"} supplicant=${it.supplicant ?: "unknown"}"
     }
 }

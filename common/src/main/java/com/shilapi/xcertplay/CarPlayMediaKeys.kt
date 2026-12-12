@@ -299,6 +299,9 @@ internal object CarPlayMediaKeys {
     private fun start(context: Context) {
         val expectedController = controller ?: return
         val focusDisabled = AirPlayPersistence.loadDisableMediaKeyAudioFocus(context)
+        if (focusDisabled) {
+            ExperimentLog.event(context, ExperimentKeys.MEDIA_KEY_FOCUS_OFF, "applied: media session without audio focus")
+        }
         transientFocusInterrupted = false
         val granted = if (focusDisabled) {
             // Some OEMs route physical volume buttons to the focus owner. Keep an active

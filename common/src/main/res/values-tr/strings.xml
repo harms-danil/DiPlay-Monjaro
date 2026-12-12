@@ -368,9 +368,9 @@
     <string name="settings_advanced">Gelişmiş</string>
     <string name="settings_more">Daha Fazla</string>
     <string name="settings_swipe_advanced">Gelişmiş (deneysel)</string>
-    <string name="settings_advanced_subtitle">Deneyimli kullanıcılar için deneysel ve araca özel denetimler</string>
+    <string name="settings_advanced_subtitle">Deneyimli kullanıcılar için yazılıma özel ve nadiren değiştirilen ayarlar</string>
     <string name="settings_advanced_caution_title">Dikkatle değiştirin</string>
-    <string name="settings_advanced_caution_description">Bu özellikler araç donanım yazılımına, ADB erişimine veya deneysel CarPlay davranışına bağlı olabilir. Günlük ayarlar yukarıdaki kategorilerde düzenlenmiştir.</string>
+    <string name="settings_advanced_caution_description">Bu özellikler araç yazılımına veya ADB erişimine bağlı olabilir. Günlük ayarlar yukarıdaki kategorilerde, test aşamasındaki özellikler Deneyler bölümündedir.</string>
     <string name="settings_search">Ara</string>
     <string name="settings_search_hint">Ayarları ara</string>
     <string name="settings_search_empty">Eşleşen ayar bulunamadı. Başka bir sözcük deneyin.</string>
@@ -392,11 +392,9 @@
     <string name="settings_byd_navigation_unavailable">Bu ana ünitede BYD gösterge paneli ve HUD rehberliği kullanılamaz.</string>
     <string name="settings_advanced_media">Video ve ses</string>
     <string name="settings_wheel_keys">Direksiyon tuşları</string>
-    <string name="settings_experimental_display">Ekran (deneysel)</string>
     <string name="settings_diagnostics_summary">Bir bağlantı sorununu giderirken yerel bir rapor kaydedin</string>
     <string name="settings_full_screen_description">DiPlay ve CarPlay\'de durum ve navigasyon çubuklarını gizleyin.</string>
-    <string name="settings_vehicle_description">Araç ve gösterge paneli özellikleri model ve donanım yazılımına göre değişir. Deneysel kontrolleri etkinleştirmeden önce bunları Gelişmiş ayarlardan inceleyin.</string>
-    <string name="settings_open_advanced">Gelişmiş ayarları aç</string>
+    <string name="settings_vehicle_description">Gösterge paneli özellikleri modele ve yazılıma göre değişir. Deneyler bölümündedirler: tek tek açın.</string>
     <string name="setup_needs_attention">Kurulum ilgi gerektiriyor</string>
     <string name="share">Paylaş</string>
     <string name="show_on_screen_debug_logs">Ekran üzeri hata ayıklama günlüklerini göster</string>
@@ -962,7 +960,6 @@
     <string name="settings_auto_car_hotspot_system_details">DiPlay\'in Android\'in “Sistem ayarlarını değiştir” erişimine ihtiyacı vardır; ADB gerekmez. Tam yeniden başlatmanın ardından erişim noktasına sahip olmak için araç çalıştıktan sonra DiPlay\'i açmayı da etkinleştirin. Erişim noktası otomatik olarak kapatılmaz.</string>
     <string name="settings_car_hotspot_config_title">Araç erişim noktası ayrıntılarını içe aktar (deneysel)</string>
     <string name="settings_car_hotspot_config_description">Yazacak hiçbir şey yok: araç erişim noktası ayarları içe aktarılır; araçta hiçbiri olmadığında DiPlay onayınızın ardından kendi ayrıntılarını oraya yazar ve bu erişim noktasını kullanan cihazların yeniden bağlanması gerekebilir. Android 11 ve daha yenisinde ADB gerektirir; Android 8 ila 10\'da kullanılamaz.</string>
-    <string name="settings_car_hotspot_config_unsupported">Araç erişim noktası ayrıntılarını içe aktarma bu Android sürümünde desteklenmiyor.</string>
     <string name="settings_car_hotspot_config_written">Araç erişim noktası artık DiPlay parolasını kullanıyor.</string>
     <string name="settings_car_hotspot_config_imported">Araç erişim noktası ayarları içe aktarıldı.</string>
     <string name="settings_car_hotspot_config_dialog_title">Araç erişim noktası ayarlarının üzerine yazılsın mı?</string>

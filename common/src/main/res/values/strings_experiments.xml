@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Experiments settings page. -->
+<resources>
+    <string name="settings_experiments">Experiments</string>
+    <string name="settings_experiments_summary">Features under test. Turn them on one at a time and check the diagnostic report.</string>
+    <string name="settings_experiments_caution">They may not work on your head unit or firmware. Every switch, and what each feature did, goes into the diagnostic report.</string>
+    <string name="settings_experiments_actions_note">One Wi-Fi channel, automatic hotspot joining and boot repair change the head unit\'s system files. They are not counted here and Turn off all leaves them: undo them with their own buttons.</string>
+    <string name="settings_experiments_enabled">Enabled: %1$d</string>
+    <string name="settings_experiments_turn_off_all">Turn off all</string>
+    <string name="settings_experiments_turn_off_all_title">Turn off all experiments?</string>
+    <string name="settings_experiments_turn_off_all_message">These will be turned off:\n%1$s\n\nChanges that need a new connection apply when CarPlay reconnects.</string>
+    <string name="settings_experiments_group_dashboard">Dashboard</string>
+    <string name="settings_experiments_group_wheel">Steering wheel</string>
+    <string name="settings_open_experiments">Open Experiments</string>
+</resources>

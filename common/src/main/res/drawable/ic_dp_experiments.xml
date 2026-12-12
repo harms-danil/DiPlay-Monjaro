@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- A flask, filled below the liquid line: features under test. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M8,2 L16,2 L16,4 L14.5,4 L14.5,8.9 L20.2,18.8 C21,20.3 19.9,22 18.2,22 L5.8,22 C4.1,22 3,20.3 3.8,18.8 L9.5,8.9 L9.5,4 L8,4 Z M11.5,4 L11.5,9.4 L8.9,14 L15.1,14 L12.5,9.4 L12.5,4 Z" />
+</vector>

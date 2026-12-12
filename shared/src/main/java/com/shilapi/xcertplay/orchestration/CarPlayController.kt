@@ -2557,6 +2557,7 @@ class CarPlayController(
                     !com.shilapi.xcertplay.network.CarHotspotSettings.enabled(appContext) },
                 timeoutMillis = ((readyDeadline - System.nanoTime()) / 1_000_000).coerceAtLeast(1),
                 log = { debugLog("generation=$generation atNs=${System.nanoTime()} $it; awaiting hotspot interface") },
+                laterLog = { debugLog("generation=$generation $it") },
             )
             val manualFallback = result == com.shilapi.xcertplay.network.CarHotspotTethering.Result.UNSUPPORTED &&
                 com.shilapi.xcertplay.network.CarHotspotStatus.isEnabled(appContext) == null

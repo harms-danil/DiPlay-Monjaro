@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Experiments settings page. -->
+<resources>
+    <string name="settings_experiments">Deneyler</string>
+    <string name="settings_experiments_summary">Test aşamasındaki özellikler. Bunları tek tek açın ve tanılama raporunu kontrol edin.</string>
+    <string name="settings_experiments_caution">Ana ünitenizde veya yazılımınızda çalışmayabilirler. Her değişiklik ve her özelliğin yaptığı şey tanılama raporuna yazılır.</string>
+    <string name="settings_experiments_actions_note">Tek Wi-Fi kanalı, otomatik hotspot bağlantısı ve açılış onarımı ana ünitenin sistem dosyalarını değiştirir. Burada sayılmazlar ve «Tümünü kapat» onlara dokunmaz: kendi düğmeleriyle geri alın.</string>
+    <string name="settings_experiments_enabled">Açık: %1$d</string>
+    <string name="settings_experiments_turn_off_all">Tümünü kapat</string>
+    <string name="settings_experiments_turn_off_all_title">Tüm deneyler kapatılsın mı?</string>
+    <string name="settings_experiments_turn_off_all_message">Şunlar kapatılacak:\n%1$s\n\nYeni bağlantı gerektiren değişiklikler CarPlay yeniden bağlandığında uygulanır.</string>
+    <string name="settings_experiments_group_dashboard">Gösterge paneli</string>
+    <string name="settings_experiments_group_wheel">Direksiyon</string>
+    <string name="settings_open_experiments">Deneyleri aç</string>
+</resources>

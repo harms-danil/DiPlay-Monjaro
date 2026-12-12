@@ -594,7 +594,7 @@
     <string name="launcher_map_sharing">與其他啟動器共用即時地圖</string>
     <string name="launcher_map_sharing_description">支援 DiPlay 的啟動器可以在自己的主螢幕中顯示即時儀表板地圖。預設關閉，因為開啟後車機上的任何App都可以請求該地圖。詳見 docs/LAUNCHER_INTEGRATION.md。</string>
     <string name="adb_cluster_activity_label">儀表地圖</string>
-    <string name="adb_cluster_activity_mode">DiLink 4 儀表影片（ADB，實驗性）</string>
+    <string name="adb_cluster_activity_mode">透過 ADB 的 DiLink 4 儀表影片（實驗性）</string>
     <string name="adb_cluster_activity_description">透過內建ADB直接在已驗證儀表副螢幕啟動地圖。請先授權ADB，再重新連線iPhone。</string>
     <string name="adb_cluster_authorize">授權 ADB / 再試一次儀表移動</string>
     <string name="adb_cluster_open">再試一次儀表地圖</string>
@@ -611,7 +611,6 @@
     <string name="auto_car_hotspot_description">DiPlay 啟動時開啟車機熱點。開啟開關會自動透過 ADB 申請所需權限，請允許車機上的授權提示。配合“車輛啟動後開啟”可隨開機啟動。保留熱點名稱和密碼，不會自動關閉熱點。</string>
     <string name="settings_car_hotspot_config_title">匯入車機熱點詳情（實驗性）</string>
     <string name="settings_car_hotspot_config_description">無需手動輸入熱點資訊，嘗試匯入車機熱點資訊；車機沒有熱點資訊時，在使用者確認後由 DiPlay 寫入自己的熱點詳情，使用此車載熱點的裝置可能需要重新連線。Android 11 及以上需要 ADB；Android 8 到 10 不支援。</string>
-    <string name="settings_car_hotspot_config_unsupported">此 Android 版本不支援匯入車機熱點詳細資訊。</string>
     <string name="settings_car_hotspot_config_written">車機熱點已使用 DiPlay 的密碼。</string>
     <string name="settings_car_hotspot_config_imported">已匯入車機熱點設定。</string>
     <string name="settings_car_hotspot_config_dialog_title">覆寫車機熱點設定？</string>

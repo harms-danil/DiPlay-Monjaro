@@ -86,7 +86,13 @@ internal class ClusterSpeedometerView(
             stopSpeed()
         } else if (stopObservingSpeed == null) {
             val generation = ++readingGeneration
+            ExperimentLog.event(context, ExperimentKeys.CLUSTER_SPEEDOMETER, "applied size=$sizePercent%")
+            var firstReading = true
             stopObservingSpeed = observeSpeed { speed ->
+                if (firstReading && speed != null) {
+                    firstReading = false
+                    ExperimentLog.event(context, ExperimentKeys.CLUSTER_SPEEDOMETER, "first speed reading arrived")
+                }
                 val receivedAt = android.os.SystemClock.elapsedRealtime()
                 main.post {
                     if (generation == readingGeneration && isAttachedToWindow) {

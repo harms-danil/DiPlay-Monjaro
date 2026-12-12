@@ -33,16 +33,36 @@ Ask which goal the driver has when they look for the setting. Use the first row 
 | Navigation | location and turn-by-turn guidance | location to iPhone, BYD HUD and cluster guidance |
 | Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, BYD joystick and map zoom), car button, gestures that conflict with the head unit |
 | Diagnostics | troubleshooting evidence | diagnostic reports |
-| Advanced | experimental, firmware-specific or risky behavior | dashboard map, split screen, screen rotation, side panel, audio focus, audio channel mapping, buffered music, vehicle data |
+| Advanced | firmware-specific or rarely changed behavior that is not experimental | split screen, screen rotation, audio focus, audio channel mapping, video while parked, HUD map, vehicle data |
+| Experiments | every feature under test, and only those | dashboard map, side panel, buffered music, smooth video, car hotspot import, wheel navigation volume |
 | Overview | nothing new | see "Overview" below |
 
-A setting goes to Advanced when it is experimental, depends on specific firmware, or is an opt-in that can break sound, video or the connection on some head units.
+A setting goes to Advanced when it depends on specific firmware, or is a rarely changed opt-in that can break sound, video or the connection on some head units.
+An experimental setting goes to Experiments, never to Advanced (see "Experiments" below).
 A control that fixes a common problem and is safe at its default (for example the audio stream choice) stays in its category.
 Exception: a gated control that only its own audience sees, and that completes an everyday goal, stays in that goal's category.
 Example: auto car hotspot needs ADB but appears only for car-hotspot users, so it is in Connection.
 
-Mark an experimental setting or card with the title suffix ` (experimental)`, never `· experimental`, a dash, or an `Experimental …` prefix.
+### Experiments: the suffix and the page go together
+
+Mark an experimental setting with the title suffix ` (experimental)`, never `· experimental`, a dash, or an `Experimental …` prefix.
 Each locale MUST use its existing form: `(تجريبي)`, `(experimental)`, `(sperimentale)`, `(экспериментально)`, `(експериментально)`, `(deneysel)`, `（实验性）`, `（實驗性）`, `（実験的機能）`, `(실험 기능)`.
+
+A title carries the suffix if and only if the setting is on the Experiments page.
+
+1. Register the feature in `Experiments.all` (`common/.../Experiments.kt`) with a key from `ExperimentKeys` (`shared/...`), its title, its group (Connection, Display, Audio, Dashboard, Wheel), how to read it and how to turn it off.
+   An action that changes the head unit once (for example one Wi-Fi channel) has `state = null`: it is not counted and "Turn off all" leaves it.
+2. Draw its control in the group's function on the Experiments page with `experimentToggle(...)`.
+   It writes `exp <key>: off → on` to the session log before it saves.
+3. Log what the feature does at run time with the same prefix: `ExperimentLog.event(context, key, "applied …")`, `refused: …`, `fallback …` or `error …`.
+   Shared code that cannot reach `ExperimentLog` writes `ExperimentKeys.line(key, event)` to its own diagnostic callback.
+   An event MUST NOT contain a hotspot name, a password or other words that `DiagnosticRedactor` drops.
+4. Hide an experiment that only works on another make in `SettingsInformationArchitecture.hiddenExperiments`.
+5. Its sub-settings (sizes, positions, choices) move with it and carry no suffix of their own.
+
+To promote a feature out of Experiments: remove the suffix in all 11 locales, remove it from `Experiments.all`, and move its control to the category that fits.
+`ExperimentsTest` and `AdaptiveSettingsUiTest.experimentalTitlesLiveOnlyOnTheExperimentsPage` fail when the suffix and the page disagree.
+The diagnostic report lists every experiment, on or off, with the time of its last change.
 
 ### Add the code
 

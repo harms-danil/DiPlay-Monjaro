@@ -88,6 +88,8 @@ internal class HotspotJoinControls(private val activity: Activity, private val s
             if (closed) return@execute
             val outcome = try { backend.run(action, token) }
                 catch (_: Exception) { HotspotJoinRepair.Result(HotspotJoinRepair.Code.UNKNOWN) }
+            ExperimentLog.action(activity.applicationContext, ExperimentKeys.HOTSPOT_JOIN,
+                "${action.name.lowercase()} → ${outcome.code}" + if (outcome.rollback) " restorable" else "")
             activity.runOnUiThread {
                 if (!closed) { busy = false; result = outcome; display() }
             }

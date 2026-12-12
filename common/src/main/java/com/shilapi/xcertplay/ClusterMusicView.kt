@@ -46,6 +46,9 @@ internal class ClusterMusicView(context: Context) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (ClusterMusicSettings.enabled(context)) {
+            ExperimentLog.event(context, ExperimentKeys.CLUSTER_MUSIC, "applied: music card window on the cluster")
+        }
         stopSettings = ClusterMusicSettings.observe(context) {
             visibleUntil = SystemClock.elapsedRealtime() + TEMPORARY_MILLIS
             updateVisibility()

@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay.setup
 
+import com.shilapi.xcertplay.ExperimentKeys
 import com.shilapi.xcertplay.SettingsInformationArchitecture
 import com.shilapi.xcertplay.SettingsSection
 import org.junit.Assert.assertEquals
@@ -28,11 +29,12 @@ class CarMakeTest {
 
     @Test fun geelyHidesBydOnlyCardsAndAnotherCarKeepsEveryCard() {
         val geely = SettingsInformationArchitecture.hiddenFor(CarMake.GEELY)
-        assertTrue(SettingsSection.AMBIENT_LIGHTING in geely)
+        assertTrue(ExperimentKeys.AMBIENT_LIGHTING in SettingsInformationArchitecture.hiddenExperiments(CarMake.GEELY))
         assertTrue(SettingsSection.BYD_NAVIGATION in geely)
         assertTrue(SettingsSection.HEAD_UNIT_ADB !in geely)
         assertTrue(SettingsSection.CAR_MAKE !in geely)
         assertTrue(SettingsInformationArchitecture.hiddenFor(CarMake.OTHER).isEmpty())
+        assertTrue(SettingsInformationArchitecture.hiddenExperiments(CarMake.OTHER).isEmpty())
         CarMake.entries.forEach { assertTrue(SettingsSection.CAR_MAKE !in SettingsInformationArchitecture.hiddenFor(it)) }
     }
 }

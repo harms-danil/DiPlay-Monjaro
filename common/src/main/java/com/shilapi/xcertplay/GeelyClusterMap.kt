@@ -372,6 +372,7 @@ internal object GeelyClusterMap {
         when (clusterMapRequest(connected, mapEnabled)) {
             ClusterMapRequest.NO_SESSION -> {
                 Log.i(TAG, "cluster map asked for without a CarPlay session; ignored")
+                experimentEvent("refused: asked for without a CarPlay session")
                 return
             }
             ClusterMapRequest.DISABLED -> {
@@ -393,6 +394,7 @@ internal object GeelyClusterMap {
 
     private fun hideRequested() {
         if (!wanted) return
+        experimentEvent("hidden")
         wanted = false
         control(false)
         close()
@@ -482,6 +484,7 @@ internal object GeelyClusterMap {
                 root = frame
                 ownsDim = false
                 Log.i(TAG, "HUD map window $rect shown on display $DISPLAY_ID")
+                experimentEvent("applied: HUD window ${rect.width}x${rect.height}")
                 announceHud()
                 return@runCatching
             }
@@ -505,7 +508,16 @@ internal object GeelyClusterMap {
             send(ACTION_SHOWN)
             Log.i(TAG, "cluster map window $layout shown on display $DISPLAY_ID; " +
                 if (ownsDim) "cluster switched to map mode" else "cluster already in map mode, left as it is")
-        }.onFailure { Log.w(TAG, "cluster map window failed", it) }.isSuccess
+            experimentEvent("applied: window ${layout.width}x${layout.height}, " +
+                if (ownsDim) "cluster switched to map mode" else "cluster was already in map mode")
+        }.onFailure {
+            Log.w(TAG, "cluster map window failed", it)
+            experimentEvent("error: window failed (${ExperimentLog.errorName(it)})")
+        }.isSuccess
+    }
+
+    private fun experimentEvent(event: String) {
+        context?.let { ExperimentLog.event(it, ExperimentKeys.CLUSTER_MAP, event) }
     }
 
     /** Tells MConfig+ the HUD map is open, then lays DiPlay's HUD windows over the one it adds again. */

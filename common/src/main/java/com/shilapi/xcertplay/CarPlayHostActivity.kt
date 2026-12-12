@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay
 
+import com.shilapi.xcertplay.setup.CarMake
 import android.app.AlertDialog
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -658,6 +659,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     private var requestedSmallWindowForStream: Boolean? = null
     @Volatile private var adbNaviMode: com.shilapi.xcertplay.hud.BydClusterNaviMode? = null
     private var sessionLog: SessionLogFile? = null
+    private var sessionLinesSink: ((String) -> Unit)? = null
+    private var externalControllerLogged = false
     private var gestureFingerCount = 3
     private var settingsGestureHint: TextView? = null
     private var gestureSequenceActive = false
@@ -1753,15 +1756,20 @@ open class CarPlayHostActivity : ComponentActivity() {
             }
         } else WheelZoomKeys.Action.PASS
         if (remappedMedia != WheelZoomKeys.Action.PASS) return true
-        if (!menuOpen &&
-            (AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this) ||
-                CarPlayRemoteKeys.fromExternalController(event, AirPlayPersistence.loadExternalController(this))) &&
-            CarPlayRemoteKeys.dispatch(event, controller)) {
+        val knobPrimary = !menuOpen && AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this)
+        val externalController = !menuOpen && !knobPrimary &&
+            CarPlayRemoteKeys.fromExternalController(event, AirPlayPersistence.loadExternalController(this))
+        if ((knobPrimary || externalController) && CarPlayRemoteKeys.dispatch(event, controller)) {
             if (event.repeatCount == 0) {
                 Log.d(
                     TAG,
                     "remote key ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action}",
                 )
+                if (externalController && !externalControllerLogged) {
+                    externalControllerLogged = true
+                    experimentLog(ExperimentKeys.EXTERNAL_CONTROLLER,
+                        "applied: first key ${KeyEvent.keyCodeToString(event.keyCode)} went to CarPlay")
+                }
             }
             return true
         }
@@ -2056,6 +2064,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         fallbackVideoView = null
         fallbackVideoBounds = null
         sessionLog?.append("Activity destroyed")
+        // Only this window's sink: a newer CarPlay window may already have set its own.
+        if (SessionLogLines.sink === sessionLinesSink) SessionLogLines.sink = null
+        sessionLinesSink = null
         sessionLog?.close()
         sessionLog = null
         super.onDestroy()
@@ -5110,6 +5121,10 @@ open class CarPlayHostActivity : ComponentActivity() {
                 rightHandDrive = rightHandDrive)
         }
         pendingViewAreas = viewAreas
+        if (SidePanelSettings.enabled(this)) {
+            experimentLog(ExperimentKeys.SIDE_PANEL,
+                if (viewAreas != null) "applied areas=${viewAreas.areas.size}" else "refused: this screen has no view areas")
+        }
         val declared = if (viewAreas == null) canvas else canvas.copy(viewAreas = viewAreas.areas, initialViewArea = viewAreas.current)
         if (square != null) appendLog("Turning screen: square canvas ${square}x$square, areas ${viewAreas?.areas}")
         if (SplitScreenSettings.enabled(this) && !inSplitScreen) {
@@ -5134,6 +5149,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         appendLog(effectiveSummary)
         val carBluetoothAudio = AirPlayPersistence.loadCarBluetoothAudio(this)
         if (carBluetoothAudio) logCarBluetoothAudio()
+        logOfferedAudioExperiments(carBluetoothAudio)
         return AirPlayConfig(
             deviceName = "DiPlay",
             deviceId = DiPlayBootstrap.deviceId(airPlayIdentity),
@@ -5157,6 +5173,20 @@ open class CarPlayHostActivity : ComponentActivity() {
             disableAudioOutput = carBluetoothAudio,
         )
     }
+
+    /** What this connection offers the iPhone for each audio experiment that is on. */
+    private fun logOfferedAudioExperiments(carBluetoothAudio: Boolean) {
+        if (carBluetoothAudio) experimentLog(ExperimentKeys.CAR_BLUETOOTH_AUDIO, "applied: CarPlay audio not offered")
+        if (AirPlayPersistence.loadMainBufferedAudio(this)) {
+            experimentLog(ExperimentKeys.BUFFERED_MUSIC,
+                if (carBluetoothAudio) "refused: car Bluetooth audio is on, no CarPlay audio to buffer" else "offered")
+        }
+        if (AirPlayPersistence.loadSpeechWithout8And16Khz(this)) {
+            experimentLog(ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "offered without 8 and 16 kHz")
+        }
+    }
+
+    private fun experimentLog(key: String, event: String) = appendLog(ExperimentKeys.line(key, event))
 
     /** Car Bluetooth audio: shows whether the iPhone keeps A2DP/HFP with the car now and once CarPlay runs. */
     private fun logCarBluetoothAudio() {
@@ -5364,7 +5394,9 @@ open class CarPlayHostActivity : ComponentActivity() {
             mediaBufferMillis = AirPlayPersistence.loadMediaBufferMillis(this, wireless = wirelessEnabled),
             callBufferMillis = MediaAudioBuffer.callMillis(wireless = wirelessEnabled),
             onAudioDiagnostic = { message ->
-                if (message.startsWith("Microphone: ")) {
+                if (message.startsWith("exp ")) {
+                    appendLog(message)
+                } else if (message.startsWith("Microphone: ")) {
                     AsyncDiagnosticLog.append(diagnosticLog, message)
                 } else {
                     diagnosticLog?.append(formattedLogLine(message, System.currentTimeMillis()))
@@ -5704,8 +5736,12 @@ open class CarPlayHostActivity : ComponentActivity() {
             // itself (Geely KX11, iOS 27, 2026-11-18); the setting applies to wired sessions only.
             if (config.transport == CarPlayTransport.WIRELESS && it.callAtCallRate) {
                 appendLog("Calls at the call's own rate: wired only, not offered over Wi-Fi")
+                experimentLog(ExperimentKeys.CALL_AT_CALL_RATE, "refused: wired only, this session is Wi-Fi")
                 it.copy(callAtCallRate = false)
-            } else it
+            } else {
+                if (it.callAtCallRate) experimentLog(ExperimentKeys.CALL_AT_CALL_RATE, "offered PCM at 8–32 kHz")
+                it
+            }
         }
         val locationProvider: Iap2LocationProvider? =
             when {
@@ -6504,6 +6540,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             }
         }
         root.addView(viewport, index, texture.layoutParams)
+        if (smoothVideo) experimentLog(ExperimentKeys.SMOOTH_VIDEO, "applied SurfaceView delay=${smoothVideoDelayMillis(fps)} ms")
+        if (directVideoOutput) experimentLog(ExperimentKeys.DIRECT_VIDEO_OUTPUT, "applied SurfaceView")
         appendLog(if (smoothVideo) {
             "Using SurfaceView video output: smooth video, frames shown at the iPhone's frame time + a delay " +
                 "starting at ${smoothVideoDelayMillis(fps)} ms; picture adjustments unavailable"
@@ -6887,6 +6925,11 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun initializeSessionLog() {
         val logFile = File(File(filesDir, "logs"), "diplay.log")
         val activeLog = SessionLogFile(logFile)
+        // Lines from outside this window (DiPlay starting the hotspot as it opens) wait while the file rotates;
+        // the ones already on their way to the file land first, so the rotation keeps them in previous.log.
+        val early = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        SessionLogLines.sink = { line -> early.add(line) }
+        SessionLogLines.awaitIdle()
         runCatching {
             activeLog.reset(
                 "DiPlay log started " +
@@ -6895,6 +6938,18 @@ open class CarPlayHostActivity : ComponentActivity() {
             )
         }
         sessionLog = activeLog
+        if (AirPlayPersistence.loadCarPlaySameTask(this)) {
+            activeLog.append(formattedLogLine(ExperimentKeys.line(ExperimentKeys.SAME_TASK,
+                if (this is SameTaskCarPlayHostActivity) "applied: CarPlay runs in DiPlay's task"
+                else "fallback: this CarPlay window has a task of its own"), System.currentTimeMillis()))
+        }
+        // Which experiments this window runs with; switches made while it is open follow in the same log.
+        runCatching { activeLog.append(formattedLogLine(ExperimentLog.activeLine(this, CarMake.current(this)),
+            System.currentTimeMillis())) }
+        val sink: (String) -> Unit = { line -> appendFileLog(line) }
+        sessionLinesSink = sink
+        SessionLogLines.sink = sink
+        while (true) appendFileLog(early.poll() ?: break)
     }
 
     private fun refreshLogView(nowMillis: Long) {

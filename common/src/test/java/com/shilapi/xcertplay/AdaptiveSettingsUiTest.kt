@@ -24,6 +24,7 @@ import android.widget.TextView
 import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
+import com.shilapi.xcertplay.setup.CarMake
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import com.shilapi.xcertplay.media.AndroidMediaSink
 import java.time.Duration
@@ -733,7 +734,8 @@ class AdaptiveSettingsUiTest {
             .performClick()
 
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_advanced_caution_title) })
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.carplay_map_on_instrument_cluster_experimental) })
+        assertFalse(texts(screen).any { it.text == screen.getString(R.string.carplay_map_on_instrument_cluster_experimental) })
+        assertTrue(texts(screen).any { it.text == screen.getString(R.string.split_screen_areas) })
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.advanced_vehicle_data) })
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.automatic_connection) })
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.display_and_performance) })
@@ -754,11 +756,12 @@ class AdaptiveSettingsUiTest {
 
     @Test fun settingsLiveWhereDriversLookForThem() {
         val screen = openSettings()
-        fun visibleIn(category: Int): List<CharSequence> {
+        // Plain strings: a "Title · Value" button's text is styled, and a styled text never equals a string.
+        fun visibleIn(category: Int): List<String> {
             descendants(screen.window.decorView).first { candidate ->
                 candidate.contentDescription == screen.getString(R.string.settings_open_category, screen.getString(category))
             }.performClick()
-            return texts(screen).map { it.text }.toList().also { screen.onBackPressedDispatcher.onBackPressed() }
+            return texts(screen).map { it.text.toString() }.toList().also { screen.onBackPressedDispatcher.onBackPressed() }
         }
         fun text(id: Int) = screen.getString(id)
 
@@ -766,6 +769,7 @@ class AdaptiveSettingsUiTest {
         val audio = visibleIn(R.string.audio)
         val vehicle = visibleIn(R.string.settings_vehicle)
         val advanced = visibleIn(R.string.settings_advanced)
+        val experiments = visibleIn(R.string.settings_experiments)
         val connection = visibleIn(R.string.connection)
 
         assertTrue(display.any { it.startsWith(text(R.string.carplay_dock)) })
@@ -782,32 +786,128 @@ class AdaptiveSettingsUiTest {
         assertFalse(advanced.any { it.startsWith(text(R.string.settings_navigation_attenuation)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wireless)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wired)) })
-        listOf(R.string.main_buffered_audio, R.string.settings_car_bluetooth_audio, R.string.smooth_video, R.string.settings_direct_video_output, R.string.settings_low_latency_decoder, R.string.call_echo_cancellation, R.string.call_voice_filter, R.string.settings_disable_media_key_audio_focus, R.string.contrib_audio_home_toggle_audio_focus).forEach {
+        // Experiments live on their own page and nowhere else.
+        listOf(R.string.main_buffered_audio, R.string.settings_car_bluetooth_audio, R.string.smooth_video,
+            R.string.settings_direct_video_output, R.string.settings_low_latency_decoder, R.string.call_echo_cancellation,
+            R.string.call_voice_filter, R.string.settings_disable_media_key_audio_focus, R.string.settings_navigation_wheel_volume,
+            R.string.side_panel, R.string.settings_carplay_same_task, R.string.settings_harman_fullscreen_experimental,
+            R.string.settings_external_controller, R.string.carplay_map_on_instrument_cluster_experimental,
+            R.string.boot_start_repair).forEach {
+            assertTrue(text(it), text(it) in experiments)
+            listOf(display, audio, vehicle, advanced, connection).forEach { page -> assertFalse(text(it), text(it) in page) }
+        }
+        // Rarely changed but not experimental: still in Advanced.
+        listOf(R.string.contrib_audio_home_toggle_audio_focus, R.string.split_screen_areas, R.string.carplay_rotation).forEach {
             assertTrue(text(it), text(it) in advanced)
-            assertFalse(text(it), text(it) in audio)
+            assertFalse(text(it), text(it) in experiments)
         }
         assertTrue(text(R.string.right_hand_drive) in vehicle)
         assertTrue(vehicle.any { it.startsWith(text(R.string.settings_car_make_title) + " · ") })
         assertTrue(text(R.string.car_button_in_carplay) in vehicle)
         assertTrue(text(R.string.wheel_siri_key) in vehicle)
         assertTrue(text(R.string.settings_wheel_keys) in vehicle)
-        assertTrue(text(R.string.settings_navigation_wheel_volume) in advanced)
-        assertFalse(text(R.string.settings_navigation_wheel_volume) in audio)
         assertTrue(text(R.string.settings_car_phone_calls_only) in audio)
-        assertFalse(text(R.string.settings_navigation_wheel_volume) in vehicle)
-        assertTrue(text(R.string.settings_ambient_title) in advanced)
-        assertFalse(text(R.string.settings_ambient_title) in audio)
-        assertFalse(text(R.string.settings_ambient_title) in vehicle)
-        assertFalse(text(R.string.settings_ambient_title) in display)
-        assertTrue(text(R.string.side_panel) in advanced)
         assertTrue(display.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(audio.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(vehicle.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(advanced.any { it.startsWith(text(R.string.settings_app_appearance)) })
-        listOf(R.string.main_buffered_audio, R.string.smooth_video, R.string.settings_direct_video_output, R.string.settings_low_latency_decoder, R.string.call_echo_cancellation, R.string.call_voice_filter, R.string.settings_disable_media_key_audio_focus, R.string.right_hand_drive, R.string.car_button_in_carplay,
-            R.string.side_panel, R.string.split_screen_areas, R.string.carplay_rotation).forEach {
+        listOf(R.string.right_hand_drive, R.string.car_button_in_carplay, R.string.split_screen_areas, R.string.carplay_rotation).forEach {
             assertFalse(text(it), text(it) in display)
         }
+    }
+
+    // AGENTS.md: a title with the experimental suffix lives on the Experiments page only, and every such
+    // title there is a registered experiment.
+    @Test fun experimentalTitlesLiveOnlyOnTheExperimentsPage() {
+        AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
+        val screen = openSettings()
+        val suffix = " (experimental)"
+        val registered = Experiments.all.map { screen.getString(it.title) }.toSet()
+        for (category in SettingsCategory.entries) {
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSettingsCategory",
+                ReflectionHelpers.ClassParameter(SettingsCategory::class.java, category))
+            val marked = texts(screen).map { it.text.toString() }.filter { it.endsWith(suffix) }.toList()
+            if (category == SettingsCategory.EXPERIMENTS) {
+                assertTrue(marked.toString(), marked.isNotEmpty())
+                assertEquals(emptyList<String>(), marked.filter { it !in registered })
+            } else {
+                assertEquals(category.name, emptyList<String>(), marked)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w1000dp-h700dp")
+    fun theExperimentsPageCountsWhatIsOnAndTurnsItAllOff() {
+        SessionLogLines.sink = null
+        AirPlayPersistence.saveSmoothVideo(context, true)
+        AirPlayPersistence.saveCallVoiceFilter(context, true)
+        val screen = openSettings()
+        fun badge() = descendants(screen.window.decorView).filterIsInstance<TextView>()
+            .singleOrNull { it.tag == DiPlayActivity.EXPERIMENT_COUNT_BADGE_TAG }
+        val on = Experiments.enabled(screen, CarMake.current(screen)).size
+        assertTrue(on >= 2)
+        assertEquals(on.toString(), badge()?.text?.toString())
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSettingsCategory",
+            ReflectionHelpers.ClassParameter(SettingsCategory::class.java, SettingsCategory.EXPERIMENTS))
+        assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_experiments_enabled, on) })
+
+        texts(screen).single { it.text == screen.getString(R.string.settings_experiments_turn_off_all) }.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(shadowOf(dialog).message.contains(screen.getString(R.string.smooth_video)))
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertFalse(AirPlayPersistence.loadSmoothVideo(context))
+        assertFalse(AirPlayPersistence.loadCallVoiceFilter(context))
+        assertEquals(emptyList<Experiment>(), Experiments.enabled(screen, CarMake.current(screen)))
+        assertNull(badge())
+        assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_experiments_enabled, 0) })
+        assertTrue(ExperimentLog.changedAt(context, ExperimentKeys.SMOOTH_VIDEO) != null)
+        SessionLogLines.awaitIdle()
+        val log = java.io.File(context.filesDir, "logs/diplay.log").readText()
+        assertTrue(log, log.contains("exp smooth_video: on → off (turn off all)"))
+    }
+
+    @Test
+    @Config(qualifiers = "en-w1000dp-h700dp")
+    fun anExperimentSwitchWritesItsChangeToTheSessionLogAndUpdatesTheCount() {
+        val lines = mutableListOf<String>()
+        SessionLogLines.sink = { lines += it }
+        try {
+            val screen = openSettings()
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSettingsCategory",
+                ReflectionHelpers.ClassParameter(SettingsCategory::class.java, SettingsCategory.EXPERIMENTS))
+            val before = Experiments.enabled(screen, CarMake.current(screen)).size
+            fun view(tag: String) = descendants(screen.window.decorView).single { it.tag == tag }
+            assertEquals(before > 0, view(DiPlayActivity.EXPERIMENTS_TURN_OFF_ALL_TAG).isEnabled)
+            descendants(screen.window.decorView).filterIsInstance<Switch>()
+                .single { it.contentDescription == screen.getString(R.string.settings_external_controller) }
+                .performClick()
+            assertTrue(AirPlayPersistence.loadExternalController(context))
+            assertEquals(listOf("exp external_controller: off → on"), lines)
+            // The page's count, "Turn off all" and the rail badge follow the switch at once.
+            assertEquals(screen.getString(R.string.settings_experiments_enabled, before + 1),
+                (view(DiPlayActivity.EXPERIMENTS_ENABLED_TAG) as TextView).text.toString())
+            assertTrue(view(DiPlayActivity.EXPERIMENTS_TURN_OFF_ALL_TAG).isEnabled)
+            assertEquals((before + 1).toString(), (view(DiPlayActivity.EXPERIMENT_COUNT_BADGE_TAG) as TextView).text.toString())
+        } finally {
+            SessionLogLines.sink = null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w1000dp-h700dp")
+    fun theRailLeavesLanguageToOverview() {
+        val screen = openSettings()
+        val rail = ReflectionHelpers.getField<ScrollView>(screen, "settingsRailScroll")
+        val titles = descendants(rail).mapNotNull { it.contentDescription?.toString() }.toList()
+        assertFalse(screen.getString(R.string.settings_open_category, screen.getString(R.string.language_section_title)) in titles)
+        val experiments = screen.getString(R.string.settings_open_category, screen.getString(R.string.settings_experiments))
+        val advanced = screen.getString(R.string.settings_open_category, screen.getString(R.string.settings_advanced))
+        val about = screen.getString(R.string.settings_open_category, screen.getString(R.string.about))
+        assertEquals(titles.indexOf(advanced) + 1, titles.indexOf(experiments))
+        assertEquals(titles.indexOf(experiments) + 1, titles.indexOf(about))
     }
 
     @Test fun navigationAttenuationSliderSavesAndUpdatesActiveAudioWithoutReconnect() {
@@ -918,7 +1018,7 @@ class AdaptiveSettingsUiTest {
             CarPlaySessionDisplay(800, 480, Surface.ROTATION_0, false, false, 800, 480)) { stops++ }
         CarPlayBackgroundSession.active = true
         try {
-            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.ADVANCED)
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
             listOf(R.string.call_echo_cancellation, R.string.call_voice_filter).forEach { title ->
                 PendingReconnect.clear()
                 ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
@@ -946,7 +1046,7 @@ class AdaptiveSettingsUiTest {
     fun mtkDecoderTuningAppearsOnlyForMtkAndMarksReconnect() {
         AirPlayPersistence.saveMtkDecoderTuning(context, false)
         val screen = openSettings()
-        ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.ADVANCED)
+        ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
         screen.selectedMtkDecoderName = { null }
         ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.settings_mtk_decoder_tuning) })
@@ -989,7 +1089,7 @@ class AdaptiveSettingsUiTest {
             CarPlaySessionDisplay(800, 480, Surface.ROTATION_0, false, false, 800, 480)) { stops++ }
         CarPlayBackgroundSession.active = true
         try {
-            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.ADVANCED)
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
             PendingReconnect.clear()
             ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
             val setting = descendants(screen.window.decorView).filterIsInstance<Switch>()
@@ -1021,7 +1121,7 @@ class AdaptiveSettingsUiTest {
             CarPlaySessionDisplay(800, 480, Surface.ROTATION_0, false, false, 800, 480)) { stops++ }
         CarPlayBackgroundSession.active = true
         try {
-            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.ADVANCED)
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
             PendingReconnect.clear()
             ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
             val setting = descendants(screen.window.decorView).filterIsInstance<Switch>()
@@ -1265,9 +1365,12 @@ class AdaptiveSettingsUiTest {
         val categories = about.parent as LinearLayout
         assertEquals(categories.indexOfChild(about) + 1, categories.indexOfChild(diagnostics))
         assertEquals(categories.indexOfChild(diagnostics) + 1, categories.indexOfChild(advanced))
+        val experiments = categoryCard(R.string.settings_experiments)
+        assertEquals(categories.indexOfChild(advanced) + 1, categories.indexOfChild(experiments))
         val gap = Math.round(16 * screen.resources.displayMetrics.density)
         assertEquals(gap, (diagnostics.layoutParams as LinearLayout.LayoutParams).bottomMargin)
         assertEquals(gap, (advanced.layoutParams as LinearLayout.LayoutParams).bottomMargin)
+        assertEquals(gap, (experiments.layoutParams as LinearLayout.LayoutParams).bottomMargin)
     }
     private fun installBydSettingsPackage() {
         shadowOf(context.packageManager).installPackage(PackageInfo().apply {

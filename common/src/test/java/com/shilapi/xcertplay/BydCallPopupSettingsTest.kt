@@ -42,7 +42,7 @@ class BydCallPopupSettingsTest {
         activity.setTheme(android.R.style.Theme_Material_NoActionBar)
         val prefs = activity.getSharedPreferences("xcertplay_airplay", 0)
         prefs.edit().clear().commit()
-        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.ADVANCED_MEDIA))
+        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.EXPERIMENTS_AUDIO))
         val content = LinearLayout(activity)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "allSettingsSections",
             ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, content))
@@ -62,7 +62,7 @@ class BydCallPopupSettingsTest {
     fun popupControlIsHiddenBelowAndroid10() {
         val activity = Robolectric.buildActivity(DiPlayActivity::class.java).get()
         activity.setTheme(android.R.style.Theme_Material_NoActionBar)
-        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.ADVANCED_MEDIA))
+        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.EXPERIMENTS_AUDIO))
         val content = LinearLayout(activity)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "allSettingsSections",
             ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, content))
@@ -78,7 +78,7 @@ class BydCallPopupSettingsTest {
         activity.setTheme(android.R.style.Theme_Material_NoActionBar)
         shadowOf(activity.packageManager).removePackage("com.byd.carsettings")
         assertFalse(CarHotspotSetup.isBydHeadUnit(activity))
-        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.ADVANCED_MEDIA))
+        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.EXPERIMENTS_AUDIO))
         val content = LinearLayout(activity)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "allSettingsSections",
             ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, content))
@@ -104,7 +104,7 @@ class BydCallPopupSettingsTest {
         val configuration = android.content.res.Configuration(activity.resources.configuration).apply { fontScale = 1.6f }
         @Suppress("DEPRECATION")
         activity.resources.updateConfiguration(configuration, activity.resources.displayMetrics)
-        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.ADVANCED_MEDIA))
+        ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.EXPERIMENTS_AUDIO))
         val content = LinearLayout(activity)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "allSettingsSections",
             ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, content))

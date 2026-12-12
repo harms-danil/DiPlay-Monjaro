@@ -159,6 +159,8 @@ class WheelKeyService : AccessibilityService() {
         return kept
     }
 
+    private var lastNavigationVolumeOutcome: String? = null
+
     /** One entry per press for the diagnostic report; it must never be in the way of the key itself. */
     private fun recordPress(event: KeyEvent, kept: Boolean) {
         runCatching {
@@ -172,6 +174,14 @@ class WheelKeyService : AccessibilityService() {
                 else -> null
             }
             WheelKeyLog.press(event.keyCode, event.scanCode, event.deviceId, kept, detail, text)
+            if (detail != null && event.action == KeyEvent.ACTION_DOWN && NavigationWheelSettings.enabled(this)) {
+                // Volume keys are pressed often and this service always runs: a line only when the outcome changes.
+                val outcome = if (detail == "navigation volume") "applied" else "refused: ${detail.substringAfter(": ")}"
+                if (outcome != lastNavigationVolumeOutcome) {
+                    lastNavigationVolumeOutcome = outcome
+                    ExperimentLog.event(this, ExperimentKeys.NAVIGATION_WHEEL_VOLUME, outcome)
+                }
+            }
         }
     }
 

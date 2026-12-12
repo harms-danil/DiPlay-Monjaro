@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Experiments settings page. -->
+<resources>
+    <string name="settings_experiments">실험 기능</string>
+    <string name="settings_experiments_summary">테스트 중인 기능입니다. 하나씩 켜고 진단 보고서를 확인하세요.</string>
+    <string name="settings_experiments_caution">헤드 유닛이나 펌웨어에서 작동하지 않을 수 있습니다. 모든 전환과 각 기능의 동작이 진단 보고서에 기록됩니다.</string>
+    <string name="settings_experiments_actions_note">단일 Wi-Fi 채널, 핫스팟 자동 연결, 자동 시작 복구는 헤드 유닛의 시스템 파일을 변경합니다. 여기서 세지 않으며 “모두 끄기”도 건드리지 않습니다. 각 버튼으로 되돌리세요.</string>
+    <string name="settings_experiments_enabled">켜짐: %1$d</string>
+    <string name="settings_experiments_turn_off_all">모두 끄기</string>
+    <string name="settings_experiments_turn_off_all_title">모든 실험 기능을 끌까요?</string>
+    <string name="settings_experiments_turn_off_all_message">다음 기능을 끕니다:\n%1$s\n\n새 연결이 필요한 변경은 CarPlay가 다시 연결될 때 적용됩니다.</string>
+    <string name="settings_experiments_group_dashboard">계기판</string>
+    <string name="settings_experiments_group_wheel">스티어링 휠</string>
+    <string name="settings_open_experiments">실험 기능 열기</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Experiments settings page. -->
+<resources>
+    <string name="settings_experiments">Експерименти</string>
+    <string name="settings_experiments_summary">Функції на перевірці. Вмикайте по одній і дивіться звіт діагностики.</string>
+    <string name="settings_experiments_caution">Можуть не працювати на вашій магнітолі чи прошивці. Кожне перемикання і те, що зробила функція, потрапляють у звіт діагностики.</string>
+    <string name="settings_experiments_actions_note">Один канал Wi-Fi, автопідключення до хот-споту і ремонт автозапуску змінюють системні файли магнітоли. Лічильник їх не враховує, і «Вимкнути всі» їх не чіпає: скасовуйте їх власними кнопками.</string>
+    <string name="settings_experiments_enabled">Увімкнено: %1$d</string>
+    <string name="settings_experiments_turn_off_all">Вимкнути всі</string>
+    <string name="settings_experiments_turn_off_all_title">Вимкнути всі експерименти?</string>
+    <string name="settings_experiments_turn_off_all_message">Буде вимкнено:\n%1$s\n\nЗміни, яким потрібне нове підключення, застосуються після перепідключення CarPlay.</string>
+    <string name="settings_experiments_group_dashboard">Приладова панель</string>
+    <string name="settings_experiments_group_wheel">Кермо</string>
+    <string name="settings_open_experiments">Відкрити «Експерименти»</string>
+    <string name="adb_cluster_activity_mode">Відео DiLink 4 на приладовій панелі через ADB (експериментально)</string>
+</resources>

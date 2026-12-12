@@ -378,9 +378,9 @@
     <string name="settings_advanced">고급</string>
     <string name="settings_more">더보기</string>
     <string name="settings_swipe_advanced">고급 (실험 기능)</string>
-    <string name="settings_advanced_subtitle">숙련 사용자를 위한 실험적·차량별 설정</string>
+    <string name="settings_advanced_subtitle">숙련된 사용자를 위한 펌웨어별 설정과 드물게 바꾸는 설정</string>
     <string name="settings_advanced_caution_title">변경 시 주의하세요</string>
-    <string name="settings_advanced_caution_description">일부 기능은 차량 펌웨어, ADB 연결 또는 실험적인 CarPlay 동작에 따라 달라질 수 있습니다. 일반 설정은 위 카테고리에 모아 두었습니다.</string>
+    <string name="settings_advanced_caution_description">이 기능들은 차량 펌웨어나 ADB 접근에 따라 달라질 수 있습니다. 일상 설정은 위 카테고리에, 테스트 중인 기능은 실험 기능에 있습니다.</string>
     <string name="settings_search">검색</string>
     <string name="settings_search_hint">설정 검색</string>
     <string name="settings_search_empty">일치하는 설정이 없습니다. 다른 단어로 검색해 보세요.</string>
@@ -402,11 +402,9 @@
     <string name="settings_byd_navigation_unavailable">이 헤드 유닛에서는 BYD 계기판 및 HUD 안내를 사용할 수 없습니다.</string>
     <string name="settings_advanced_media">동영상 및 오디오</string>
     <string name="settings_wheel_keys">핸들 키</string>
-    <string name="settings_experimental_display">디스플레이 (실험 기능)</string>
     <string name="settings_diagnostics_summary">연결 문제 해결 시 로컬 보고서를 저장합니다.</string>
     <string name="settings_full_screen_description">DiPlay와 CarPlay에서 상태 표시줄과 탐색 표시줄을 숨깁니다.</string>
-    <string name="settings_vehicle_description">차량 및 계기판 기능은 모델과 펌웨어에 따라 다릅니다. 실험 기능을 켜기 전에 고급 설정에서 확인하세요.</string>
-    <string name="settings_open_advanced">고급 설정 열기</string>
+    <string name="settings_vehicle_description">계기판 기능은 모델과 펌웨어에 따라 다릅니다. 실험 기능에 있으니 하나씩 켜 보세요.</string>
     <string name="setup_needs_attention">설정을 확인하세요</string>
     <string name="share">공유</string>
     <string name="show_on_screen_debug_logs">화면에 디버그 로그 표시</string>
@@ -661,7 +659,6 @@
     <string name="auto_car_hotspot_description">DiPlay를 열 때 저장된 차량 핫스팟을 시작합니다. 이 기능을 켜면 ADB를 통해 필요한 권한을 자동으로 요청합니다. 차량 화면에 표시되는 요청을 허용하세요. 부팅 시 시작하려면 ‘차량 시동 후 열기’를 활성화하세요. 핫스팟 이름과 비밀번호를 유지하며 핫스팟을 끄지 않습니다.</string>
     <string name="settings_car_hotspot_config_title">차량 핫스팟 정보 가져오기 (실험 기능)</string>
     <string name="settings_car_hotspot_config_description">입력할 필요가 없습니다. 차량 핫스팟 설정을 가져옵니다. 차량에 설정이 없으면 확인 후 DiPlay 정보를 기록하며, 이 핫스팟을 사용하는 기기는 다시 연결해야 할 수 있습니다. Android 11 이상에서는 ADB가 필요하며 Android 8~10에서는 사용할 수 없습니다.</string>
-    <string name="settings_car_hotspot_config_unsupported">이 Android 버전에서는 차량 핫스팟 정보를 가져올 수 없습니다.</string>
     <string name="settings_car_hotspot_config_written">이제 차량 핫스팟이 DiPlay 비밀번호를 사용합니다.</string>
     <string name="settings_car_hotspot_config_imported">차량 핫스팟 설정을 가져왔습니다.</string>
     <string name="settings_car_hotspot_config_dialog_title">차량 핫스팟 설정을 덮어쓸까요?</string>

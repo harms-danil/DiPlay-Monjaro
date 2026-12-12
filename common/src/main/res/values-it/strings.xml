@@ -373,9 +373,9 @@
     <string name="settings_advanced">Avanzate</string>
     <string name="settings_more">Altro</string>
     <string name="settings_swipe_advanced">Avanzate (sperimentale)</string>
-    <string name="settings_advanced_subtitle">Controlli sperimentali e specifici del veicolo per utenti esperti</string>
+    <string name="settings_advanced_subtitle">Controlli specifici del firmware e poco usati, per utenti esperti</string>
     <string name="settings_advanced_caution_title">Modifica con attenzione</string>
-    <string name="settings_advanced_caution_description">Queste funzioni possono dipendere dal firmware del veicolo, dall’accesso ADB o dal comportamento sperimentale di CarPlay. Le impostazioni di uso quotidiano sono organizzate nelle categorie qui sopra.</string>
+    <string name="settings_advanced_caution_description">Queste funzioni possono dipendere dal firmware del veicolo o dall’accesso ADB. Le impostazioni quotidiane sono nelle categorie sopra; le funzioni in prova sono in Esperimenti.</string>
     <string name="settings_search">Cerca</string>
     <string name="settings_search_hint">Cerca nelle impostazioni</string>
     <string name="settings_search_empty">Nessuna impostazione corrisponde. Prova un’altra parola.</string>
@@ -397,11 +397,9 @@
     <string name="settings_byd_navigation_unavailable">La guida su cruscotto e HUD BYD non è disponibile su questa head unit.</string>
     <string name="settings_advanced_media">Video e audio</string>
     <string name="settings_wheel_keys">Tasti del volante</string>
-    <string name="settings_experimental_display">Schermo (sperimentale)</string>
     <string name="settings_diagnostics_summary">Salva un report locale quando risolvi un problema di connessione</string>
     <string name="settings_full_screen_description">Nascondi le barre di stato e di navigazione in DiPlay e in CarPlay.</string>
-    <string name="settings_vehicle_description">Le funzioni del veicolo e del cruscotto variano in base a modello e firmware. Controllale nelle impostazioni Avanzate prima di abilitare i controlli sperimentali.</string>
-    <string name="settings_open_advanced">Apri impostazioni Avanzate</string>
+    <string name="settings_vehicle_description">Le funzioni del cruscotto dipendono da modello e firmware. Sono in Esperimenti: attivale una alla volta.</string>
     <string name="setup_needs_attention">La configurazione richiede attenzione</string>
     <string name="share">Condividi</string>
     <string name="show_on_screen_debug_logs">Mostra i log di debug sullo schermo</string>
@@ -987,7 +985,6 @@
     <string name="settings_auto_car_hotspot_system_details">DiPlay richiede l’accesso “Modifica impostazioni di sistema” di Android; ADB non è necessario. Per avere l’hotspot dopo un riavvio completo, attiva anche l’apertura di DiPlay dopo l’avvio dell’auto. L’hotspot non viene spento automaticamente.</string>
     <string name="settings_car_hotspot_config_title">Importa i dati dell’hotspot dell’auto (sperimentale)</string>
     <string name="settings_car_hotspot_config_description">Non devi inserire nulla: le impostazioni dell’hotspot dell’auto vengono importate. Se l’auto non ne ha, DiPlay vi scrive i propri dati dopo la tua conferma; i dispositivi che usano questo hotspot potrebbero dover riconnettersi. Richiede ADB su Android 11 e successivi; non è disponibile da Android 8 a 10.</string>
-    <string name="settings_car_hotspot_config_unsupported">L’importazione dei dati dell’hotspot dell’auto non è supportata da questa versione di Android.</string>
     <string name="settings_car_hotspot_config_written">La password dell’hotspot dell’auto ora è quella di DiPlay.</string>
     <string name="settings_car_hotspot_config_imported">Impostazioni dell’hotspot dell’auto importate.</string>
     <string name="settings_car_hotspot_config_dialog_title">Sovrascrivere le impostazioni dell’hotspot dell’auto?</string>

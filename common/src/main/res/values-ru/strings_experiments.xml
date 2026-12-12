@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Experiments settings page. -->
+<resources>
+    <string name="settings_experiments">Эксперименты</string>
+    <string name="settings_experiments_summary">Функции на проверке. Включайте по одной и смотрите отчёт диагностики.</string>
+    <string name="settings_experiments_caution">Могут не работать на вашей магнитоле или прошивке. Каждое переключение и то, что сделала функция, попадают в отчёт диагностики.</string>
+    <string name="settings_experiments_actions_note">Один канал Wi-Fi, автоподключение к хот-споту и ремонт автозапуска меняют системные файлы магнитолы. Счётчик их не учитывает, и «Выключить все» их не трогает: отменяйте их своими кнопками.</string>
+    <string name="settings_experiments_enabled">Включено: %1$d</string>
+    <string name="settings_experiments_turn_off_all">Выключить все</string>
+    <string name="settings_experiments_turn_off_all_title">Выключить все эксперименты?</string>
+    <string name="settings_experiments_turn_off_all_message">Будут выключены:\n%1$s\n\nИзменения, которым нужно новое подключение, применятся при переподключении CarPlay.</string>
+    <string name="settings_experiments_group_dashboard">Приборная панель</string>
+    <string name="settings_experiments_group_wheel">Руль</string>
+    <string name="settings_open_experiments">Открыть «Эксперименты»</string>
+</resources>

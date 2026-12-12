@@ -162,7 +162,7 @@ class CarPlayScreenTest {
         assertEquals(SameTaskCarPlayHostActivity::class.java, CarPlayScreen.target(app))
     }
 
-    @Test fun theSwitchIsInAdvancedExperimentalDisplayAndClosesTheOpenScreen() {
+    @Test fun theSwitchIsInExperimentsDisplayAndClosesTheOpenScreen() {
         val unopened = Robolectric.buildActivity(CarPlayHostActivity::class.java).get()
         ReflectionHelpers.setField(CarPlayScreen, "open", WeakReference<CarPlayHostActivity>(unopened))
         settings = Robolectric.buildActivity(DiPlayActivity::class.java,
@@ -170,7 +170,7 @@ class CarPlayScreenTest {
         val activity = settings!!.get()
         descendants(activity.window.decorView)
             .single { it.contentDescription == activity.getString(R.string.settings_open_category,
-                activity.getString(R.string.settings_advanced)) }
+                activity.getString(R.string.settings_experiments)) }
             .performClick()
         val switch = descendants(activity.window.decorView).filterIsInstance<Switch>()
             .single { it.contentDescription == activity.getString(R.string.settings_carplay_same_task) }
@@ -181,8 +181,8 @@ class CarPlayScreenTest {
         assertTrue(switch.isChecked)
         assertTrue(AirPlayPersistence.loadCarPlaySameTask(app))
         assertTrue(unopened.isFinishing)
-        assertTrue(SettingsInformationArchitecture.sectionsByCategory.getValue(SettingsCategory.ADVANCED)
-            .contains(SettingsSection.EXPERIMENTAL_DISPLAY))
+        assertTrue(SettingsInformationArchitecture.sectionsByCategory.getValue(SettingsCategory.EXPERIMENTS)
+            .contains(SettingsSection.EXPERIMENTS_DISPLAY))
     }
 
     @Test fun theSettingIsBackedUpWithTheOtherLayoutSettings() {

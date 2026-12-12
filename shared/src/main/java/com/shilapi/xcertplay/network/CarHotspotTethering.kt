@@ -7,6 +7,7 @@ import android.provider.Settings
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
 import java.lang.reflect.InvocationTargetException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.TimeUnit
@@ -17,6 +18,8 @@ import java.util.concurrent.locks.ReentrantLock
  *  the driver leaves DiPlay with the Exit button. */
 object CarHotspotTethering {
     private val startupLock = ReentrantLock()
+    /** The second look at the car's Wi-Fi client after the hotspot is up. */
+    internal const val WIFI_AFTER_READY_MILLIS = 5_000L
     enum class Result(val diagnostic: String) {
         READY("Car hotspot is on"),
         PERMISSION_REQUIRED("Hotspot control permission is missing"),
@@ -41,10 +44,18 @@ object CarHotspotTethering {
         isCancelled: () -> Boolean,
         timeoutMillis: Long = WirelessStartupPolicy.HOTSPOT_READY_MILLIS,
         log: (String) -> Unit,
+        /** Where the Wi-Fi lines after the hotspot is up go; they come after this call has returned. */
+        laterLog: (String) -> Unit = log,
     ): Result {
         val deadline = System.nanoTime() + timeoutMillis * 1_000_000L
         val observedAdbState = AtomicReference<Boolean?>()
+        // Whether starting the hotspot drops the car's own Wi-Fi link (Monjaro, report 6 of 2026-12-11).
+        val started = AtomicBoolean(false)
+        val beforeStart = {
+            if (started.compareAndSet(false, true)) log(CarWifiClientState.line(context, "before hotspot start"))
+        }
         val startReflection: (ResultReceiver) -> Unit = { receiver ->
+            beforeStart()
             try {
                 PlatformTetheringStart.start(context, receiver, log)
             } catch (error: Exception) {
@@ -54,6 +65,7 @@ object CarHotspotTethering {
             }
         }
         val startAdb: () -> Boolean = {
+            beforeStart()
             val client = AtomicReference<LocalAdb?>()
             CarHotspotAdbFallback.bounded(deadline, isCancelled,
                 abort = { client.get()?.cancelPendingOperations() }) {
@@ -81,8 +93,34 @@ object CarHotspotTethering {
         ).also {
             if (it != Result.READY && it != Result.CANCELLED)
                 log("car hotspot: Android state=${CarHotspotStatus.isEnabled(context) ?: "unknown"} writeSettings=${permitted(context)}")
-            log("car hotspot auto-enable: ${it.diagnostic}")
+            if (it == Result.READY && !started.get()) {
+                // Already on: DiPlay started nothing, so the client's state now is all there is to see.
+                log("car hotspot auto-enable: ${it.diagnostic}; " +
+                    "car Wi-Fi: ${CarWifiClientState.describe(CarWifiClientState.read(context))}")
+            } else {
+                log("car hotspot auto-enable: ${it.diagnostic}")
+            }
+            if (it == Result.READY && started.get()) logWifiAfterReady(context, laterLog)
         }
+    }
+
+    /**
+     * The car's Wi-Fi client right after the hotspot came up and again [WIFI_AFTER_READY_MILLIS] later, off the
+     * caller's thread: the hotspot's frequency comes from its driver, which the connection must not wait for.
+     */
+    private fun logWifiAfterReady(context: Context, log: (String) -> Unit) {
+        Thread({
+            runCatching { log(CarWifiClientState.line(context, "after hotspot ready +0s", withHotspot = true)) }
+            try {
+                Thread.sleep(WIFI_AFTER_READY_MILLIS)
+            } catch (_: InterruptedException) {
+                return@Thread
+            }
+            runCatching {
+                log(CarWifiClientState.line(context, "after hotspot ready +${WIFI_AFTER_READY_MILLIS / 1000}s",
+                    withHotspot = true))
+            }
+        }, "diplay-hotspot-wifi-after").apply { isDaemon = true }.start()
     }
 
     /** The shell's own tethering call ([CarHotspotStartMain]), for firmware without a hotspot command. */

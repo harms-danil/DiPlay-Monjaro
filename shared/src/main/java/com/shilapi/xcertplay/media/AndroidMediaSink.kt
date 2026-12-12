@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay.media
 
 import android.content.Context
+import com.shilapi.xcertplay.ExperimentKeys
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat as AndroidAudioFormat
@@ -771,12 +772,23 @@ class AndroidMediaSink(
         existing?.close()
         // A replacement owns a fresh ring: the old worker can still finish a blocking write.
         // The car's phone audio state cancels the echo itself; a second canceller would work against it.
-        val echoReference = if (callEchoCancellation && format.audioType == TELEPHONY_AUDIO_TYPE && format.sampleRate > 0 &&
-            !PhoneAudioRoute.carPlayCallsUseCarAudio()) {
+        val call = format.audioType == TELEPHONY_AUDIO_TYPE
+        val carCancelsEcho = call && PhoneAudioRoute.carPlayCallsUseCarAudio()
+        val echoReference = if (callEchoCancellation && call && format.sampleRate > 0 && !carCancelsEcho) {
             EchoReference(format.sampleRate).also { callEchoReferences[id] = it }
         } else {
             callEchoReferences.remove(id)
             null
+        }
+        if (callEchoCancellation && call) {
+            onAudioDiagnostic(ExperimentKeys.line(ExperimentKeys.ECHO_CANCELLATION, when {
+                echoReference != null -> "applied rate=${format.sampleRate}"
+                carCancelsEcho -> "skipped: the call uses the car's phone audio, which cancels echo itself"
+                else -> "refused: call format has no sample rate"
+            }))
+        }
+        if (callVoiceFilter && call) {
+            onAudioDiagnostic(ExperimentKeys.line(ExperimentKeys.VOICE_FILTER, "applied rate=${format.sampleRate}"))
         }
         return AudioRenderer(
             format,
@@ -1289,6 +1301,8 @@ private class VideoDecoder(
             configuredMtkMode.ordinal < requestedMtkMode.ordinal) {
             report("MTK decoder tuning fell back at configure from=${requestedMtkMode.diagnosticName} " +
                 "to=${configuredMtkMode.diagnosticName}")
+            report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER,
+                "fallback ${requestedMtkMode.diagnosticName} → ${configuredMtkMode.diagnosticName}"))
             maximumMtkMode = configuredMtkMode
         }
         if (configured != null) {
@@ -1304,6 +1318,18 @@ private class VideoDecoder(
             }
             report("decoder=${configured.codecName} mime=$mime size=${width}x$height" +
                 "$rate$lowLatency$output$atOnceReport$mtk")
+            if (vendorLowLatency) {
+                report(ExperimentKeys.line(ExperimentKeys.LOW_LATENCY_DECODER,
+                    if (configuredVendorLowLatency) "applied decoder=${configured.codecName}"
+                    else "refused: decoder ${configured.codecName} has no vendor low-latency mode"))
+            }
+            if (mtkDecoderTuningEnabled) {
+                val applied = configuredMtkCodec2LowLatency || (MtkDecoderTuning.isDecoderName(configured.codecName) &&
+                    configuredMtkMode != MtkDecoderMode.NONE)
+                report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER,
+                    if (applied) "applied decoder=${configured.codecName}$mtk"
+                    else "refused: decoder ${configured.codecName} runs without MTK tuning"))
+            }
             Log.i(
                 TAG,
                 "video decoder configured name=${configured.codecName} mime=$mime size=${width}x$height$mtk",

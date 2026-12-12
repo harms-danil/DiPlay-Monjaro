@@ -86,14 +86,14 @@ class SystemBarSettingsTest {
         assertBars(false, true)
     }
 
-    @Test fun harmanFullscreenIsOptInAndInAdvancedSettings() {
+    @Test fun harmanFullscreenIsOptInAndInExperiments() {
         AirPlayPersistence.saveHarmanFullscreen(context, false)
         openSettings()
         activity.onBackPressedDispatcher.onBackPressed()
         descendants(activity.window.decorView)
             .single { it.contentDescription == activity.getString(
                 R.string.settings_open_category,
-                activity.getString(R.string.settings_advanced),
+                activity.getString(R.string.settings_experiments),
             ) }
             .performClick()
         val harmanSwitch = descendants(activity.window.decorView)

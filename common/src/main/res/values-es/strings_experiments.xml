@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Experiments settings page. -->
+<resources>
+    <string name="settings_experiments">Experimentos</string>
+    <string name="settings_experiments_summary">Funciones en prueba. Actívalas de una en una y revisa el informe de diagnóstico.</string>
+    <string name="settings_experiments_caution">Puede que no funcionen en tu unidad principal o firmware. Cada cambio, y lo que hizo cada función, queda en el informe de diagnóstico.</string>
+    <string name="settings_experiments_actions_note">Un canal Wi-Fi, la conexión automática al punto de acceso y la reparación del arranque modifican archivos del sistema de la unidad. No se cuentan aquí y «Desactivar todo» no los toca: deshazlos con sus propios botones.</string>
+    <string name="settings_experiments_enabled">Activados: %1$d</string>
+    <string name="settings_experiments_turn_off_all">Desactivar todo</string>
+    <string name="settings_experiments_turn_off_all_title">¿Desactivar todos los experimentos?</string>
+    <string name="settings_experiments_turn_off_all_message">Se desactivarán:\n%1$s\n\nLos cambios que necesitan una nueva conexión se aplican cuando CarPlay se vuelve a conectar.</string>
+    <string name="settings_experiments_group_dashboard">Panel de instrumentos</string>
+    <string name="settings_experiments_group_wheel">Volante</string>
+    <string name="settings_open_experiments">Abrir Experimentos</string>
+    <string name="adb_cluster_activity_mode">Vídeo en el panel DiLink 4 por ADB (experimental)</string>
+</resources>

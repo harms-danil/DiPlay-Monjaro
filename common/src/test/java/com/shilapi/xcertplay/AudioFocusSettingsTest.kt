@@ -27,16 +27,11 @@ class AudioFocusSettingsTest {
             .apply { isAccessible = true }.invoke(activity, page)
         activity.setContentView(page)
         val switches = views(page).filterIsInstance<Switch>().toList()
-        assertEquals(4, switches.size)
-        val disableMediaKeyFocus = switches.single {
-            it.contentDescription == activity.getString(R.string.settings_disable_media_key_audio_focus)
-        }
+        // The media-key focus switch is an experiment, on the Experiments page.
+        assertEquals(3, switches.size)
         val focus = switches.single { it.contentDescription == activity.getString(R.string.contrib_audio_home_toggle_audio_focus) }
         val mute = switches.single { it.contentDescription == activity.getString(R.string.audio_focus_auto_yield) }
         val dependent = mute.parent.parent as View
-        assertEquals(View.GONE, dependent.visibility)
-        disableMediaKeyFocus.isChecked = true
-        assertTrue(AirPlayPersistence.loadDisableMediaKeyAudioFocus(activity))
         assertEquals(View.GONE, dependent.visibility)
         focus.isChecked = true
         assertEquals(View.VISIBLE, dependent.visibility)
