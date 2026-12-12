@@ -72,13 +72,11 @@ class SetupGuideTest {
         assertEquals(0, SetupGuide.navigationAudioChannelDefault(DiLinkGeneration.UNKNOWN))
     }
 
-    @Test fun diLink3CallFeaturesAreExperimentalAndNeedAdb() {
+    @Test fun diLink3CallKeysAreExperimentalAndNeedAdb() {
         val features = SetupGuide.features(DiLinkGeneration.DILINK_3).associateBy { it.feature }
         assertEquals(Status.TESTED, features.getValue(Feature.CLUSTER_MAP).status)
-        listOf(Feature.CALL_KEYS, Feature.CALLS_ON_DASHBOARD).forEach {
-            assertEquals(Status.EXPERIMENTAL, features.getValue(it).status)
-            assertTrue(features.getValue(it).needsAdb)
-        }
+        assertEquals(Status.EXPERIMENTAL, features.getValue(Feature.CALL_KEYS).status)
+        assertTrue(features.getValue(Feature.CALL_KEYS).needsAdb)
         assertFalse(SetupGuide.features(DiLinkGeneration.DILINK_5).any { it.feature == Feature.CALL_KEYS })
     }
 

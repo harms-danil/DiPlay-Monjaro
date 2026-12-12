@@ -38,17 +38,12 @@ object BydNavigationOutputs {
     fun start(context: Context) {
         val app = context.applicationContext
         ClusterUiTicker.start()
-        BydClusterSong.attach(app)
-        BydCarPlayCall.attach(app)
+        CarPlayCalls.attach(app)
     }
 
     internal fun onFrame(frame: Iap2Frame) {
-        if (frame.messageId == ClusterSongState.NOW_PLAYING_UPDATE) {
-            BydClusterSong.onFrame(frame)
-            return
-        }
         if (frame.messageId == CarPlayCallState.CALL_STATE_UPDATE) {
-            BydCarPlayCall.onFrame(frame)
+            CarPlayCalls.onFrame(frame)
             return
         }
         if (frame.messageId != BydHudRouteState.ROUTE_GUIDANCE_UPDATE &&
@@ -90,27 +85,12 @@ object BydNavigationOutputs {
         }
     }
 
-    /** The dashboard song setting changed; applies at once. */
-    fun clusterSongChanged(enabled: Boolean) = BydClusterSong.settingChanged(enabled)
-
-    /** The CarPlay call setting changed; applies at once. */
-    fun carPlayCallsChanged(enabled: Boolean) = BydCarPlayCall.settingChanged(enabled)
-
-    /** A CarPlay session became active; ready the call card so calls show without the watcher's start delay. */
-    fun carPlaySessionStarted() = BydCarPlayCall.sessionStarted()
-
     /** The iPhone's current call, for the steering wheel's call keys. */
-    fun carPlayCall(): CarPlayCallCard? = BydCarPlayCall.current()
-
-    /** The dashboard song's "only when it changes" setting changed; applies at once. */
-    fun clusterSongOnChangeChanged() = BydClusterSong.onChangeSettingChanged()
-
-    /** A short note where the song shows on the dashboard; needs the same ADB access as the song. */
-    fun dashboardNote(text: String, source: Int? = null) = BydClusterSong.note(text, source)
+    fun carPlayCall(): CarPlayCallCard? = CarPlayCalls.current()
 
     /** Best effort while alive; Android does not guarantee callbacks before force-stop. */
     fun endNow(preserveTurnOverlay: Boolean = false) {
-        BydClusterSong.end(); BydCarPlayCall.end()
+        CarPlayCalls.end()
         // Only a wireless session replacement retains the card. Explicit controller close
         // and wired disconnect still clear it immediately.
         if (!preserveTurnOverlay) {

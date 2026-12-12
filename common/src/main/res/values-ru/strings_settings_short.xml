@@ -25,7 +25,6 @@
     <string name="settings_car_hotspot_config_short">Берёт данные точки доступа из машины: вводить их не нужно.</string>
     <string name="settings_car_hotspot_scan_pause_short">Без поиска сетей во время CarPlay, музыка без провалов. Со следующего подключения.</string>
     <string name="settings_carplay_call_keys_short">Кнопки руля принимают и отклоняют звонки CarPlay; Siri и пауза на DiLink 3.</string>
-    <string name="settings_carplay_calls_on_dashboard_short">Абонент и время звонка на приборке и HUD. Применяется сразу.</string>
     <string name="settings_carplay_dock_short">Где CarPlay показывает приложения и часы. «Автоматически» — после переподключения.</string>
     <string name="settings_carplay_rotation_short">Поворот экрана без переподключения CarPlay. Со следующего подключения.</string>
     <string name="settings_carplay_same_task_short">CarPlay открывается в окне DiPlay: для лаунчеров с карточками и окнами.</string>
@@ -37,9 +36,6 @@
     <string name="settings_cluster_map_virtual_short">Вторая карта iPhone для карточки на центральном экране. Переподключает CarPlay.</string>
     <string name="settings_cluster_music_short">Обложка песни поверх карты на приборке.</string>
     <string name="settings_cluster_small_window_marker_short">Своё положение метки машины в малом окне. После «Переподключить сейчас».</string>
-    <string name="settings_cluster_song_gate_short">Открывает медиа машины, чтобы появилась карточка; экран мигнёт.</string>
-    <string name="settings_cluster_song_on_change_short">Новая песня видна на приборке 5 секунд.</string>
-    <string name="settings_cluster_song_short">Название и исполнитель песни на приборке. Применяется сразу.</string>
     <string name="settings_direct_video_output_short">Картинка CarPlay в обход окна DiPlay, задержка меньше. Переподключает CarPlay.</string>
     <string name="settings_disable_media_key_audio_focus_short">Если кнопки громкости перестали работать. Со следующего подключения.</string>
     <string name="settings_ecarx_video_while_parked_short">Видео с iPhone на экране машины, пока включён P (iOS 27). Со следующего подключения.</string>
@@ -49,7 +45,6 @@
     <string name="settings_fps_counter_short">Показывает в углу CarPlay частоту кадров и время декодирования.</string>
     <string name="settings_harman_fullscreen_short">CarPlay занимает и штатную боковую панель Harman. При следующем открытии CarPlay.</string>
     <string name="settings_head_unit_adb_short">С ADB по сети DiPlay сам настроит свои разрешения. CarPlay работает и без него.</string>
-    <string name="settings_hide_byd_call_popup_short">Скрывает окно звонка BYD, пока открыт CarPlay.</string>
     <string name="settings_hotspot_join_short">Для Android 13+ и точки доступа машины только на 5 ГГц. Нужен локальный ADB.</string>
     <string name="settings_hotspot_root_read_short">Берёт имя и пароль точки доступа машины через root. Со следующего подключения.</string>
     <string name="settings_hud_map_auto_short">Сама открывает карту на HUD, пока идёт маршрут. Применяется сразу.</string>

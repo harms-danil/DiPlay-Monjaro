@@ -3,7 +3,6 @@ package com.shilapi.xcertplay.hud
 import android.view.KeyEvent
 import com.shilapi.xcertplay.hud.CarPlayCallKeyPolicy.Action
 import com.shilapi.xcertplay.iap2.message.Iap2Messages
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -70,15 +69,6 @@ class CarPlayCallStateTest {
         assertNull(state.current())
     }
 
-    @Test
-    fun theNameFitsBydsCallCard() {
-        assertArrayEquals("Mum".toByteArray(Charsets.UTF_16LE), CarPlayCallState.nameBytes("Mum"))
-        val long = CarPlayCallState.nameBytes("A".repeat(40))
-        assertEquals(CarPlayCallState.MAX_NAME_BYTES, long.size)
-        // An emoji is never cut in half.
-        val emoji = CarPlayCallState.nameBytes("A".repeat(29) + "😀")
-        assertEquals("A".repeat(29), String(emoji, Charsets.UTF_16LE))
-    }
 }
 
 class CarPlayCallKeyPolicyTest {

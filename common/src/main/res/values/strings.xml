@@ -511,16 +511,10 @@
     <string name="adb_pairing_only">This head unit offers only wireless debugging with pairing, which DiPlay does not support yet.</string>
     <string name="navi_mode_unknown">unknown mode</string>
     <string name="percent_value">%1$d %%</string>
-    <string name="advanced_vehicle_data">Advanced vehicle data</string>
-    <string name="hide_advanced_vehicle_data">Hide advanced vehicle data</string>
     <string name="adb_not_checked">ADB has not been checked.</string>
     <string name="adb_battery_reconnect">If CarPlay connected before the battery was ready, use Apply and reconnect to enable battery reporting.</string>
     <string name="video_while_parked">Video while parked</string>
     <string name="settings_ecarx_video_while_parked_description">iOS 27: video you send to CarPlay from the iPhone shows on the car screen while the gear is in P; the gear comes from the ECARX car data, no ADB needed. The player closes when you leave P. Plain HTTPS video (for example from Safari) plays; FairPlay-protected video such as Apple TV+ needs a licensed receiver and does not play here. Applies at the next connection.</string>
-    <string name="cluster_song">Song on the dashboard</string>
-    <string name="cluster_song_description">The CarPlay song title and artist appear in the music card on the instrument cluster, with play and pause. The card shows as BYD’s “Other” music source, because the dashboard does not draw CarPlay’s own source. Applies at once. Needs ADB over network on the head unit.</string>
-    <string name="cluster_song_gate">Auto-activate music card</string>
-    <string name="cluster_song_gate_description">The card stays hidden until the car’s media stack has been opened. Opening the gate does that, which briefly brings the media screen to the front and then returns to DiPlay. Leave it off to skip the screen flash. Applies at once.</string>
     <string name="video_back_to_carplay">Back to CarPlay</string>
     <string name="video_play">Play</string>
     <string name="video_pause">Pause</string>
@@ -622,8 +616,6 @@
     <string name="wheel_key_press">Press the wheel key for %1$s now…</string>
     <string name="wheel_zoom_mode_on">Volume keys now zoom the dashboard map</string>
     <string name="wheel_zoom_mode_off">Volume keys control the volume again</string>
-    <string name="wheel_zoom_note_zoom">Map zoom</string>
-    <string name="wheel_zoom_note_volume">Volume</string>
     <string name="wheel_joystick">CarPlay joystick on the wheel</string>
     <string name="wheel_joystick_description">BYD\'s media key turns a joystick for CarPlay\'s centre screen on and off, like a car\'s rotary knob. While it is on, the volume roller or previous/next move the selection, play/pause selects and the custom key goes back; these keys then leave the music and volume alone. A call keeps the keys for the call. On some cars the console volume moves the selection too.</string>
     <string name="settings_external_controller">External controller (experimental)</string>
@@ -657,10 +649,6 @@
     <string name="wheel_key_role_back">back</string>
     <string name="wheel_key_service_label">DiPlay wheel keys</string>
     <string name="wheel_key_service_description">Optional wheel key filtering for navigation volume during spoken guidance, dashboard map zoom, CarPlay joystick and call controls. No screen content is read.</string>
-    <string name="cluster_song_on_change">Song only when it changes</string>
-    <string name="cluster_song_on_change_description">A new song shows on the dashboard for 5 seconds, then the card is emptied. Pause and play alone do not show it again.</string>
-    <string name="carplay_calls_on_dashboard">CarPlay calls on the dashboard</string>
-    <string name="carplay_calls_on_dashboard_description">Incoming and ongoing CarPlay calls show the caller on the instrument cluster, with the call time on the cluster and the head-up display, like BYD’s own CarPlay app. The car also turns the fan down during the call. Applies at once. Needs ADB over network on the head unit.</string>
     <string name="cluster_safe_area_edit">Cluster safe area · edit box</string>
     <string name="cluster_safe_area_reset">Reset cluster safe area</string>
     <string name="cluster_safe_area_hint">Drag the four green boundaries. Saving applies to the next CarPlay connection. A custom box replaces marker offsets; reset restores them.</string>

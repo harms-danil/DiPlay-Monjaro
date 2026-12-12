@@ -266,7 +266,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var pendingScrollY: Int? = null
     private var pendingRailScrollY: Int? = null
     private var pendingRailFocus = false
-    private var bydVehicleAdvancedExpanded = false
     private var availableUpdate: UpdateRelease? = null
     private var updateSavedPath: String? = null
     private var updateSavedUri: Uri? = null
@@ -402,7 +401,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             getString(R.string.setup_error_auth)
         }
         pendingCarHotspotSetup = savedInstanceState?.getBoolean("pending_car_hotspot") ?: false
-        bydVehicleAdvancedExpanded = savedInstanceState?.getBoolean("byd_vehicle_advanced") ?: false
         settingsCategory = savedInstanceState?.getString("settings_category")
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
             ?: SettingsCategory.OVERVIEW
@@ -460,7 +458,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         outState.putString("settings_category", settingsCategory.name)
         connectionSettingsReturnCategory?.let { outState.putString("connection_settings_return_category", it.name) }
         outState.putBoolean("pending_car_hotspot", pendingCarHotspotSetup)
-        outState.putBoolean("byd_vehicle_advanced", bydVehicleAdvancedExpanded)
         outState.putInt("setup_step", setupStep)
         outState.putBoolean("setup_from_settings", setupFromSettings)
         super.onSaveInstanceState(outState)
@@ -1757,15 +1754,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun advancedVehicleDataSettings(content: LinearLayout) {
         section(content, getString(R.string.settings_vehicle), R.drawable.ic_dp_dashboard) { card ->
-            card.addView(button(getString(if (bydVehicleAdvancedExpanded)
-                R.string.hide_advanced_vehicle_data else R.string.advanced_vehicle_data), false) {
-                bydVehicleAdvancedExpanded = !bydVehicleAdvancedExpanded
-                render()
-            }, matchButton(0, 56))
-            if (bydVehicleAdvancedExpanded) {
-                bluetoothSuspendControls(card)
-                clusterSongSwitch(card)
-            }
+            bluetoothSuspendControls(card)
         }
     }
 
@@ -2550,12 +2539,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             details = getString(R.string.settings_disable_media_key_audio_focus_description)) {
             AirPlayPersistence.saveDisableMediaKeyAudioFocus(this, it)
             markReconnectNeeded()
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && CarHotspotSetup.isBydHeadUnit(this)) {
-            experimentToggle(card, ExperimentKeys.BYD_CALL_POPUP, getString(R.string.settings_hide_byd_call_popup_short),
-                details = getString(R.string.settings_hide_byd_call_popup_description)) {
-                AirPlayPersistence.saveHideBydCallPopup(this, it)
-            }
         }
         if (!experimentHidden(ExperimentKeys.AMBIENT_LIGHTING)) {
             experimentHeading(card, ExperimentKeys.AMBIENT_LIGHTING)
@@ -3504,7 +3487,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val app = applicationContext
         adbSwitchChangePending = true
         updateAdbSwitches()
-        if (page == "settings" && bydVehicleAdvancedExpanded) render()
+        if (page == "settings" && settingsCategory == SettingsCategory.ADVANCED) render()
         Thread({
             var access = LocalAdb.Access.UNREACHABLE
             val ready = runCatching {
@@ -3526,7 +3509,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 updateAdbSwitches()
                 toast(getString(message))
                 // Re-enable the vehicle controls disabled while this authorization was outstanding.
-                if (page == "settings" && bydVehicleAdvancedExpanded) render()
+                if (page == "settings" && settingsCategory == SettingsCategory.ADVANCED) render()
             }
         }, "diplay-adb-switch").start()
     }
@@ -4044,10 +4027,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     GeelyClusterMap.saveHudMode(this, it)
                     markReconnectNeeded()
                 }
-                SetupGuide.Feature.CALLS_ON_DASHBOARD -> toggle(card, getString(R.string.carplay_calls_on_dashboard),
-                    getString(R.string.settings_carplay_calls_on_dashboard_short),
-                    BydOutputSettings.carPlayCalls(this), enabled = !adbSwitchChangePending,
-                    details = getString(R.string.carplay_calls_on_dashboard_description)) { applyCarPlayCalls(it) }
                 SetupGuide.Feature.CALL_KEYS -> toggle(card, getString(R.string.carplay_call_controls_experimental),
                     getString(R.string.settings_carplay_call_keys_short),
                     BydOutputSettings.carPlayCallControls(this),
@@ -4975,37 +4954,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return action != WheelZoomKeys.Action.PASS || super.dispatchKeyEvent(event)
     }
 
-    /** The 0.2.9 Dashboard song setting, shown once: in the BYD navigation card, or under Advanced vehicle data. */
-    private fun clusterSongSwitch(card: LinearLayout) {
-        toggle(card, getString(R.string.cluster_song),
-            getString(R.string.settings_cluster_song_short),
-            BydOutputSettings.clusterSong(this), enabled = !adbSwitchChangePending,
-            details = getString(R.string.cluster_song_description)) {
-            BydOutputSettings.setClusterSong(this, it)
-            BydNavigationOutputs.clusterSongChanged(it)
-            // The gate switch below depends on this one, so rebuild the card to show or hide it.
-            render()
-        }
-        // Shown only while Dashboard song is on: the gate that makes BYD's music card appear.
-        if (BydOutputSettings.clusterSong(this)) {
-            toggle(card, getString(R.string.cluster_song_gate), getString(R.string.settings_cluster_song_gate_short),
-                BydOutputSettings.clusterSongGate(this), enabled = !adbSwitchChangePending,
-                details = getString(R.string.cluster_song_gate_description)) {
-                BydOutputSettings.setClusterSongGate(this, it)
-            }
-        }
-        toggle(card, getString(R.string.cluster_song_on_change), getString(R.string.settings_cluster_song_on_change_short),
-            BydOutputSettings.clusterSongOnChange(this), enabled = !adbSwitchChangePending,
-            details = getString(R.string.cluster_song_on_change_description)) {
-            BydOutputSettings.setClusterSongOnChange(this, it)
-            BydNavigationOutputs.clusterSongOnChangeChanged()
-        }
-        toggle(card, getString(R.string.carplay_calls_on_dashboard),
-            getString(R.string.settings_carplay_calls_on_dashboard_short),
-            BydOutputSettings.carPlayCalls(this), enabled = !adbSwitchChangePending,
-            details = getString(R.string.carplay_calls_on_dashboard_description)) { applyCarPlayCalls(it) }
-    }
-
     private fun applyCallKeys(enabled: Boolean) {
         BydOutputSettings.setCarPlayCallControls(this, enabled)
         if (enabled && !WheelKeyService.connected()) {
@@ -5016,11 +4964,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
             }, "diplay-call-keys-enable").start()
         }
-    }
-
-    private fun applyCarPlayCalls(enabled: Boolean) {
-        BydOutputSettings.setCarPlayCalls(this, enabled)
-        BydNavigationOutputs.carPlayCallsChanged(enabled)
     }
 
     // Generic local ADB (svc bluetooth), so it works on any head unit whose ADB DiPlay may use; pairing never changes.

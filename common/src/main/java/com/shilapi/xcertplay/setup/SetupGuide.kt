@@ -12,7 +12,7 @@ object SetupGuide {
     const val STEP_DONE = 4
     const val STEP_COUNT = 5
 
-    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, CALLS_ON_DASHBOARD, CALL_KEYS, GEELY_HUD_MAP }
+    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, CALL_KEYS, GEELY_HUD_MAP }
 
     /** TESTED: confirmed on at least one car of this generation. HIDDEN: not offered in the guide. */
     enum class Status { TESTED, EXPERIMENTAL, HIDDEN }
@@ -27,7 +27,6 @@ object SetupGuide {
             entry(Feature.AUTO_CONNECT, Status.TESTED),
             entry(Feature.LOCATION, Status.TESTED),
             entry(Feature.CLUSTER_MAP, if (dilink3) Status.TESTED else Status.EXPERIMENTAL),
-            entry(Feature.CALLS_ON_DASHBOARD, if (dilink3) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
             entry(Feature.CALL_KEYS, if (dilink3) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
         ).filter { it.status != Status.HIDDEN }
     }
