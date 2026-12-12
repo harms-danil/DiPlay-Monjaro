@@ -167,8 +167,9 @@ class PhoneAudioRouteControllerTest {
         scheduler.advance(PhoneAudioRouteController.FAILURE_BACKOFF_MILLIS)
         backend.accept = true
         route.setWanted(PhoneAudioReason.CARPLAY_CALL, true)
-        assertEquals(listOf("CARPLAY_CALL applied: the car's phone audio state is on",
-            "VOIP_APP applied: the car's phone audio state is on"), events)
+        // In the order the reasons asked for the state.
+        assertEquals(listOf("VOIP_APP applied: the car's phone audio state is on",
+            "CARPLAY_CALL applied: the car's phone audio state is on"), events)
         events.clear()
         route.setWanted(PhoneAudioReason.CARPLAY_CALL, false)
         route.setWanted(PhoneAudioReason.VOIP_APP, false)
