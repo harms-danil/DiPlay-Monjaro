@@ -119,13 +119,13 @@ class GeelyUpdatesTest {
         )
         val lines = script.lines()
         val install = lines.indexOfFirst {
-            it.trim().startsWith("pm install -r /data/local/tmp/diplay-update.apk")
+            "pm install -r /data/local/tmp/diplay-update.apk" in it
         }
         val copy = lines.indexOfFirst { it.startsWith("cp '/sdcard/update/DiPlay-0.2.21-geely.2.apk' /data/local/tmp/diplay-update.apk") }
         val check = lines.indexOfFirst { "sha256sum /data/local/tmp/diplay-update.apk" in it && "ab".repeat(32) in it }
         assertTrue(copy >= 0 && check > copy && install > check)
         val service = lines.indexOfFirst { "com.shihab.diplay/com.shilapi.xcertplay.UsbAutoConfirmService" in it }
-        val reopen = lines.indexOfFirst { it.startsWith("am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'") }
+        val reopen = lines.indexOfFirst { "am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'" in it }
         assertTrue(install >= 0 && service > install && reopen > service)
     }
 
@@ -133,14 +133,33 @@ class GeelyUpdatesTest {
         val apk = File("/sdcard/update/DiPlay-1.0.16-geely.apk")
         val log = File("/sdcard/update/install.log")
         val lines = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log, rollback = true).lines()
-        val install = lines.indexOfFirst { it.trim().startsWith("pm install -r -d /data/local/tmp/diplay-update.apk") }
+        val install = lines.indexOfFirst { "pm install -r -d /data/local/tmp/diplay-update.apk" in it }
         val check = lines.indexOfFirst { "sha256sum /data/local/tmp/diplay-update.apk" in it }
         val service = lines.indexOfFirst { "com.shihab.diplay/com.shilapi.xcertplay.UsbAutoConfirmService" in it }
-        val reopen = lines.indexOfFirst { it.startsWith("am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'") }
+        val reopen = lines.indexOfFirst { "am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'" in it }
         assertTrue(check >= 0 && install > check && service > install && reopen > service)
         val update = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log).lines()
-            .single { it.trim().startsWith("pm install") }
+            .single { "pm install" in it }
         assertFalse(update, " -d " in update)
+    }
+
+    /**
+     * `cmd` hands its output descriptors to system_server, and SELinux does not let system_server append to a file on
+     * shared storage: with the log as their output, pm, am and settings fail with "Failed transaction". Their output
+     * goes through the shell instead, which writes the log itself.
+     */
+    @Test fun theSystemServerNeverWritesTheLogFileItself() {
+        val apk = File("/sdcard/update/DiPlay-1.0.16-geely.apk")
+        val log = File("/sdcard/update/install.log")
+        for (rollback in listOf(false, true)) {
+            val lines = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log, rollback).lines()
+            val system = lines.filter { "pm install" in it || "am start" in it || "UsbAutoConfirmService" in it }
+            assertEquals(3, system.size)
+            for (line in system) {
+                assertFalse(line, "/sdcard/update/install.log" in line)
+                assertTrue(line, "$(" in line)
+            }
+        }
     }
 
     @Test fun aRollbackTakesOnlyAnOlderBuildOfThisPackageWithTheSameKey() {

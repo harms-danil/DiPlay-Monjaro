@@ -250,6 +250,10 @@ internal object GeelyUpdates {
         return lines.lastOrNull { it.startsWith("Failure") || it.startsWith("Error") } ?: "pm=$status"
     }
 
+    /**
+     * pm, settings and am run through `cmd`, which hands its output descriptors to system_server. SELinux does not let
+     * system_server append to a file on shared storage, so their output goes through the shell into the log.
+     */
     internal fun script(packageName: String, apk: File, sha256: String, log: File, rollback: Boolean = false): String {
         val accessibility = UsbPermissionSetup.command(UsbPermissionSetup.Permission.ACCESSIBILITY, packageName)
         val logPath = quote(log.absolutePath)
@@ -259,17 +263,20 @@ internal object GeelyUpdates {
             rm -f $TMP_APK
             cp ${quote(apk.absolutePath)} $TMP_APK
             if [ "${'$'}(sha256sum $TMP_APK | cut -d' ' -f1)" = "$sha256" ]; then
-              pm install -r ${if (rollback) "-d " else ""}$TMP_APK >> $logPath 2>&1
-              echo "pm=${'$'}?" >> $logPath
+              out=${'$'}(pm install -r ${if (rollback) "-d " else ""}$TMP_APK 2>&1); status=${'$'}?
+              printf '%s\n' "${'$'}out" >> $logPath
+              echo "pm=${'$'}status" >> $logPath
             else
               echo "Failure [checksum of the copied APK does not match]" >> $logPath
               echo "pm=checksum" >> $logPath
             fi
             rm -f $TMP_APK
             sleep 3
-            ( $accessibility ) >> $logPath 2>&1
-            echo "accessibility=${'$'}?" >> $logPath
-            am start -n ${quote("$packageName/com.shilapi.xcertplay.DiPlayActivity")} >> $logPath 2>&1
+            out=${'$'}( ( $accessibility ) 2>&1); status=${'$'}?
+            printf '%s\n' "${'$'}out" >> $logPath
+            echo "accessibility=${'$'}status" >> $logPath
+            out=${'$'}(am start -n ${quote("$packageName/com.shilapi.xcertplay.DiPlayActivity")} 2>&1)
+            printf '%s\n' "${'$'}out" >> $logPath
             rm -f ${quote(apk.absolutePath)}
         """.trimIndent() + "\n"
     }
