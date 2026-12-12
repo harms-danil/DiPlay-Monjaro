@@ -2323,6 +2323,35 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, dp(6))
         })
         card.addView(button(getString(R.string.boot_start_repair), false) { repairBootStart() }, matchButton(6, 56))
+        earlyStartControls(card)
+    }
+
+    /** exp early_start: the switch and, while it is on without notification access, how to give that access. */
+    private fun earlyStartControls(card: LinearLayout) {
+        experimentToggle(card, ExperimentKeys.EARLY_START, getString(R.string.settings_early_start_short),
+            details = EarlyStart.description(this)) { on ->
+            EarlyStart.setEnabled(this, on)
+            if (on && !EarlyStart.hasAccess(this)) openNotificationAccess()
+            render()
+        } ?: return
+        if (!EarlyStart.enabled(this) || EarlyStart.hasAccess(this)) return
+        if (notificationAccessIntent().resolveActivity(packageManager) != null) {
+            card.addView(button(getString(R.string.settings_early_start_open_access), false) { openNotificationAccess() },
+                matchButton(6, 56))
+        } else {
+            card.addView(label(getString(R.string.settings_early_start_adb, EarlyStart.listener(this).flattenToString()),
+                14, MUTED).apply {
+                setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
+                setTextIsSelectable(true)
+            })
+        }
+    }
+
+    private fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+    private fun openNotificationAccess() {
+        runCatching { startActivity(notificationAccessIntent()) }
+            .onFailure { ExperimentLog.event(this, ExperimentKeys.EARLY_START, "refused: no notification access screen") }
     }
 
     /** exp hotspot_root_read: the switch, and what the last read found. */
@@ -2529,6 +2558,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun wheelExperiments(card: LinearLayout) {
         mconfigCommandControls(card)
+        if (EcarxWheelSpeed.present()) {
+            experimentToggle(card, ExperimentKeys.VOICE_KEY_SIRI, getString(R.string.settings_voice_key_siri_short),
+                details = getString(R.string.settings_voice_key_siri_description)) {
+                VoiceKeySiri.setEnabled(this, it)
+            }
+        }
         navigationWheelControls(card)
         // Any head unit: a paired keyboard, remote or rotary controller works alongside touch.
         experimentToggle(card, ExperimentKeys.EXTERNAL_CONTROLLER, getString(R.string.settings_external_controller_short),
@@ -2576,6 +2611,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         if (clusterMapEnabled) {
             clusterMusicControls(card)
+            experimentToggle(card, ExperimentKeys.CALL_CARD, getString(R.string.settings_call_card_short),
+                details = getString(R.string.settings_call_card_description)) { CallCardSettings.setEnabled(this, it) }
             toggle(card, getString(R.string.center_map_card),
                 getString(if (onCluster) R.string.settings_center_map_card_short else R.string.settings_center_map_card_virtual_short),
                 AirPlayPersistence.loadCenterMapOverlay(this),
@@ -5586,6 +5623,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         appendLine("--- Experimental features (each one's events: search the logs for \"exp <name>:\") ---")
         runCatching { Experiments.report(appContext, CarMake.current(appContext)) }
             .getOrElse { listOf("unavailable: ${it.javaClass.simpleName}") }
+            .forEach { appendLine(it) }
+        appendLine()
+        appendLine("--- ECARX climate probe ---")
+        runCatching { com.shilapi.xcertplay.climate.ClimateProbe.report(appContext) }
+            .getOrElse { listOf("unavailable: ${ExperimentLog.errorName(it)}") }
             .forEach { appendLine(it) }
         appendLine()
         appendLine("--- Current cluster display diagnostics (even when disabled) ---")

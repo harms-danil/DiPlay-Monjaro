@@ -1,5 +1,7 @@
 package com.shilapi.xcertplay
 
+import android.widget.TextView
+import android.util.TypedValue
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -147,6 +149,8 @@ internal object GeelyClusterMap {
     private var window: WindowManager? = null // main thread
     private var root: FrameLayout? = null // main thread
     private var turnCard: ClusterTurnCardView? = null // main thread
+    private var call: CallCardLines? = null // main thread, experiment call_card
+    private var hudCall: TextView? = null // main thread: the call over the small HUD map
     private var card = TurnCard(null, 0, 0, 0, 0, false) // main thread
     private var ownSwitchAt = 0L // main thread, elapsedRealtime of DiPlay's last DIM switch
     private var ownsDim = false // main thread: DiPlay switched the cluster to map mode for this window
@@ -477,6 +481,19 @@ internal object GeelyClusterMap {
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             if (activeHud) {
                 val rect = hudRect(app)
+                // During a call two lines cover the small map: the name, then the state or time.
+                hudCall = TextView(displayContext).apply {
+                    setBackgroundColor(Color.BLACK)
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    // Each line takes about a quarter of the HUD window, whatever its display's density.
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, rect.height * 0.28f / displayContext.resources.displayMetrics.density)
+                    visibility = View.GONE
+                }.also { frame.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT)) }
+                applyCall()
                 manager.addView(frame, windowParams(rect.x, rect.y, rect.width, rect.height, touchable = false))
                 window = manager
                 root = frame
@@ -495,6 +512,7 @@ internal object GeelyClusterMap {
             root = frame
             turnCard = cardView
             applyTurnCard()
+            applyCall()
             // A cluster dashboard (mSpeed, Monjaro Dashboard) may already hold map mode to draw on display 2.
             // Then DiPlay only lays its window over it and leaves the mode alone on hide, as MConfig+ does.
             ownsDim = naviMode(app) != EcarxDim.NAVI_MODE_FULL
@@ -591,6 +609,7 @@ internal object GeelyClusterMap {
         root = null
         window = null
         turnCard = null
+        hudCall = null
         val owned = ownsDim
         ownsDim = false
         main.removeCallbacks(raiseHud)
@@ -619,6 +638,24 @@ internal object GeelyClusterMap {
         view.setOpacity(card.opacity)
         view.setNightMode(card.night)
         view.setGuidance(card.guidance)
+    }
+
+    /** Experiment call_card: the call over the cluster map's turn card and over the HUD map, or null. */
+    fun setCall(lines: CallCardLines?) {
+        main.post {
+            if (call == lines) return@post
+            call = lines
+            applyCall()
+        }
+    }
+
+    private fun applyCall() {
+        turnCard?.setCall(call)
+        hudCall?.let { view ->
+            val lines = call
+            view.text = lines?.let { it.name + "\n" + it.state }
+            view.visibility = if (lines == null) View.GONE else View.VISIBLE
+        }
     }
 
     /** showUI/stopUI go through the session's command worker, never the main thread. */

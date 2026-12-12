@@ -857,4 +857,19 @@
     <string name="wireless_startup_retries_exhausted">Автоматические повторы остановлены. Проверьте подключение и повторите вручную.</string>
     <string name="retry_carplay_connection">Повторить подключение</string>
     <string name="auto_grant_incomplete">Настройка проверила не все запрошенные разрешения. Посмотрите состояние каждого ниже: включите ADB по сети и повторите или настройте вручную. Уже выданные разрешения сохраняются.</string>
+    <string name="settings_early_start_title">Ранний запуск (экспериментально)</string>
+    <string name="settings_early_start_short">DiPlay запускается сразу после загрузки магнитолы</string>
+    <string name="settings_early_start_description">Приложение с доступом к уведомлениям Android запускает раньше, чем рассылает обычный сигнал о загрузке магнитолы, поэтому CarPlay готов быстрее. Дайте DiPlay доступ к уведомлениям: он их не читает, а только запускается. Работает вместе с настройкой «%1$s».</string>
+    <string name="settings_early_start_open_access">Дать доступ к уведомлениям</string>
+    <string name="settings_early_start_adb">На этой магнитоле нет экрана доступа к уведомлениям. Дайте его через ADB: adb shell cmd notification allow_listener %1$s</string>
+    <string name="settings_early_start_listener_label">DiPlay: ранний запуск</string>
+    <string name="settings_voice_key_siri_title">Siri с кнопки голоса (экспериментально)</string>
+    <string name="settings_voice_key_siri_short">Кнопка голоса на руле вызывает Siri</string>
+    <string name="settings_voice_key_siri_description">На магнитолах ECARX (Geely Monjaro) кнопка голоса на руле доходит до приложений сигналом, по которому штатный CarPlay вызывает Siri. DiPlay слушает этот сигнал во время сеанса CarPlay. Штатный голосовой помощник может тоже откликнуться на нажатие. Каждое нажатие пишется в журнал сеанса, поэтому отчёт диагностики покажет, доходит ли кнопка до DiPlay.</string>
+    <string name="settings_call_card_title">Звонок на приборке и HUD (экспериментально)</string>
+    <string name="settings_call_card_short">Звонок с iPhone поверх карты DiPlay на приборке</string>
+    <string name="settings_call_card_description">Пока iPhone звонит, набирает номер или идёт разговор, карточка поверх карты DiPlay на приборке показывает, кто это, и время разговора вместо следующего манёвра; на маленькой карте HUD две строки закрывают карту. Видно только там, где DiPlay показывает карту CarPlay.</string>
+    <string name="settings_call_card_incoming">Входящий</string>
+    <string name="settings_call_card_calling">Вызов…</string>
+    <string name="settings_call_card_unknown">Неизвестный</string>
 </resources>

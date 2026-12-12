@@ -15,28 +15,43 @@ class BootReceiver : BroadcastReceiver() {
         val launchEnabled = AirPlayPersistence.loadAutoStartOnBoot(context)
         StartupDiagnosticSnapshot.received(context, launchEnabled)
         if (!launchEnabled) return
-
-        // Shaped like the launcher icon's intent: a USB authenticator or iPhone plugged in can open CarPlay
-        // before this broadcast, and DiPlayActivity then returns to that session instead of showing Home over it.
-        val launch = Intent(context, DiPlayActivity::class.java).apply {
-            action = Intent.ACTION_MAIN
-            addCategory(Intent.CATEGORY_LAUNCHER)
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
-            )
+        if (EarlyStart.enabled(context)) {
+            if (EarlyStart.launchedThisBoot(context)) {
+                ExperimentLog.event(context, ExperimentKeys.EARLY_START, "fallback skipped, already launched")
+                return
+            }
+            ExperimentLog.event(context, ExperimentKeys.EARLY_START, "fallback boot_completed")
         }
-        try {
-            context.startActivity(launch)
-            StartupDiagnosticSnapshot.launchResult(context)
-        } catch (error: RuntimeException) {
-            StartupDiagnosticSnapshot.launchResult(context, error)
-            Log.w(TAG, "Boot auto-start could not launch DiPlayActivity", error)
-        }
+        // Early start's listener can connect later in this boot (access granted, process restarted after Exit):
+        // it must not open DiPlay again.
+        if (launchDiPlayAtBoot(context)) EarlyStart.markLaunched(context)
     }
+}
 
-    private companion object {
-        const val TAG = "xcertplay-boot"
+private const val TAG = "xcertplay-boot"
+
+/**
+ * Opens DiPlay as the startup option does, from [BootReceiver] or [EarlyStartListener]; false when Android
+ * refused. Shaped like the launcher icon's intent: a USB authenticator or iPhone plugged in can open CarPlay
+ * before this, and DiPlayActivity then returns to that session instead of showing Home over it.
+ */
+internal fun launchDiPlayAtBoot(context: Context): Boolean {
+    val launch = Intent(context, DiPlayActivity::class.java).apply {
+        action = Intent.ACTION_MAIN
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+        )
+    }
+    return try {
+        context.startActivity(launch)
+        StartupDiagnosticSnapshot.launchResult(context)
+        true
+    } catch (error: RuntimeException) {
+        StartupDiagnosticSnapshot.launchResult(context, error)
+        Log.w(TAG, "Boot auto-start could not launch DiPlayActivity", error)
+        false
     }
 }
