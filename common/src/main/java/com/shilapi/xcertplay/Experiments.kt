@@ -140,6 +140,9 @@ internal object Experiments {
 
         switch(Key.MCONFIG_COMMANDS, R.string.settings_mconfig_commands_title, ExperimentGroup.WHEEL,
             MConfigCommands::enabled, MConfigCommands::setEnabled),
+        // The key reaches apps as ECARX's input service broadcast, so only where ECARX's car SDK is.
+        switch(Key.VOICE_KEY_SIRI, R.string.settings_voice_key_siri_title, ExperimentGroup.WHEEL,
+            VoiceKeySiri::enabled, VoiceKeySiri::setEnabled, available = { EcarxWheelSpeed.present() }),
         switch(Key.NAVIGATION_WHEEL_VOLUME, R.string.settings_navigation_wheel_volume, ExperimentGroup.WHEEL,
             NavigationWheelSettings::enabled, NavigationWheelSettings::setEnabled),
         switch(Key.EXTERNAL_CONTROLLER, R.string.settings_external_controller, ExperimentGroup.WHEEL,

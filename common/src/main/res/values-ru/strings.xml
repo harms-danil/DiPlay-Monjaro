@@ -1086,4 +1086,7 @@
     <string name="settings_early_start_open_access">Дать доступ к уведомлениям</string>
     <string name="settings_early_start_adb">На этой магнитоле нет экрана доступа к уведомлениям. Дайте его через ADB: adb shell cmd notification allow_listener %1$s</string>
     <string name="settings_early_start_listener_label">DiPlay: ранний запуск</string>
+    <string name="settings_voice_key_siri_title">Siri с кнопки голоса (экспериментально)</string>
+    <string name="settings_voice_key_siri_short">Кнопка голоса на руле вызывает Siri</string>
+    <string name="settings_voice_key_siri_description">На магнитолах ECARX (Geely Monjaro) кнопка голоса на руле доходит до приложений сигналом, по которому штатный CarPlay вызывает Siri. DiPlay слушает этот сигнал во время сеанса CarPlay. Штатный голосовой помощник может тоже откликнуться на нажатие. Каждое нажатие пишется в журнал сеанса, поэтому отчёт диагностики покажет, доходит ли кнопка до DiPlay.</string>
 </resources>

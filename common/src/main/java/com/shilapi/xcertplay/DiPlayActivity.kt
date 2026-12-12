@@ -2692,6 +2692,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun wheelExperiments(card: LinearLayout) {
         mconfigCommandControls(card)
+        if (EcarxWheelSpeed.present()) {
+            experimentToggle(card, ExperimentKeys.VOICE_KEY_SIRI, getString(R.string.settings_voice_key_siri_short),
+                details = getString(R.string.settings_voice_key_siri_description)) {
+                VoiceKeySiri.setEnabled(this, it)
+            }
+        }
         navigationWheelControls(card)
         // Any head unit: a paired keyboard, remote or rotary controller works alongside touch.
         experimentToggle(card, ExperimentKeys.EXTERNAL_CONTROLLER, getString(R.string.settings_external_controller_short),

@@ -10,6 +10,7 @@ object ExperimentKeys {
     const val HOTSPOT_ROOT_READ = "hotspot_root_read"
     const val SCREEN_GESTURES = "screen_gestures"
     const val MCONFIG_COMMANDS = "mconfig_commands"
+    const val VOICE_KEY_SIRI = "voice_key_siri"
     const val WIFI_SINGLE_CHANNEL = "wifi_single_channel"
     const val BOOT_REPAIR = "boot_repair"
     const val EARLY_START = "early_start"
