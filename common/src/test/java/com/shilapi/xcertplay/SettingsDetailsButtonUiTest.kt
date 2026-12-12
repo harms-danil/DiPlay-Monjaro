@@ -53,12 +53,10 @@ class SettingsDetailsButtonUiTest {
 
         val title = screen.getString(R.string.settings_hotspot_block_forwarding)
         assertFalse(title.contains("экспериментально"))
-        val buttons = descendants(screen.window.decorView)
-            .filter { it.contentDescription == screen.getString(R.string.settings_more_details) }.toList()
-        // Connect when DiPlay opens; then the hotspot card: auto hotspot, hotspot off on exit,
-        // iPhone internet on cellular, car Wi-Fi rejoin.
-        assertEquals(5, buttons.size)
-        val hotspot = buttons.takeLast(4)
+        // The hotspot card: auto hotspot, hotspot off on exit, iPhone internet on cellular, car Wi-Fi rejoin.
+        val hotspot = listOf(R.string.auto_car_hotspot_title, R.string.settings_hotspot_off_on_exit,
+            R.string.settings_hotspot_block_forwarding, R.string.settings_hotspot_rejoin_wifi)
+            .map { detailsButtonOf(screen, screen.getString(it)) }
 
         val first = hotspot[2]
         val last = hotspot.last()
@@ -135,6 +133,13 @@ class SettingsDetailsButtonUiTest {
             View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** The "i" button in the row whose title is [title]: the title sits in the row's text column. */
+    private fun detailsButtonOf(screen: DiPlayActivity, title: String): View {
+        val label = descendants(screen.window.decorView).filterIsInstance<TextView>().single { it.text == title }
+        return descendants(label.parent.parent as View)
+            .single { it.contentDescription == screen.getString(R.string.settings_more_details) }
     }
 
     private fun descendants(view: View): Sequence<View> = sequence {

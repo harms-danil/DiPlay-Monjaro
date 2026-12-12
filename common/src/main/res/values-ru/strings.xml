@@ -999,7 +999,7 @@
     <string name="setup_car_make_choose">Какая у вас машина?</string>
     <string name="setup_car_other">DiPlay не распознал головное устройство BYD или Geely. Остаётся обычная маршрутизация звука Android, и видны все настройки.</string>
     <string name="settings_hotspot_block_forwarding">Оставлять интернет iPhone на сотовой сети</string>
-    <string name="settings_hotspot_block_forwarding_description">iPhone берёт интернет из сотовой сети, а не через машину. Применяется при следующем подключении.</string>
+    <string name="settings_hotspot_block_forwarding_description">iPhone берёт интернет из сотовой сети, а не через машину. Со следующего подключения.</string>
     <string name="settings_hotspot_block_forwarding_details">Для машины, которая сама подключается к точке доступа iPhone. Иначе интернет iPhone может пойти по кругу через машину и обратно, и iPhone его теряет. После запуска точки доступа машины DiPlay запрещает машине пересылать трафик с её точки доступа, поэтому iPhone пользуется сотовой сетью. На CarPlay не влияет. Нужны доступ ADB и root на головном устройстве. Выключите, если машина раздаёт на iPhone интернет со своего модема.</string>
     <string name="settings_hotspot_rejoin_wifi">Переподключать машину к точке доступа iPhone</string>
     <string name="settings_hotspot_rejoin_wifi_description">Возвращает Wi-Fi машины к iPhone после запуска точки доступа. Со следующего подключения.</string>
@@ -1022,7 +1022,7 @@
     <string name="settings_wifi_single_channel_restore_confirm">DiPlay вернёт исходные файлы. После этого перезагрузите головное устройство. Продолжить?</string>
     <string name="settings_auto_connect_short">Подключает выбранный iPhone сразу при открытии DiPlay.</string>
     <string name="settings_launcher_bubble_short">Плавающий значок DiPlay поверх главного экрана: нажмите, чтобы вернуться в CarPlay.</string>
-    <string name="settings_hevc_short">Плавнее и быстрее видео CarPlay. Применяется при следующем подключении.</string>
+    <string name="settings_hevc_short">Плавнее и быстрее видео CarPlay. Со следующего подключения.</string>
     <string name="settings_hevc_details">HEVC (H.265) сжимает видео лучше, чем H.264. На Geely Monjaro с ним кадр декодируется примерно втрое быстрее, а касания отрабатываются примерно вдвое быстрее, поэтому на головных устройствах Geely он включён по умолчанию. Если на вашем головном устройстве появляются артефакты или чёрный экран, выключите его.</string>
     <string name="home_exit">Выйти</string>
     <string name="settings_hotspot_off_on_exit">Автоматически отключать точку доступа автомобиля после выхода из DiPlay</string>

@@ -1100,7 +1100,7 @@
     <string name="setup_car_make_choose">Which car is this?</string>
     <string name="setup_car_other">DiPlay did not recognise a BYD or Geely head unit. It keeps Android\'s own sound routing and shows every setting.</string>
     <string name="settings_hotspot_block_forwarding">Keep the iPhone\'s internet on cellular</string>
-    <string name="settings_hotspot_block_forwarding_description">The iPhone uses its cellular data, not the car. Applies at the next connection.</string>
+    <string name="settings_hotspot_block_forwarding_description">The iPhone uses its cellular data, not the car. From the next connection.</string>
     <string name="settings_hotspot_block_forwarding_details">For a car that also joins the iPhone\'s hotspot. Otherwise the iPhone\'s internet can loop through the car and back, and the iPhone loses it. After the car hotspot starts, DiPlay stops the car from passing on what its hotspot sends, so the iPhone uses its cellular data. CarPlay is not affected. Needs ADB access and root on the head unit. Turn it off when the car shares its own modem\'s internet with the iPhone.</string>
     <string name="settings_hotspot_rejoin_wifi">Reconnect the car to the iPhone\'s hotspot</string>
     <string name="settings_hotspot_rejoin_wifi_description">Brings the car\'s Wi-Fi back to the iPhone after the hotspot starts. From the next connection.</string>
@@ -1123,7 +1123,7 @@
     <string name="settings_wifi_single_channel_restore_confirm">DiPlay will put the original files back. Restart the head unit afterwards. Continue?</string>
     <string name="settings_auto_connect_short">Connects the chosen iPhone as soon as DiPlay opens.</string>
     <string name="settings_launcher_bubble_short">A floating DiPlay icon over the home screen; tap it to return to CarPlay.</string>
-    <string name="settings_hevc_short">Smoother, faster CarPlay video. Applies at the next connection.</string>
+    <string name="settings_hevc_short">Smoother, faster CarPlay video. From the next connection.</string>
     <string name="settings_hevc_details">HEVC (H.265) compresses video better than H.264. On the Geely Monjaro it decodes each frame about three times faster and answers touches about twice as fast, so it is on by default on Geely head units. If the picture shows artifacts or stays black on your head unit, turn it off.</string>
     <string name="home_exit">Exit</string>
     <string name="settings_hotspot_off_on_exit">Turn the car hotspot off after leaving DiPlay</string>
