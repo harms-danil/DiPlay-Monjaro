@@ -75,4 +75,25 @@ class CallCardTextTest {
         CallCardOutput.tick(context, nowMillis = 0)
         assertNull(shown)
     }
+
+    // The CarPlay screen can close and reopen while the session runs on: the new screen draws the card, and the
+    // closed one is let go instead of being kept until the session ends.
+    @Test fun aReopenedScreenTakesOverTheCardAndTheClosedOneIsReleased() {
+        CallCardSettings.setEnabled(context, true)
+        CallCardOutput.source = { CarPlayCallCard(Phase.RINGING, "Anna") }
+        var old: CallCardLines? = null
+        var new: CallCardLines? = null
+        val oldScreen: (CallCardLines?) -> Unit = { old = it }
+        val newScreen: (CallCardLines?) -> Unit = { new = it }
+        CallCardOutput.sessionStarted(context, oldScreen)
+        CallCardOutput.attachHost(newScreen)
+        CallCardOutput.detachHost(oldScreen) // the closed screen's onDestroy comes after the new one attached
+        CallCardOutput.tick(context, nowMillis = 0)
+        assertNull(old)
+        assertEquals("Anna", new?.name)
+        CallCardOutput.detachHost(newScreen)
+        new = null
+        CallCardOutput.tick(context, nowMillis = 1_000)
+        assertNull(new)
+    }
 }

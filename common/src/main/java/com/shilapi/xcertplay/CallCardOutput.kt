@@ -37,6 +37,16 @@ internal object CallCardOutput {
         main.postDelayed(ticker, TICK_MILLIS)
     }
 
+    /** A CarPlay screen that adopted the running session draws the card from now on. Main thread. */
+    fun attachHost(host: (CallCardLines?) -> Unit) {
+        this.host = host
+    }
+
+    /** A CarPlay screen closed: it no longer draws the card, unless another screen already took over. Main thread. */
+    fun detachHost(host: (CallCardLines?) -> Unit) {
+        if (this.host === host) this.host = null
+    }
+
     /** The session ended: no call is left to show. Main thread. */
     fun sessionEnded() {
         main.removeCallbacks(ticker)
