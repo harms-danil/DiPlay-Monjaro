@@ -9,7 +9,6 @@ import com.shilapi.xcertplay.hud.BydOutputSettings
 import com.shilapi.xcertplay.media.MtkDecoderTuning
 import com.shilapi.xcertplay.network.CarHotspotSettings
 import com.shilapi.xcertplay.setup.CarMake
-import com.shilapi.xcertplay.setup.DiLinkGeneration
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

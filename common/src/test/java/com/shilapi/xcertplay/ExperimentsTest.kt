@@ -70,9 +70,6 @@ class ExperimentsTest {
     @Test fun eachMakeHidesWhatOnlyWorksInAnotherMakesCar() {
         // Geely shows every experiment left in DiPlay.
         assertTrue(SettingsInformationArchitecture.hiddenExperiments(CarMake.GEELY).isEmpty())
-        // MConfig+ runs only on Geely head units.
-        assertEquals(setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL, ExperimentKeys.MCONFIG_COMMANDS),
-            SettingsInformationArchitecture.hiddenExperiments(CarMake.BYD))
         assertTrue(SettingsInformationArchitecture.hiddenExperiments(CarMake.OTHER).isEmpty())
         val keys = Experiments.all.map { it.key }.toSet()
         CarMake.entries.forEach { assertTrue(keys.containsAll(SettingsInformationArchitecture.hiddenExperiments(it))) }
@@ -136,8 +133,6 @@ class ExperimentsTest {
         assertTrue(report.first(), report.first().startsWith("enabled "))
         assertTrue(report.toString(), report.any { it.startsWith("smooth_video: on, changed ") && it.endsWith("(2 min ago)") })
         assertTrue(report.toString(), report.any { it.startsWith("wifi_single_channel: action, last check → OFF at ") })
-        val byd = Experiments.report(context, CarMake.BYD, nowMillis = 120_000L)
-        assertTrue(byd.toString(), byd.any { it.startsWith("mconfig_commands: off, hidden on BYD") })
         assertTrue(report.toString(), report.any { it == "side_panel: off, never changed" })
         assertEquals("exp active: " + Experiments.enabled(context, CarMake.GEELY).joinToString(", ") { it.key },
             ExperimentLog.activeLine(context, CarMake.GEELY))

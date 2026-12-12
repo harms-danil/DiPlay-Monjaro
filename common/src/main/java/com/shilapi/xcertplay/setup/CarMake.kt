@@ -1,7 +1,6 @@
 package com.shilapi.xcertplay.setup
 
 import android.content.Context
-import com.shilapi.xcertplay.CarHotspotSetup
 import com.shilapi.xcertplay.host.R
 
 /**
@@ -9,42 +8,31 @@ import com.shilapi.xcertplay.host.R
  * It decides which car-specific settings appear and what the CarPlay car button shows.
  */
 enum class CarMake(val key: String) {
-    BYD("byd"),
     GEELY("geely"),
     OTHER("other");
 
     /** The name on CarPlay's "back to the car" button unless the driver typed their own. */
     val carButtonLabel: String get() = when (this) {
         GEELY -> "Geely"
-        else -> "BYD"
+        OTHER -> "BYD"
     }
 
     /** The packaged picture on CarPlay's "back to the car" button unless the driver chose their own. */
     val carButtonIcon: Int get() = when (this) {
         GEELY -> R.raw.ic_car_home_geely
-        else -> R.raw.ic_car_home
+        OTHER -> R.raw.ic_car_home
     }
 
     companion object {
         private const val PREFS = "diplay"
         private const val KEY = "car_make"
 
+        /** A saved "byd" from an older build is no choice: DiPlay detects the car again. */
         fun fromKey(key: String?): CarMake? = entries.firstOrNull { it.key == key }
 
-        /** Geely first: [GeelyEcarxHeadUnit] already refuses a BYD firmware. */
-        fun detect(geely: Boolean, byd: Boolean): CarMake = when {
-            geely -> GEELY
-            byd -> BYD
-            else -> OTHER
-        }
+        fun detect(geely: Boolean): CarMake = if (geely) GEELY else OTHER
 
-        fun detected(context: Context): CarMake = detect(
-            geely = GeelyEcarxHeadUnit.detected(context),
-            // A DiLink version the driver confirmed before this choice existed also means BYD.
-            byd = DiLinkGeneration.detect().source != DiLinkGeneration.Source.NONE ||
-                DiLinkGeneration.confirmed(context).let { it != null && it != DiLinkGeneration.UNKNOWN } ||
-                runCatching { CarHotspotSetup.isBydHeadUnit(context) }.getOrDefault(false),
-        )
+        fun detected(context: Context): CarMake = detect(geely = GeelyEcarxHeadUnit.detected(context))
 
         fun saved(context: Context): CarMake? =
             fromKey(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))

@@ -8,21 +8,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CarMakeTest {
-    @Test fun geelyWinsOverBydSignsBecauseItsCheckAlreadyRefusesBydFirmware() {
-        assertEquals(CarMake.GEELY, CarMake.detect(geely = true, byd = true))
-        assertEquals(CarMake.BYD, CarMake.detect(geely = false, byd = true))
-        assertEquals(CarMake.OTHER, CarMake.detect(geely = false, byd = false))
+    @Test fun aGeelyHeadUnitIsGeelyAndAnythingElseIsAnotherCar() {
+        assertEquals(CarMake.GEELY, CarMake.detect(geely = true))
+        assertEquals(CarMake.OTHER, CarMake.detect(geely = false))
     }
 
     @Test fun aSavedChoiceRoundTripsAndAnUnknownKeyIsNoChoice() {
         CarMake.entries.forEach { assertEquals(it, CarMake.fromKey(it.key)) }
         assertNull(CarMake.fromKey("tesla"))
+        assertNull(CarMake.fromKey("byd"))
         assertNull(CarMake.fromKey(null))
     }
 
     @Test fun theCarButtonNamesTheCarAndKeepsBydForOtherCars() {
         assertEquals("Geely", CarMake.GEELY.carButtonLabel)
-        assertEquals("BYD", CarMake.BYD.carButtonLabel)
         assertEquals("BYD", CarMake.OTHER.carButtonLabel)
     }
 

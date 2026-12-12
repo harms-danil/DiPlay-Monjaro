@@ -82,7 +82,6 @@ import com.shilapi.xcertplay.settings.SettingsTheme
 import com.shilapi.xcertplay.settings.SettingsWidgets
 import com.shilapi.xcertplay.network.WifiSingleChannel.State as WifiSingleChannelState
 import com.shilapi.xcertplay.setup.CarMake
-import com.shilapi.xcertplay.setup.DiLinkGeneration
 import com.shilapi.xcertplay.setup.SetupGuide
 import com.shilapi.xcertplay.update.BackgroundUpdateScheduler
 import com.shilapi.xcertplay.update.UpdateApkExport
@@ -178,16 +177,12 @@ internal object SettingsInformationArchitecture {
     /** Cards that only work in another make's car. [CarMake.OTHER] keeps every card. */
     fun hiddenFor(make: CarMake): Set<SettingsSection> = when (make) {
         CarMake.GEELY -> emptySet()
-        // BYD has its own ADB card.
-        CarMake.BYD -> setOf(SettingsSection.HEAD_UNIT_ADB)
         CarMake.OTHER -> emptySet()
     }
 
     /** Experiments that only work in another make's car, by [ExperimentKeys] name. [CarMake.OTHER] keeps every one. */
     fun hiddenExperiments(make: CarMake): Set<String> = when (make) {
         CarMake.GEELY -> emptySet()
-        // BYD's Wi-Fi is not the Qualcomm QCA6174 the single channel changes; MConfig+ runs only on Geely.
-        CarMake.BYD -> setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL, ExperimentKeys.MCONFIG_COMMANDS)
         CarMake.OTHER -> emptySet()
     }
 }
@@ -3269,12 +3264,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun openWriteSettingsAccess() =
         openSystem(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
 
-    /**
-     * ADB card for head units other than BYD, which has its own. Without it a Geely/ECARX driver
-     * never learns that network ADB lets DiPlay grant its own permissions.
-     */
+    /** Without this card a Geely/ECARX driver never learns that network ADB lets DiPlay grant its own permissions. */
     private fun headUnitAdbSettings(content: LinearLayout) {
-        if (CarHotspotSetup.isBydHeadUnit(this)) return
         filteredSection(content, SettingsSection.HEAD_UNIT_ADB,
             getString(R.string.settings_head_unit_adb_title), R.drawable.ic_dp_permissions) { card ->
             card.addView(detailedNote(getString(R.string.settings_head_unit_adb_short),
@@ -3816,13 +3807,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (connectNow) connect(AirPlayPersistence.loadWirelessEnabled(this))
     }
 
-    private fun dilinkLabel(generation: DiLinkGeneration) = getString(when (generation) {
-        DiLinkGeneration.DILINK_3 -> R.string.dilink_3
-        DiLinkGeneration.DILINK_4 -> R.string.dilink_4
-        DiLinkGeneration.DILINK_5 -> R.string.dilink_5
-        DiLinkGeneration.UNKNOWN -> R.string.dilink_not_sure
-    })
-
     private fun setupGuide(content: LinearLayout) {
         val step = setupStep.coerceIn(SetupGuide.STEP_CAR, SetupGuide.STEP_DONE)
         content.addView(label(getString(R.string.setup_step_of, step + 1, SetupGuide.STEP_COUNT), 13, ACCENT, true)
@@ -3849,8 +3833,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             LinearLayout.LayoutParams(0, dp(60), 1f))
         footer.addView(space(16), LinearLayout.LayoutParams(dp(16), 1))
         footer.addView(button(getString(R.string.setup_next), true) {
-            if (step == SetupGuide.STEP_CAR && SetupGuide.applyFirstSetupDefaults(this, setupGeneration(),
-                    phoneChosen = DiPlayPreferences.phoneAddress(this) != null)) markReconnectNeeded()
             setupStep = step + 1; render()
         },
             LinearLayout.LayoutParams(0, dp(60), 1f))
@@ -3862,15 +3844,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         content.addView(label(description, 17, MUTED).apply { setPadding(0, dp(8), 0, dp(24)) })
     }
 
-    /**
-     * The generation the guide plans for. Geely / ECARX has none: a DiLink choice there would set BYD's
-     * vendor navigation streams 14 or 15, which an ECARX audio policy may route anywhere.
-     */
-    private fun setupGeneration(): DiLinkGeneration =
-        if (carMake() != CarMake.BYD) DiLinkGeneration.UNKNOWN
-        else DiLinkGeneration.confirmed(this) ?: DiLinkGeneration.detect().generation
-
-    /** BYD, Geely or another car, above the step that belongs to it. */
+    /** Geely or another car, above the step that belongs to it. */
     private fun setupCarMakeChoice(content: LinearLayout) {
         val card = card()
         card.addView(label(getString(R.string.setup_car_make_choose), 22, TEXT, true))
@@ -3907,37 +3881,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun setupCarStep(content: LinearLayout) {
-        when (carMake()) {
-            CarMake.GEELY -> return setupGeelyCarStep(content)
-            CarMake.OTHER -> return setupOtherCarStep(content)
-            CarMake.BYD -> Unit
-        }
-        val detection = DiLinkGeneration.detect()
-        val selected = DiLinkGeneration.confirmed(this) ?: detection.generation
-        setupTitle(content, R.string.setup_car_title, when (detection.source) {
-            DiLinkGeneration.Source.SYSTEM_VERSION -> getString(R.string.setup_car_detected, dilinkLabel(detection.generation))
-            DiLinkGeneration.Source.LIKELY -> getString(R.string.setup_car_likely, dilinkLabel(detection.generation))
-            DiLinkGeneration.Source.NONE -> getString(R.string.setup_car_unknown)
-        })
-        setupCarMakeChoice(content)
-        val card = card()
-        card.addView(label(getString(R.string.setup_car_choose), 22, TEXT, true))
-        val wide = resources.configuration.screenWidthDp >= 850
-        val choices = if (wide) row() else column()
-        DiLinkGeneration.entries.forEachIndexed { index, generation ->
-            val chosen = generation == selected
-            choices.addView(button("${if (chosen) "✓  " else ""}${dilinkLabel(generation)}", chosen) {
-                DiLinkGeneration.save(this, generation)
-                render()
-            }, if (wide) LinearLayout.LayoutParams(0, dp(60), 1f).apply {
-                topMargin = dp(12); if (index > 0) marginStart = dp(12)
-            } else matchButton(12, 60))
-        }
-        card.addView(choices)
-        detection.evidence?.let {
-            card.addView(label(getString(R.string.setup_car_evidence, it), 13, MUTED).apply { setPadding(0, dp(16), 0, 0) })
-        }
-        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+        if (carMake() == CarMake.GEELY) setupGeelyCarStep(content) else setupOtherCarStep(content)
     }
 
     private fun setupConnectionStep(content: LinearLayout) {
@@ -3969,16 +3913,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun setupFeaturesStep(content: LinearLayout) {
         val geely = carMake() == CarMake.GEELY
-        val generation = if (carMake() != CarMake.BYD) DiLinkGeneration.UNKNOWN else DiLinkGeneration.current(this)
-        // "Suggested for Not sure" names no car; most head units that are not BYD's land here.
-        setupTitle(content, R.string.setup_features_title, when {
-            geely -> getString(R.string.setup_features_description, getString(R.string.setup_car_geely_name))
-            generation == DiLinkGeneration.UNKNOWN -> getString(R.string.setup_features_description_unknown)
-            else -> getString(R.string.setup_features_description, dilinkLabel(generation))
-        })
+        // Another car is not named.
+        setupTitle(content, R.string.setup_features_title,
+            if (geely) getString(R.string.setup_features_description, getString(R.string.setup_car_geely_name))
+            else getString(R.string.setup_features_description_unknown))
         val card = card()
         val entries = if (geely) SetupGuide.geelyFeatures(GeelyClusterMap.available(this))
-            else SetupGuide.features(generation)
+            else SetupGuide.features()
         entries.forEach { entry ->
             val before = card.childCount
             when (entry.feature) {
@@ -4004,13 +3945,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     details = getString(R.string.settings_hud_map_mode_description)) {
                     GeelyClusterMap.saveHudMode(this, it)
                     markReconnectNeeded()
-                }
-                SetupGuide.Feature.CALL_KEYS -> toggle(card, getString(R.string.carplay_call_controls_experimental),
-                    getString(R.string.settings_carplay_call_keys_short),
-                    BydOutputSettings.carPlayCallControls(this),
-                    details = getString(R.string.carplay_call_controls_experimental_description)) {
-                    ExperimentLog.toggled(this, ExperimentKeys.CALL_KEYS, it, reason = "setup guide")
-                    applyCallKeys(it)
                 }
             }
             if (card.childCount > before) card.addView(setupBadges(entry))
@@ -5333,7 +5267,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun carMake(): CarMake = carMakeCache ?: CarMake.current(this).also { carMakeCache = it }
 
     private fun carMakeLabel(make: CarMake): String = when (make) {
-        CarMake.BYD -> getString(R.string.car_make_byd)
         CarMake.GEELY -> getString(R.string.setup_car_geely_name)
         CarMake.OTHER -> getString(R.string.car_make_other)
     }

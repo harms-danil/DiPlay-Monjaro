@@ -1,9 +1,8 @@
 package com.shilapi.xcertplay.setup
 
 import android.content.Context
-import com.shilapi.xcertplay.AirPlayPersistence
 
-/** Which features the setup guide offers for each DiLink generation, and how well each is proven. */
+/** Which features the setup guide offers for each car, and how well each is proven. */
 object SetupGuide {
     const val STEP_CAR = 0
     const val STEP_CONNECTION = 1
@@ -12,28 +11,23 @@ object SetupGuide {
     const val STEP_DONE = 4
     const val STEP_COUNT = 5
 
-    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, CALL_KEYS, GEELY_HUD_MAP }
+    enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, GEELY_HUD_MAP }
 
-    /** TESTED: confirmed on at least one car of this generation. HIDDEN: not offered in the guide. */
-    enum class Status { TESTED, EXPERIMENTAL, HIDDEN }
+    /** TESTED: confirmed on at least one car of this make. */
+    enum class Status { TESTED, EXPERIMENTAL }
 
     data class Entry(val feature: Feature, val status: Status, val needsAdb: Boolean)
 
-    /** Claims follow docs/COMPATIBILITY.md: community reports, not a certified support list. */
-    fun features(generation: DiLinkGeneration): List<Entry> {
-        fun entry(feature: Feature, status: Status, needsAdb: Boolean = false) = Entry(feature, status, needsAdb)
-        val dilink3 = generation == DiLinkGeneration.DILINK_3
-        return listOf(
-            entry(Feature.AUTO_CONNECT, Status.TESTED),
-            entry(Feature.LOCATION, Status.TESTED),
-            entry(Feature.CLUSTER_MAP, if (dilink3) Status.TESTED else Status.EXPERIMENTAL),
-            entry(Feature.CALL_KEYS, if (dilink3) Status.EXPERIMENTAL else Status.HIDDEN, needsAdb = true),
-        ).filter { it.status != Status.HIDDEN }
-    }
+    /** Another car: the map goes to a card on the centre screen when there is no cluster display. */
+    fun features(): List<Entry> = listOf(
+        Entry(Feature.AUTO_CONNECT, Status.TESTED, needsAdb = false),
+        Entry(Feature.LOCATION, Status.TESTED, needsAdb = false),
+        Entry(Feature.CLUSTER_MAP, Status.EXPERIMENTAL, needsAdb = false),
+    )
 
     /**
-     * Geely / ECARX has no DiLink generation. The dashboard and HUD maps need MConfig+ and the ECARX DIM
-     * SDK, so they are offered only where [com.shilapi.xcertplay.GeelyClusterMap] can open them.
+     * The dashboard and HUD maps need MConfig+ and the ECARX DIM SDK, so they are offered only where
+     * [com.shilapi.xcertplay.GeelyClusterMap] can open them.
      */
     fun geelyFeatures(clusterMapAvailable: Boolean): List<Entry> = buildList {
         add(Entry(Feature.AUTO_CONNECT, Status.TESTED, needsAdb = false))
@@ -43,25 +37,6 @@ object SetupGuide {
             add(Entry(Feature.GEELY_HUD_MAP, Status.EXPERIMENTAL, needsAdb = false))
         }
     }
-
-    fun navigationAudioChannelDefault(generation: DiLinkGeneration): Int = when (generation) {
-        DiLinkGeneration.DILINK_3, DiLinkGeneration.DILINK_4 -> 14
-        DiLinkGeneration.DILINK_5 -> 15
-        DiLinkGeneration.UNKNOWN -> 0
-    }
-
-    fun applyGenerationDefaults(context: Context, generation: DiLinkGeneration): Boolean =
-        AirPlayPersistence.applySetupNavigationAudioChannelDefault(
-            context,
-            navigationAudioChannelDefault(generation),
-        )
-
-    /**
-     * Applies the generation defaults when the driver confirms the car on a first setup only. A driver who
-     * re-runs the guide, or set DiPlay up before the guide existed, keeps the routing left on automatic.
-     */
-    fun applyFirstSetupDefaults(context: Context, generation: DiLinkGeneration, phoneChosen: Boolean): Boolean =
-        shouldOpenOnLaunch(seen(context), phoneChosen) && applyGenerationDefaults(context, generation)
 
     private fun prefs(context: Context) = context.getSharedPreferences("diplay", Context.MODE_PRIVATE)
 

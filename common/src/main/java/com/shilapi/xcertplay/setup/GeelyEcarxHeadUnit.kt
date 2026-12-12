@@ -3,12 +3,13 @@ package com.shilapi.xcertplay.setup
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import com.shilapi.xcertplay.CarHotspotSetup
 import com.shilapi.xcertplay.EcarxDim
 import com.shilapi.xcertplay.EcarxWheelSpeed
 import com.shilapi.xcertplay.network.GeelyHeadUnit
 
 /**
- * Whether the setup guide talks to a Geely / ECARX head unit, which has no DiLink generation to choose.
+ * Whether the setup guide talks to a Geely / ECARX head unit.
  *
  * [GeelyHeadUnit] only knows the FX11 build names. The Monjaro KX11 reports itself as `QUALCOMM KX11`
  * (`qti/kx11_high`), so the guide also trusts the ECARX car and DIM SDKs that the Geely features use.
@@ -33,7 +34,7 @@ object GeelyEcarxHeadUnit {
     }
 
     fun detected(context: Context): Boolean = detect(
-        bydFirmware = DiLinkGeneration.detect().source != DiLinkGeneration.Source.NONE,
+        bydFirmware = runCatching { CarHotspotSetup.isBydHeadUnit(context) }.getOrDefault(false),
         buildIds = runCatching { listOf(Build.PRODUCT, Build.DEVICE, Build.MODEL, Build.BOARD) }
             .getOrDefault(emptyList()).filterNotNull(),
         geelyBuild = GeelyHeadUnit.detected,

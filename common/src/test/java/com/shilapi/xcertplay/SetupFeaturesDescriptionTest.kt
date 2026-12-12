@@ -6,7 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.shilapi.xcertplay.host.R
-import com.shilapi.xcertplay.setup.DiLinkGeneration
+import com.shilapi.xcertplay.setup.CarMake
 import com.shilapi.xcertplay.setup.SetupGuide
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -20,7 +20,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
-/** The setup guide's features step names the car it suggests for, and no car when the version is not known. */
+/** The setup guide's features step names a Geely, and no car for another head unit. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "en-w1000dp-h700dp-land")
 class SetupFeaturesDescriptionTest {
@@ -57,19 +57,19 @@ class SetupFeaturesDescriptionTest {
         if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(descendants(view.getChildAt(index)))
     }
 
-    @Test fun anUnknownCarIsNotNamed() {
-        DiLinkGeneration.save(context, DiLinkGeneration.UNKNOWN)
+    @Test fun anotherCarIsNotNamed() {
+        CarMake.save(context, CarMake.OTHER)
         val screen = featuresStep()
         val shown = texts(screen)
         assertTrue(shown.toString(), screen.getString(R.string.setup_features_description_unknown) in shown)
-        assertFalse(shown.toString(), shown.any { screen.getString(R.string.dilink_not_sure) in it })
+        assertFalse(shown.toString(), shown.any { screen.getString(R.string.setup_car_geely_name) in it })
     }
 
-    @Test fun aKnownCarIsNamed() {
-        DiLinkGeneration.save(context, DiLinkGeneration.DILINK_4)
+    @Test fun aGeelyIsNamed() {
+        CarMake.save(context, CarMake.GEELY)
         val screen = featuresStep()
         val shown = texts(screen)
         assertTrue(shown.toString(),
-            screen.getString(R.string.setup_features_description, screen.getString(R.string.dilink_4)) in shown)
+            screen.getString(R.string.setup_features_description, screen.getString(R.string.setup_car_geely_name)) in shown)
     }
 }
