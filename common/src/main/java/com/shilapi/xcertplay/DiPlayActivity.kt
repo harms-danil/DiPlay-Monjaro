@@ -294,6 +294,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var updateSavedUri: Uri? = null
     /** Runs the check of the public update copy; tests run it inline. */
     internal var updateInstallWorker: (Runnable) -> Unit = { Thread(it, "diplay-update-install").start() }
+    /** The APK check and the start through adbd of the car build; tests record them. */
+    internal var apkCheck: (Context, File, Boolean) -> GeelyUpdates.ApkProblem? = GeelyUpdates::apkProblem
+    internal var quietInstall: (Context, File, Boolean) -> Boolean = GeelyUpdates::installQuietly
     @Volatile private var updateStage = UpdateStage.IDLE
     @Volatile private var backupServer: SettingsBackupServer? = null
     @Volatile private var backupEndpoint: SettingsBackupEndpoint? = null
@@ -3251,13 +3254,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             UpdateStage.READY -> {
                 updateNotes(container)
                 rollbackNote(container)
-                container.addView(
+                // Not while an install is prepared or runs: the guard in GeelyUpdates would only repeat its message.
+                if (!quietInstallRunning) container.addView(
                     button(getString(R.string.update_install, updateRelease?.tagName.orEmpty()), true) { installUpdate() },
                     matchButton(10, 60))
                 updateSavedPath?.let { container.addView(label(getString(R.string.update_saved_to, it), 13, MUTED).apply { setPadding(0, dp(10), 0, 0) }) }
             }
         }
-        if (rollbackRelease != null && updateStage in setOf(UpdateStage.AVAILABLE, UpdateStage.READY, UpdateStage.FAILED)) {
+        if (rollbackRelease != null && !quietInstallRunning &&
+            updateStage in setOf(UpdateStage.AVAILABLE, UpdateStage.READY, UpdateStage.FAILED)) {
             container.addView(button(getString(R.string.settings_rollback_cancel), false) { cancelRollback() },
                 matchButton(CONTROL_GAP_DP, 60))
         }
@@ -3550,14 +3555,20 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         // The private car build installs through adbd without a dialog; the installer is the fallback.
         val generation = updateGeneration
         val rollback = rollbackRelease
+        // The check and the copy take seconds on a slow head unit. Until the install starts or fails, the row
+        // says so and offers no button: a second tap or the list of previous versions would start another flow.
+        quietInstallRunning = true
+        updateMessage = getString(R.string.settings_update_preparing)
+        render()
         updateInstallWorker(Runnable {
-            val problem = GeelyUpdates.apkProblem(applicationContext, file, rollback != null)
+            val problem = apkCheck(applicationContext, file, rollback != null)
             // The installed version is copied aside first; DiPlay keeps the copy when it starts on another version.
             val copy = if (problem == null) PreviousApk.prepare(applicationContext) else null
-            val started = problem == null && GeelyUpdates.installQuietly(applicationContext, file, rollback != null)
+            val started = problem == null && quietInstall(applicationContext, file, rollback != null)
             // A rollback that adbd did not start ends here; an update goes on in the system installer.
             if (copy != null && !started && rollback != null) PreviousApk.discard(copy)
             runOnUiThread {
+                quietInstallRunning = false
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 if (problem != null) {
                     UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "refused=${problem.diagnostic}")
@@ -3577,7 +3588,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     render()
                     return@runOnUiThread
                 }
-                if (!started) return@runOnUiThread installApk(file)
+                if (!started) {
+                    updateMessage = null
+                    render()
+                    return@runOnUiThread installApk(file)
+                }
                 quietInstallRunning = true
                 UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(),
                     rollback?.let { "adb rollback ${it.tagName}" + if (it.saved != null) " from the saved copy" else "" } ?: "adb")

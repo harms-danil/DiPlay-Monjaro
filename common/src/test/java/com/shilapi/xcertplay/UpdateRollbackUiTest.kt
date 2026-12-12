@@ -157,6 +157,114 @@ class UpdateRollbackUiTest {
         assertEquals(screen.getString(R.string.settings_rollback_needs_adb), text(release("v1.0.16")))
     }
 
+    /** Checking the APK and copying 24 MB take seconds: the row says so and offers nothing that would start another flow. */
+    @Test fun theInstallSaysItIsPreparingAndHidesTheRowsButtons() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        val work = mutableListOf<Runnable>()
+        screen.updateInstallWorker = { work += it }
+        pick(screen, release("v1.0.17").copy(saved = File("DiPlay-1.0.17-geely.apk")))
+        tapInstall(screen, "v1.0.17")
+        assertTrue(shown(screen, screen.getString(R.string.settings_update_preparing)))
+        assertFalse(shown(screen, screen.getString(R.string.update_install, "v1.0.17")))
+        assertFalse(shown(screen, screen.getString(R.string.settings_rollback_open)))
+        assertFalse(shown(screen, screen.getString(R.string.settings_rollback_cancel)))
+        assertEquals(1, work.size)
+    }
+
+    /** The installed version is copied before adbd starts; a rollback adbd did not start drops its copy. */
+    @Test fun aRollbackAdbDidNotStartDropsItsCopyAndAsksForAdb() {
+        val screen = installedAs("1.0.18-geely")
+        val order = steps(screen, started = false)
+        val work = mutableListOf<Runnable>()
+        screen.updateInstallWorker = { work += it }
+        pick(screen, release("v1.0.17").copy(saved = File("DiPlay-1.0.17-geely.apk")))
+        tapInstall(screen, "v1.0.17")
+        work.removeAt(0).run()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("check rollback", "install rollback with [DiPlay-1.0.18-geely.apk.next]"), order)
+        assertEquals(emptyList<String>(), copies(screen))
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_needs_adb_saved)))
+        assertTrue(shown(screen, screen.getString(R.string.update_install, "v1.0.17")))
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_open)))
+    }
+
+    /** An update adbd did not start goes on in the system installer, which can still replace this version. */
+    @Test fun anUpdateAdbDidNotStartKeepsItsCopyForTheSystemInstaller() {
+        val screen = installedAs("1.0.18-geely")
+        val order = steps(screen, started = false)
+        val work = mutableListOf<Runnable>()
+        screen.updateInstallWorker = { work += it }
+        ready(screen, release("v1.0.19"))
+        tapInstall(screen, "v1.0.19")
+        work.removeAt(0).run()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("check update", "install update with [DiPlay-1.0.18-geely.apk.next]"), order)
+        assertEquals(listOf("DiPlay-1.0.18-geely.apk.next"), copies(screen))
+        assertFalse(shown(screen, screen.getString(R.string.settings_update_preparing)))
+        // The system installer's own check of the public copy.
+        assertEquals(1, work.size)
+    }
+
+    @Test fun anInstallAdbStartedKeepsItsCopyAndTheRowWaits() {
+        val screen = installedAs("1.0.18-geely")
+        steps(screen, started = true)
+        val work = mutableListOf<Runnable>()
+        screen.updateInstallWorker = { work += it }
+        ready(screen, release("v1.0.19"))
+        tapInstall(screen, "v1.0.19")
+        work.removeAt(0).run()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("DiPlay-1.0.18-geely.apk.next"), copies(screen))
+        assertTrue(shown(screen, screen.getString(R.string.update_installing_quietly)))
+        assertFalse(shown(screen, screen.getString(R.string.update_install, "v1.0.19")))
+        assertFalse(shown(screen, screen.getString(R.string.settings_rollback_open)))
+    }
+
+    @Test fun aRefusedApkIsNeitherCopiedNorInstalled() {
+        val screen = installedAs("1.0.18-geely")
+        val order = mutableListOf<String>()
+        screen.apkCheck = { _, _, _ -> order += "check"; GeelyUpdates.ApkProblem.NOT_OLDER }
+        screen.quietInstall = { _, _, _ -> order += "install"; true }
+        screen.updateInstallWorker = { it.run() }
+        pick(screen, release("v1.0.17").copy(saved = File("DiPlay-1.0.17-geely.apk")))
+        tapInstall(screen, "v1.0.17")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("check"), order)
+        assertEquals(emptyList<String>(), copies(screen))
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_not_older)))
+        assertTrue(shown(screen, screen.getString(R.string.update_install, "v1.0.17")))
+    }
+
+    /** DiPlay as installed: its version and an APK that PreviousApk can copy. */
+    private fun installedAs(versionName: String): DiPlayActivity {
+        val application = RuntimeEnvironment.getApplication()
+        shadowOf(application.packageManager).getInternalMutablePackageInfo(application.packageName).versionName = versionName
+        application.applicationInfo.sourceDir = File(application.filesDir, "base.apk").apply { writeText("installed") }.path
+        File(application.filesDir, "previous-version").deleteRecursively()
+        return about(repository = "harms-danil/DiPlay-Monjaro")
+    }
+
+    /** Records the check and the start through adbd, with the copies waiting when adbd is asked. */
+    private fun steps(screen: DiPlayActivity, started: Boolean): List<String> {
+        val order = mutableListOf<String>()
+        fun kind(rollback: Boolean) = if (rollback) "rollback" else "update"
+        screen.apkCheck = { _, _, rollback -> order += "check ${kind(rollback)}"; null }
+        screen.quietInstall = { _, _, rollback -> order += "install ${kind(rollback)} with ${copies(screen)}"; started }
+        return order
+    }
+
+    private fun copies(screen: DiPlayActivity) = File(screen.filesDir, "previous-version").list().orEmpty().sorted()
+
+    private fun ready(screen: DiPlayActivity, release: UpdateRelease) {
+        ReflectionHelpers.setField(screen, "updateRelease", release)
+        ReflectionHelpers.setField(screen, "updateFile", File(screen.cacheDir, release.apkName))
+        ReflectionHelpers.setField(screen, "updateStage", stage("READY"))
+        openAbout(screen)
+    }
+
+    private fun tapInstall(screen: DiPlayActivity, tag: String) =
+        texts(screen).single { it.text == screen.getString(R.string.update_install, tag) }.performClick()
+
     private fun found(screen: DiPlayActivity, releases: List<UpdateRelease>) =
         ReflectionHelpers.callInstanceMethod<Unit>(screen, "previousVersionsFound", ClassParameter(List::class.java, releases))
 

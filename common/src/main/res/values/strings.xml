@@ -914,6 +914,7 @@
     <string name="settings_rollback_note">This is an older version. Your settings stay. Update as usual to come back.</string>
     <string name="settings_rollback_needs_adb">DiPlay installs an older version only through ADB on the head unit. Turn on ADB access in Settings, or install the saved APK from a computer.</string>
     <string name="settings_rollback_needs_adb_saved">DiPlay installs an older version only through ADB on the head unit. Turn on ADB access in Settings.</string>
+    <string name="settings_update_preparing">Checking the APK and saving a copy of this version…</string>
     <string name="settings_rollback_cancel">Cancel the rollback</string>
     <string name="settings_rollback_download">Download %1$s</string>
     <string name="settings_rollback_saved">%1$s · saved on this head unit</string>
