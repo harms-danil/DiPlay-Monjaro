@@ -18,6 +18,7 @@ class BootReceiver : BroadcastReceiver() {
         if (EarlyStart.enabled(context)) {
             if (EarlyStart.launchedThisBoot(context)) {
                 ExperimentLog.event(context, ExperimentKeys.EARLY_START, "fallback skipped, already launched")
+                StartupDiagnosticSnapshot.earlyStartLaunched(context)
                 return
             }
             ExperimentLog.event(context, ExperimentKeys.EARLY_START, "fallback boot_completed")
