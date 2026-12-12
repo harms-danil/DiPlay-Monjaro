@@ -6092,6 +6092,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val view = detailedLogSummary ?: return
         val appContext = applicationContext
         Thread({
+            // The switch's own line is on its way to the file; count it.
+            DetailedLog.awaitIdle(500)
             val summary = runCatching { DetailedLog.summary(appContext) }.getOrNull()
             runOnUiThread {
                 if (detailedLogSummary !== view) return@runOnUiThread
