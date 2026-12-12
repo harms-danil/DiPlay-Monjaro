@@ -4,7 +4,9 @@ import android.content.Context
 import com.shilapi.xcertplay.glance.CarPlayGlance
 import com.shilapi.xcertplay.host.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -92,5 +94,27 @@ class GeelyHudBroadcastsTest {
         assertEquals("1,0 км", turn(997, 600).distance)
         assertEquals("10 км", turn(9_960, 600).distance)
         assertEquals("1 мин", turn(100, 20).remainingTime)
+    }
+
+    @Test fun mhudGetsItsOwnCopyOnlyWithoutMConfig() {
+        assertTrue(GeelyHudBroadcasts.targets { it == GeelyHudBroadcasts.MHUD_PACKAGE }.mhud)
+        val both = setOf(GeelyHudBroadcasts.MHUD_PACKAGE, GeelyHudBroadcasts.MCONFIG_PACKAGE)
+        val targets = GeelyHudBroadcasts.targets { it in both }
+        assertFalse(targets.mhud)
+        assertTrue(targets.mconfig)
+    }
+
+    @Test fun bothScreensaversAreFoundByPackage() {
+        assertEquals(listOf("dd.monjaro.screensaverHome", "dd.monjaro.screensaver"),
+            GeelyHudBroadcasts.targets { it.startsWith("dd.monjaro.") }.screensavers)
+        assertEquals(listOf("dd.monjaro.screensaver"),
+            GeelyHudBroadcasts.targets { it == "dd.monjaro.screensaver" }.screensavers)
+    }
+
+    @Test fun nothingInstalledMeansNoTargets() {
+        val targets = GeelyHudBroadcasts.targets { false }
+        assertEquals(HintTargets(mconfig = false, mspeed = false, mhud = false, screensavers = emptyList()), targets)
+        assertFalse(targets.any)
+        assertTrue(GeelyHudBroadcasts.targets { it == "ru.stellar.mspeed" }.any)
     }
 }

@@ -33,6 +33,24 @@ internal data class GeelyHudTurn(
 )
 
 /**
+ * Who gets CarPlay's guidance, by what is installed. mHUD hears it from MConfig+ when MConfig+ runs, which
+ * passes DiPlay's turns on to every app; a second copy from DiPlay would give mHUD two sources.
+ */
+internal data class HintTargets(
+    val mconfig: Boolean,
+    val mspeed: Boolean,
+    val mhud: Boolean,
+    /** The screensaver apps that show the trip's arrival, distance and time, in [GeelyHudBroadcasts.SCREENSAVER_PACKAGES] order. */
+    val screensavers: List<String>,
+) {
+    val any: Boolean get() = mconfig || mspeed || mhud || screensavers.isNotEmpty()
+
+    companion object {
+        val NONE = HintTargets(mconfig = false, mspeed = false, mhud = false, screensavers = emptyList())
+    }
+}
+
+/**
  * Sends CarPlay's next turn to MConfig+ (`plus.monjaro`), which draws it on the Geely/ECARX
  * windshield HUD. MConfig+ takes navigation from the broadcasts of the patched Yandex Navigator
  * (`com.yandex.*`); from 48.1 it also takes `hud.NAVI_ALIVE` as a watchdog and `hud.NAVI_END` to
@@ -43,11 +61,19 @@ internal data class GeelyHudTurn(
  * `plus.monjaro.NAVIGATION_UPDATE`, at the same 1-3 s pace: it hides its route card after 12 s
  * without an update, and MConfig+ passes a turn on only when it changes. Not as `com.yandex.*`:
  * mSpeed reads `DISTANCE` as the distance to the turn, MConfig+ as what is left of the route.
+ *
+ * mHUD (`ack48.monjarodev.mhud`, a HUD app) gets the same `NAVIGATION_UPDATE` when MConfig+ is not there to
+ * pass it on. The screensavers "Заставка" and "Заставка Home" (`dd.monjaro.screensaver*`) listen for the
+ * trip's `com.yandex.ARRIVAL/DISTANCE/TIME` and `hud.NAVI_END`, so they get copies of those.
  */
 internal object GeelyHudBroadcasts {
     private const val TAG = "DiPlay-GeelyHud"
     const val MCONFIG_PACKAGE = "plus.monjaro"
     private const val MSPEED_PACKAGE = "ru.stellar.mspeed"
+    const val MHUD_PACKAGE = "ack48.monjarodev.mhud"
+    val SCREENSAVER_PACKAGES = listOf("dd.monjaro.screensaverHome", "dd.monjaro.screensaver")
+    /** An app may be installed during a drive; what is installed is looked at again this often. */
+    private const val TARGETS_MILLIS = 60_000L
     const val ACTION_MANEUVER = "com.yandex.MANEUVER"
     const val ACTION_DISTANCE_TO_TURN = "com.yandex.NIXT"
     const val ACTION_STREET = "com.yandex.NEXTSTREET"
@@ -68,6 +94,8 @@ internal object GeelyHudBroadcasts {
 
     private val worker by lazy { Handler(HandlerThread("diplay-geely-hud").apply { start() }.looper) }
     @Volatile private var context: Context? = null
+    private var targets = HintTargets.NONE // worker thread
+    private var targetsAt = 0L // worker thread, elapsedRealtime of the last look
     private var sent: GeelyHudTurn? = null // worker thread
     private var sentAt = 0L // worker thread
     private var arrowKey: Pair<Int, Int?>? = null // worker thread
@@ -84,10 +112,26 @@ internal object GeelyHudBroadcasts {
     fun attach(appContext: Context) {
         if (context != null) return
         val app = appContext.applicationContext
-        if (!installed(app) && !installed(app, MSPEED_PACKAGE)) return
+        val found = targets { installed(app, it) }
+        if (!found.any) return
         context = app
+        worker.post {
+            targets = found
+            targetsAt = SystemClock.elapsedRealtime()
+        }
         worker.post(tick)
-        Log.i(TAG, "sending CarPlay guidance to MConfig+ and mSpeed")
+        Log.i(TAG, "sending CarPlay guidance to $found")
+    }
+
+    /** Who gets the guidance when [installed] says which packages are on the head unit. */
+    internal fun targets(installed: (String) -> Boolean): HintTargets {
+        val mconfig = installed(MCONFIG_PACKAGE)
+        return HintTargets(
+            mconfig = mconfig,
+            mspeed = installed(MSPEED_PACKAGE),
+            mhud = !mconfig && installed(MHUD_PACKAGE),
+            screensavers = SCREENSAVER_PACKAGES.filter(installed),
+        )
     }
 
     /** Whether MConfig+ is installed. */
@@ -102,12 +146,20 @@ internal object GeelyHudBroadcasts {
 
     private fun update() {
         val app = context ?: return
-        val turn = turn(app, CarPlayGlance.hudSnapshot())
         val now = SystemClock.elapsedRealtime()
+        if (now - targetsAt >= TARGETS_MILLIS) {
+            val found = targets { installed(app, it) }
+            if (found != targets) Log.i(TAG, "guidance now goes to $found")
+            targets = found
+            targetsAt = now
+        }
+        val turn = turn(app, CarPlayGlance.hudSnapshot())
         if (turn == null) {
             if (sent != null) {
                 send(app, Intent(ACTION_END))
-                app.sendBroadcast(Intent(ACTION_NAVIGATION_ENDED).setPackage(MSPEED_PACKAGE))
+                if (targets.mspeed) app.sendBroadcast(Intent(ACTION_NAVIGATION_ENDED).setPackage(MSPEED_PACKAGE))
+                if (targets.mhud) app.sendBroadcast(Intent(ACTION_NAVIGATION_ENDED).setPackage(MHUD_PACKAGE))
+                sendToScreensavers(app) { Intent(ACTION_END) }
                 sent = null
                 Log.i(TAG, "route ended")
             }
@@ -125,9 +177,18 @@ internal object GeelyHudBroadcasts {
         arrow?.let { send(context, Intent(ACTION_MANEUVER).putExtra("maneuver_bitmap", it)) }
         send(context, Intent(ACTION_DISTANCE_TO_TURN).putExtra("next_text", turn.distance))
         if (turn.road.isNotEmpty()) send(context, Intent(ACTION_STREET).putExtra("next_street", turn.road))
-        turn.arrival?.let { send(context, Intent(ACTION_ARRIVAL).putExtra("Arrival_text", it)) }
-        turn.remainingDistance?.let { send(context, Intent(ACTION_REMAINING_DISTANCE).putExtra("Distance_text", it)) }
-        turn.remainingTime?.let { send(context, Intent(ACTION_REMAINING_TIME).putExtra("Time_text", it)) }
+        turn.arrival?.let { text ->
+            send(context, Intent(ACTION_ARRIVAL).putExtra("Arrival_text", text))
+            sendToScreensavers(context) { Intent(ACTION_ARRIVAL).putExtra("Arrival_text", text) }
+        }
+        turn.remainingDistance?.let { text ->
+            send(context, Intent(ACTION_REMAINING_DISTANCE).putExtra("Distance_text", text))
+            sendToScreensavers(context) { Intent(ACTION_REMAINING_DISTANCE).putExtra("Distance_text", text) }
+        }
+        turn.remainingTime?.let { text ->
+            send(context, Intent(ACTION_REMAINING_TIME).putExtra("Time_text", text))
+            sendToScreensavers(context) { Intent(ACTION_REMAINING_TIME).putExtra("Time_text", text) }
+        }
         send(context, Intent(ACTION_ALIVE))
         // The same fields MConfig+ 48.2 puts in its NAVIGATION_UPDATE, so mSpeed shows one card from both.
         val update = Intent(ACTION_NAVIGATION_UPDATE)
@@ -143,7 +204,13 @@ internal object GeelyHudBroadcasts {
         } else {
             update.putExtra("has_image", false)
         }
-        context.sendBroadcast(update.setPackage(MSPEED_PACKAGE))
+        if (targets.mspeed) context.sendBroadcast(Intent(update).setPackage(MSPEED_PACKAGE))
+        if (targets.mhud) context.sendBroadcast(Intent(update).setPackage(MHUD_PACKAGE))
+    }
+
+    /** One copy of [intent] for each installed screensaver; a fresh intent each, since a package is set on it. */
+    private fun sendToScreensavers(context: Context, intent: () -> Intent) {
+        for (screensaver in targets.screensavers) context.sendBroadcast(intent().setPackage(screensaver))
     }
 
     /** What is left of the route, as MConfig+ joins it for `subtext`: "5,0 км • 14 мин • 11:49". */
@@ -151,7 +218,7 @@ internal object GeelyHudBroadcasts {
         listOfNotNull(turn.remainingDistance, turn.remainingTime, turn.arrival).filter { it.isNotBlank() }.joinToString(" • ")
 
     private fun send(context: Context, intent: Intent) {
-        context.sendBroadcast(intent.setPackage(MCONFIG_PACKAGE))
+        if (targets.mconfig) context.sendBroadcast(intent.setPackage(MCONFIG_PACKAGE))
     }
 
     fun turn(context: Context, glance: CarPlayGlance.Snapshot): GeelyHudTurn? {
