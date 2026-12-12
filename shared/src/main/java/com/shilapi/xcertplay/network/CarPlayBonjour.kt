@@ -361,8 +361,32 @@ class CarPlayBonjour(
             workerToJoin?.interrupt()
             if (multicastLock.isHeld) multicastLock.release()
         }
-        dnsToClose.forEach { dns -> runCatching { dns.close() } }
+        closeInBackground(dnsToClose)
         workerToJoin?.let(::joinWorker)
+    }
+
+    /**
+     * JmDNS says goodbye three times, a second apart, and only then returns from close(): about 4 s that
+     * every reconnect used to wait for. The goodbyes now go out on a thread of their own; the next
+     * publication waits for them ([awaitPreviousClose]), so no late goodbye withdraws the new record.
+     */
+    private fun closeInBackground(dnsToClose: List<JmDNS>) {
+        if (dnsToClose.isEmpty()) return
+        val closer = Thread({
+            try {
+                dnsToClose.forEach { dns -> runCatching { dns.close() } }
+            } finally {
+                pendingCloses.remove(Thread.currentThread())
+            }
+        }, CLOSER_NAME)
+        closer.isDaemon = true
+        pendingCloses.add(closer)
+        try {
+            closer.start()
+        } catch (error: Throwable) {
+            pendingCloses.remove(closer)
+            dnsToClose.forEach { dns -> runCatching { dns.close() } }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -660,21 +684,47 @@ class CarPlayBonjour(
         }
     }
 
-    private companion object {
-        const val TAG = "xcertplay-bonjour"
-        const val WORKER_NAME = "carplay-bonjour"
-        const val AIRPLAY_SERVICE_TYPE = "_airplay._tcp"
-        const val CARPLAY_CONTROL_SERVICE_TYPE = "_carplay-ctrl._tcp"
-        const val WORKER_POLL_MILLIS = 500L
-        const val RESOLVE_ATTEMPTS = 3
-        const val RESOLVE_TIMEOUT_MILLIS = 10_000L
-        const val RESOLVE_RETRY_DELAY_MILLIS = 250L
-        const val MAX_PROBE_ATTEMPTS = 7
-        const val PROBE_RETRY_DELAY_MILLIS = 1_500L
-        const val CONNECT_TIMEOUT_MILLIS = 3_000
-        const val READ_TIMEOUT_MILLIS = 3_000
-        const val MAX_STATUS_LINE_BYTES = 8 * 1024
-        const val JOIN_TIMEOUT_MILLIS = 2_000L
-        const val FAILURE_NONE = -1
+    companion object {
+        private val pendingCloses = ConcurrentHashMap.newKeySet<Thread>()
+
+        /**
+         * Waits, at most [timeoutMillis], until every earlier instance has said goodbye, and returns the
+         * milliseconds waited. Call it before publishing the same name again, outside any lock that a
+         * teardown needs. A process about to end calls it too, so that the iPhone hears the goodbye.
+         */
+        fun awaitPreviousClose(timeoutMillis: Long = PREVIOUS_CLOSE_TIMEOUT_MILLIS): Long {
+            val started = System.nanoTime()
+            val deadline = started + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+            for (closer in pendingCloses.toList()) {
+                val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+                if (left <= 0) break
+                try {
+                    closer.join(left)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+            return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        }
+
+        // JmDNS waits up to 5 s for its goodbyes (DNSConstants.CLOSE_TIMEOUT); a little more covers the socket.
+        private const val PREVIOUS_CLOSE_TIMEOUT_MILLIS = 6_000L
+        private const val CLOSER_NAME = "carplay-bonjour-close"
+        private const val TAG = "xcertplay-bonjour"
+        private const val WORKER_NAME = "carplay-bonjour"
+        private const val AIRPLAY_SERVICE_TYPE = "_airplay._tcp"
+        private const val CARPLAY_CONTROL_SERVICE_TYPE = "_carplay-ctrl._tcp"
+        private const val WORKER_POLL_MILLIS = 500L
+        private const val RESOLVE_ATTEMPTS = 3
+        private const val RESOLVE_TIMEOUT_MILLIS = 10_000L
+        private const val RESOLVE_RETRY_DELAY_MILLIS = 250L
+        private const val MAX_PROBE_ATTEMPTS = 7
+        private const val PROBE_RETRY_DELAY_MILLIS = 1_500L
+        private const val CONNECT_TIMEOUT_MILLIS = 3_000
+        private const val READ_TIMEOUT_MILLIS = 3_000
+        private const val MAX_STATUS_LINE_BYTES = 8 * 1024
+        private const val JOIN_TIMEOUT_MILLIS = 2_000L
+        private const val FAILURE_NONE = -1
     }
 }

@@ -27,14 +27,14 @@ Ask which goal the driver has when they look for the setting. Use the first row 
 
 | Category | Put a setting here when it controls… | Examples |
 | --- | --- | --- |
-| Connection | how the iPhone connects and how DiPlay starts | connection setup, connect on open, start with the car, USB permissions, car hotspot automation, iPhone choice, Android permissions |
+| Connection | how the iPhone connects and how DiPlay starts | connection setup, connect on open, start with the car and its early start, USB permissions, car hotspot automation, iPhone choice, Android permissions |
 | Display | how CarPlay and DiPlay look on the head-unit screen | day/night mode, picture, size, resolution, frame rate, dock, system bars, multi-window resolution, HEVC video, app icon on the home screen |
 | Audio | what the driver hears | media and navigation streams, music buffer |
 | Navigation | location and turn-by-turn guidance | location to iPhone |
 | Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, joystick and map zoom), car button, gestures that conflict with the head unit |
 | Diagnostics | troubleshooting evidence | diagnostic reports |
-| Advanced | firmware-specific or rarely changed behavior that is not experimental | split screen, screen rotation, audio focus, audio channel mapping, video while parked, HUD map |
-| Experiments | every feature under test, and only those | dashboard map, side panel, buffered music, smooth video, car hotspot import, wheel navigation volume |
+| Advanced | firmware-specific or rarely changed behavior that is not experimental | split screen, audio focus, audio channel mapping, video while parked, HUD map |
+| Experiments | every feature under test, and only those | dashboard map, buffered music, smooth video, car hotspot import, wheel navigation volume |
 | Overview | nothing new | see "Overview" below |
 
 A setting goes to Advanced when it depends on specific firmware, or is a rarely changed opt-in that can break sound, video or the connection on some head units.
@@ -72,6 +72,7 @@ The diagnostic report lists every experiment, on or off, with the time of its la
    A plain `section(...)` call there MUST NOT be used: it renders on every category page.
 4. A setting MUST NOT appear in two categories.
    Overview quick settings are the only duplicates. They MUST use the same persistence as the full control. Overview SHOULD NOT have more than four quick settings.
+   Since 1.2.0 it has five, by the owner's choice: connect on open, default connection mode, full screen, open after the car starts, guidance volume.
    A header shortcut MAY duplicate a Display setting when it uses the same persistence.
 5. If the change reconnects CarPlay or applies at the next connection, the description MUST say so.
    A setting that only takes effect at the next connection MUST call `markReconnectNeeded()` after it saves.
@@ -85,7 +86,7 @@ The diagnostic report lists every experiment, on or off, with the time of its la
 
 ### Overview
 
-Overview holds the connection status, links to the categories, quick settings, About and Language.
+Overview holds the connection status, the iPhone's Bluetooth and USB links, quick settings, and, in the compact layout only, links to the categories.
 Do not add a new setting to Overview. Add it to its category. Then promote it to quick settings only if drivers change it often.
 
 ## Settings layout
@@ -98,7 +99,9 @@ Spacing, size and shape in the Settings screen MUST come from one place.
    Test a menu or panel on a narrow window and on a high-density screen.
 3. Controls in one row MUST have the same height.
    Corner radius MUST follow the control height. A new button MUST NOT set its own radius.
-4. Every `SettingsCategory` except Overview MUST have a link on Overview.
+4. Every `SettingsCategory` except Overview MUST have a link in the side menu.
+   Overview lists them only in the compact layout, which has no side menu; with the side menu it would repeat it.
+   Language is the exception: it is not in the side menu, so Overview links to it in both layouts.
    `AdaptiveSettingsUiTest.overviewLinksToEveryOtherCategory` checks this.
 5. A layout change MUST include compact and full screenshots with a large font scale.
    Add a right-to-left (`ldrtl`) screenshot when the change touches row alignment.

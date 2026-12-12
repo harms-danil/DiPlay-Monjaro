@@ -19,7 +19,7 @@
     <string name="settings_connection_summary">Телефон, кабель, беспроводное и автоматическое подключение</string>
     <string name="settings_display_summary">Оформление, полный экран, разрешение и частота кадров</string>
     <string name="settings_audio_summary">Вывод звука и буферизация музыки</string>
-    <string name="settings_navigation_summary">Передача местоположения и поддерживаемые подсказки на приборной панели</string>
+    <string name="settings_navigation_summary">GPS автомобиля в CarPlay и поддерживаемые подсказки на приборной панели</string>
     <string name="settings_vehicle_summary">Сторона водителя, кнопки на руле, кнопка автомобиля и жесты CarPlay</string>
     <string name="settings_advanced_media">Видео и звук</string>
     <string name="settings_wheel_keys">Кнопки на руле</string>
@@ -30,8 +30,8 @@
     <string name="settings_reconnect_now">Переподключить</string>
     <string name="settings_search_hint">Поиск настроек</string>
     <string name="settings_search_empty">Ничего не найдено. Попробуйте другое слово.</string>
-    <string name="settings_ready_wireless">Беспроводной CarPlay подключится к %1$s.</string>
-    <string name="settings_ready_usb">Подключите iPhone кабелем USB, чтобы запустить CarPlay.</string>
+    <string name="settings_ready_wireless">Беспроводное подключение настроено: CarPlay подключится к %1$s.</string>
+    <string name="settings_ready_usb">Подключение по USB настроено. Вставьте кабель iPhone, и CarPlay запустится сам.</string>
     <string name="settings_connecting_description">DiPlay запускает CarPlay с вашим iPhone.</string>
     <string name="settings_choose_iphone_title">Выберите iPhone</string>
     <string name="settings_choose_iphone_description">Для беспроводного CarPlay нужен сопряжённый iPhone.</string>

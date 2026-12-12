@@ -5,18 +5,12 @@ package com.shilapi.xcertplay
  * diagnostic report and in every `exp <key>: …` log line, so a report can be searched for one feature.
  */
 object ExperimentKeys {
-    const val HOTSPOT_JOIN = "hotspot_join"
     const val HOTSPOT_IMPORT = "hotspot_import"
-    const val HOTSPOT_ROOT_READ = "hotspot_root_read"
     const val SCREEN_GESTURES = "screen_gestures"
     const val MCONFIG_COMMANDS = "mconfig_commands"
     const val VOICE_KEY_SIRI = "voice_key_siri"
     const val WIFI_SINGLE_CHANNEL = "wifi_single_channel"
     const val BOOT_REPAIR = "boot_repair"
-    const val EARLY_START = "early_start"
-    const val HARMAN_FULLSCREEN = "harman_fullscreen"
-    const val SAME_TASK = "same_task"
-    const val SIDE_PANEL = "side_panel"
     const val SMOOTH_VIDEO = "smooth_video"
     const val DIRECT_VIDEO_OUTPUT = "direct_video_output"
     const val LOW_LATENCY_DECODER = "low_latency_decoder"
@@ -24,7 +18,6 @@ object ExperimentKeys {
     const val BUFFERED_MUSIC = "buffered_music"
     const val SPEECH_WITHOUT_LOW_RATES = "speech_without_low_rates"
     const val CALL_AT_CALL_RATE = "call_at_call_rate"
-    const val CAR_BLUETOOTH_AUDIO = "car_bluetooth_audio"
     const val ECHO_CANCELLATION = "echo_cancellation"
     const val VOICE_FILTER = "voice_filter"
     const val PHONE_AUDIO_ROUTE = "phone_audio_route"

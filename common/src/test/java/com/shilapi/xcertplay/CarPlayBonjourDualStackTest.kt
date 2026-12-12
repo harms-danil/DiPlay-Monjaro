@@ -87,9 +87,38 @@ class CarPlayBonjourDualStackTest {
             }
             bonjour.close()
             bonjour.close()
+            CarPlayBonjour.awaitPreviousClose()
             verify(v6).close()
             verify(v4).close()
             verify(lock).release()
+        }
+    }
+
+    @Test fun closeReturnsBeforeTheGoodbyeAndTheNextPublicationWaitsForIt() {
+        setup()
+        val dns = mock(JmDNS::class.java)
+        `when`(dns.inetAddress).thenReturn(ipv4)
+        val goodbyeStarted = java.util.concurrent.CountDownLatch(1)
+        val goodbyeMayEnd = java.util.concurrent.CountDownLatch(1)
+        doAnswer {
+            goodbyeStarted.countDown()
+            goodbyeMayEnd.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            null
+        }.`when`(dns).close()
+        mockStatic(JmDNS::class.java).use { factory ->
+            factory.`when`<JmDNS> { JmDNS.create(ipv4, "carplay-020000000002") }.thenReturn(dns)
+            val bonjour = CarPlayBonjour(context, config, identity, ipv4.hostAddress, true)
+            bonjour.start()
+            val started = System.nanoTime()
+            bonjour.close()
+            assertTrue("close() waited for the goodbye", System.nanoTime() - started < 1_000_000_000L)
+            assertTrue(goodbyeStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            // The goodbye is still going out: a new publication would wait, here for at most 200 ms (less a rounding).
+            assertTrue(CarPlayBonjour.awaitPreviousClose(200) >= 150)
+            goodbyeMayEnd.countDown()
+            CarPlayBonjour.awaitPreviousClose(2_000)
+            assertTrue("nothing left to wait for", CarPlayBonjour.awaitPreviousClose(2_000) < 100)
+            verify(dns).close()
         }
     }
 
@@ -179,6 +208,8 @@ class CarPlayBonjourDualStackTest {
             }
             factory.verify({ JmDNS.create(ipv6, "carplay-020000000002") }, times(1))
             factory.verifyNoMoreInteractions()
+            // The goodbye runs on its own thread since close() stopped waiting for it.
+            CarPlayBonjour.awaitPreviousClose()
             verify(dns).close()
         }
         verify(context, never()).getSystemService(Context.NSD_SERVICE)

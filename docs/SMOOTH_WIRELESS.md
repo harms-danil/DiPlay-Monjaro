@@ -22,23 +22,7 @@ A 2.4 GHz Wi-Fi Direct channel alongside the 5 GHz network was smooth in this te
 
 ## 2. Picture size and screen rotation
 
-**Settings → Display and performance → Turn CarPlay with the screen without reconnecting**
-
-Larger pictures can increase encoding, transmission and decoding work. In this test, DiPlay's received and rendered frame rates were close in all three cases, while the larger square arrived at a lower rate. This suggests testing picture size, but does not by itself identify the iPhone encoder as the bottleneck or rule out network effects and backpressure.
-
-| Setting | Picture | Pixels per frame | Frames per second while scrolling |
-|---|---|---|---|
-| Rotation **off** | 2560×1440, the screen's own size | 3.7 million | 45–57 |
-| Rotation on, **Smoother (1920)** | 1920×1920 square | 3.7 million | 49–57 |
-| Rotation on, **Sharper (the screen's size)** | 2560×2560 square | 6.6 million | 32–44 |
-
-With rotation on, CarPlay gets a square picture that holds both a landscape and a portrait screen. Turning the screen then redraws CarPlay without reconnecting. A 1920 square has exactly as many pixels as a 2560×1440 screen and had a similar frame rate here; equal pixel counts do not guarantee equal performance. It is scaled up on this screen, so text can look softer. A 2560 square has about 1.8 times as many pixels and had a lower frame rate in this test. The actual square size also depends on the selected decoder's capabilities.
-
-**What to choose:**
-
-- **Your screen never turns, or you rarely turn it:** try leaving rotation **off**. That felt smoothest on this Tang and avoids scaling a smaller square up to its screen. If you do turn the screen, CarPlay reconnects at the new size, which took about 10 s on the Tang.
-- **You turn the screen often:** turn rotation on and keep **Smoother (1920)**, the default.
-- **Sharper (the screen's size):** on a screen wider than 1920 pixels it can request a larger supported square and may reduce smoothness. At 1920 pixels or below, both options have the same size limit.
+The square picture for turning screens was removed in 1.2.0. CarPlay uses the screen's own size, which was also the smoothest option in this test (2560×1440, 45–57 frames per second while scrolling).
 
 ## 3. Smooth video (experimental)
 

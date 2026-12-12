@@ -45,18 +45,31 @@ class ChooseIphoneTitleTest {
         Intent(context, DiPlayActivity::class.java).putExtra("page", page),
     ).setup().get().also { opened += it }
 
-    /** Connection setup, the setup guide's iPhone step, and Settings → Connection: each has the button. */
+    /** Connection setup and the setup guide's iPhone step have the button; Settings has a line of its own. */
     private fun pages(): List<Pair<String, DiPlayActivity>> = listOf(
         "connection setup" to open("connection"),
         "setup guide" to open("setup").also {
             ReflectionHelpers.setField(it, "setupStep", SetupGuide.STEP_IPHONE)
             ReflectionHelpers.callInstanceMethod<Unit>(it, "render")
         },
-        "settings" to open("settings").also {
-            ReflectionHelpers.setField(it, "settingsCategory", SettingsCategory.CONNECTION)
-            ReflectionHelpers.callInstanceMethod<Unit>(it, "render")
-        },
     )
+
+    private fun settingsConnection(): DiPlayActivity = open("settings").also {
+        ReflectionHelpers.setField(it, "settingsCategory", SettingsCategory.CONNECTION)
+        ReflectionHelpers.callInstanceMethod<Unit>(it, "render")
+    }
+
+    @Test fun settingsNamesTheChosenIphoneBesideAShortButton() {
+        settingsConnection().let { screen ->
+            assertTrue(texts(screen).toString(), screen.getString(R.string.settings_phone_none) in texts(screen))
+            assertTrue(screen.getString(R.string.settings_phone_choose) in texts(screen))
+        }
+        DiPlayPreferences.savePhone(context, "AA:BB:CC:DD:EE:FF", "Test iPhone")
+        settingsConnection().let { screen ->
+            assertTrue(texts(screen).toString(), screen.getString(R.string.settings_phone_chosen, "Test iPhone") in texts(screen))
+            assertTrue(screen.getString(R.string.settings_phone_change) in texts(screen))
+        }
+    }
 
     private fun texts(screen: DiPlayActivity): List<String> =
         descendants(screen.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()

@@ -111,6 +111,7 @@ internal object CarPlayMediaKeys {
 
     /** The iPhone started or stopped playing; may run on any thread. */
     private fun onIphonePlaying(expected: CarPlayController, playing: Boolean) {
+        synchronized(this) { appContext }?.let { context -> MediaPauseWitness.onIphonePlaying(context, playing) }
         if (playing) mainHandler.post {
             synchronized(this) {
                 if (controller === expected) regainFocusLocked(onIphonePlaybackResume = true)
@@ -426,6 +427,7 @@ internal object CarPlayMediaKeys {
             return
         }
         val sent = synchronized(this) { controller }?.sendMediaButton(index) ?: false
+        if (sent) MediaPauseWitness.commandSent("$source -> CarPlay $index")
         Log.i(TAG, "media key $source -> CarPlay $index sent=$sent")
         WheelKeyLog.note("media key $source -> CarPlay $index sent=$sent")
     }

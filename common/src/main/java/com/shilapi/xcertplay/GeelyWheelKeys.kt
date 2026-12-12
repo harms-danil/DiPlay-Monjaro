@@ -23,10 +23,6 @@ import com.shilapi.xcertplay.setup.GeelyEcarxHeadUnit
  * `registerListener` has no permission check, so we subscribe to the raw codes there (exactly how
  * the car's own `KeyInputController` does) and forward them to the active CarPlay session.
  *
- * With [AirPlayPersistence.loadCarBluetoothAudio] on, the car's own Bluetooth (AVRCP) control drives
- * the iPhone's music, so forwarding the media keys too would double-fire; only the microphone key is
- * registered then, for the long-press Siri shortcut.
- *
  * The microphone key's long press is answered by the car's HiCar app, which registers for the same
  * code and cannot be intercepted from here; disable HiCar over ADB if Siri should answer instead
  * (see docs/COMPATIBILITY.md).
@@ -133,14 +129,7 @@ internal object GeelyWheelKeys {
                 listener = registered
             }
             runCatching {
-                // With CarPlay audio on the car's Bluetooth, the head unit's own AVRCP already drives
-                // the iPhone's music, so forwarding play/pause and skip over iAP2 as well would
-                // double-fire. Keep only the microphone key (long press -> Siri) then.
-                val bluetoothAudio = AirPlayPersistence.loadCarBluetoothAudio(context)
-                val codes = GeelyWheelKeyCodes.registeredCodes(bluetoothAudio)
-                if (bluetoothAudio) {
-                    Log.i(TAG, "car Bluetooth audio on: media keys pass to the head unit, only the Siri key is wired")
-                }
+                val codes = GeelyWheelKeyCodes.ALL
                 input.registerListener(registered, context.packageName, codes)
                 codes
             }

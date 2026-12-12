@@ -15,14 +15,11 @@
     <string name="settings_call_music_pause_short">Ставит музыку на паузу на время звонка и продолжает после.</string>
     <string name="settings_call_speakerphone_short">Для телефона или планшета в роли головного устройства: звонки на громкую связь.</string>
     <string name="settings_call_voice_filter_short">Убирает басы в звонках. Со следующего подключения.</string>
-    <string name="settings_car_bluetooth_audio_short">Весь звук CarPlay идёт через Bluetooth машины. Переподключает CarPlay.</string>
     <string name="settings_car_button_short">Значок в CarPlay для возврата к экрану машины. Со следующего подключения.</string>
     <string name="settings_car_hotspot_config_short">Берёт данные точки доступа из машины: вводить их не нужно.</string>
     <string name="settings_car_hotspot_scan_pause_short">Без поиска сетей во время CarPlay, музыка без провалов. Со следующего подключения.</string>
     <string name="settings_carplay_call_keys_short">Кнопки руля принимают и отклоняют звонки CarPlay.</string>
     <string name="settings_carplay_dock_short">Где CarPlay показывает приложения и часы. «Автоматически» — после переподключения.</string>
-    <string name="settings_carplay_rotation_short">Поворот экрана без переподключения CarPlay. Со следующего подключения.</string>
-    <string name="settings_carplay_same_task_short">CarPlay открывается в окне DiPlay: для лаунчеров с карточками и окнами.</string>
     <string name="settings_center_map_auto_hide_short">Прячет карточку в плеерах, камере и настройках.</string>
     <string name="settings_center_map_card_short">Карта приборки карточкой на главном экране, пока DiPlay в фоне.</string>
     <string name="settings_center_map_card_virtual_short">Карта карточкой на центральном экране, масштаб двумя пальцами.</string>
@@ -37,10 +34,6 @@
     <string name="settings_external_controller_short">Bluetooth-клавиатура или пульт управляют CarPlay, как ручка машины.</string>
     <string name="settings_force_full_settings_short">Боковая панель категорий в настройках на горизонтальном экране.</string>
     <string name="settings_fps_counter_short">Показывает в углу CarPlay частоту кадров и время декодирования.</string>
-    <string name="settings_harman_fullscreen_short">CarPlay занимает и штатную боковую панель Harman. При следующем открытии CarPlay.</string>
-    <string name="settings_head_unit_adb_short">С ADB по сети DiPlay сам настроит свои разрешения. CarPlay работает и без него.</string>
-    <string name="settings_hotspot_join_short">Для Android 13+ и точки доступа машины только на 5 ГГц. Нужен локальный ADB.</string>
-    <string name="settings_hotspot_root_read_short">Берёт имя и пароль точки доступа машины через root. Со следующего подключения.</string>
     <string name="settings_hud_map_auto_short">Сама открывает карту на HUD, пока идёт маршрут. Применяется сразу.</string>
     <string name="settings_hud_map_mode_short">Кнопка SRC открывает карту на HUD, а не на приборке. Со следующего подключения.</string>
     <string name="settings_interface_size_short">Размер текста и кнопок DiPlay. CarPlay не меняется.</string>
@@ -48,7 +41,7 @@
     <string name="settings_low_latency_decoder_short">Меньше задержка видео на Qualcomm. Со следующего подключения.</string>
     <string name="settings_mconfig_commands_short">Кнопка руля или жест в MConfig+ управляют CarPlay.</string>
     <string name="settings_media_audio_focus_short">Музыка CarPlay забирает аудиофокус. Со следующего подключения.</string>
-    <string name="settings_mfi_target_short">USB/CH341 — только с адаптером CH341. Со следующего подключения.</string>
+    <string name="settings_mfi_target_short">«Адаптер CH341» — только пока он подключён. Со следующего подключения.</string>
     <string name="settings_mtk_decoder_tuning_short">Меньше задержка видео на декодерах MTK. Со следующего подключения.</string>
     <string name="settings_nav_channel_short">0 — автоматически. Нажмите значение, чтобы послушать. После переподключения.</string>
     <string name="settings_navigation_attenuation_short">Тише только подсказки навигации CarPlay. Применяется сразу.</string>
@@ -58,7 +51,6 @@
     <string name="settings_phone_audio_route_apps_short">То же для звонков в WhatsApp, Telegram и Zoom.</string>
     <string name="settings_phone_audio_route_short">Звонки CarPlay идут через телефонный режим машины и её эхоподавление.</string>
     <string name="settings_screen_gestures_short">Свои действия для свайпов и удержания на экране CarPlay.</string>
-    <string name="settings_side_panel_short">Панель DiPlay рядом с CarPlay: часы и заряд. Со следующего подключения.</string>
     <string name="settings_smooth_video_short">Прокрутка ровнее, но касания чуть запаздывают. Переподключает CarPlay.</string>
     <string name="settings_speech_without_low_rates_short">Подсказки и Siri по USB звучат чище, без 8 кГц. Переподключает CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay заполняет окно разделённого экрана без чёрных полос. Со следующего подключения.</string>

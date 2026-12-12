@@ -102,6 +102,7 @@ import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayTouchMapper
 import com.shilapi.xcertplay.media.CarPlayVideoLayout
 import com.shilapi.xcertplay.media.MediaAudioBuffer
+import com.shilapi.xcertplay.network.CarPlayBonjour
 import com.shilapi.xcertplay.network.CarPlayVpnService
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import com.shilapi.xcertplay.orchestration.CarPlayRuntimeConfig
@@ -179,8 +180,6 @@ open class CarPlayHostActivity : ComponentActivity() {
     private var startupFailureGeneration = -1
     private lateinit var airPlayIdentity: AirPlayIdentity
     private var languagePreferenceAtCreate = AppLocale.SYSTEM
-    // The other CarPlay screen declaration opened in this one's place (CarPlayScreen).
-    private var forwarded = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -553,8 +552,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         temporarySystemBarsVisible = false
         applyFullscreenMode()
     }
-    private var harmanFullscreenEnabled = false
-    private var harmanFullscreenApplied = false
     private var safeAreaDrawOutside = true
     private var mainDisplayDisableSafeArea = false
     private var blackCornerRadiusDp = 0
@@ -844,14 +841,10 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Decided before a forward: the other screen starts without saved state or flags, where an old plug-in
-        // would look new. An old one goes on as a plain start of the CarPlay screen.
+        // An old plug-in (Recents, a restored screen) goes on as a plain start of the CarPlay screen.
         val usbAttached = isNewUsbAttachment(intent, savedInstanceState)
         if (!usbAttached && isIphoneUsbAttachment(intent)) intent = withoutUsbAttachment(intent)
-        if (CarPlayScreen.forwarded(this)) {
-            forwarded = true
-            return
-        }
+        CarPlayScreen.opened(this)
         val bluetoothState = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(bluetoothOnReceiver, bluetoothState, Context.RECEIVER_NOT_EXPORTED)
@@ -906,7 +899,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         appendLog(
             "Host started; MFI target=${mfiTargetLabel(mfiTarget)}; " +
                 "transport=${if (wirelessEnabled) "wireless" else "wired"}; " +
-                "task=$taskId (${if (this is SameTaskCarPlayHostActivity) "DiPlay's task" else "own task"})",
+                "task=$taskId",
         )
         val reusedBackgroundSession = adoptBackgroundSession()
         microphoneAvailable =
@@ -964,7 +957,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         hideTopBar = AirPlayPersistence.loadHideTopBar(this)
         hideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
         temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
-        harmanFullscreenEnabled = AirPlayPersistence.loadHarmanFullscreen(this)
         safeAreaDrawOutside = AirPlayPersistence.loadSafeAreaDrawOutside(this)
         mainDisplayDisableSafeArea = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
         blackCornerRadiusDp = AirPlayPersistence.loadBlackCornerRadiusDp(this)
@@ -1274,13 +1266,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (!menuOpen) {
             val savedHideTopBar = AirPlayPersistence.loadHideTopBar(this)
             val savedHideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
-            val savedHarmanFullscreen = AirPlayPersistence.loadHarmanFullscreen(this)
-            systemBarsChanged = hideTopBar != savedHideTopBar ||
-                hideBottomBar != savedHideBottomBar ||
-                harmanFullscreenEnabled != savedHarmanFullscreen
+            systemBarsChanged = hideTopBar != savedHideTopBar || hideBottomBar != savedHideBottomBar
             hideTopBar = savedHideTopBar
             hideBottomBar = savedHideBottomBar
-            harmanFullscreenEnabled = savedHarmanFullscreen
         }
         maybeStartCarPlay()
         applyFullscreenMode()
@@ -1493,6 +1481,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 WheelZoomKeys.Action.PASS
             } else {
                 val sent = controller?.sendMediaButton(CarPlayMediaButton.PLAY_PAUSE) == true
+                if (sent) MediaPauseWitness.commandSent("assigned wheel key ${event.keyCode} -> CarPlay play/pause")
                 appendLog("Media: assigned wheel key ${event.keyCode} -> CarPlay play/pause sent=$sent")
                 WheelZoomKeys.Action.CONSUME
             }
@@ -1612,6 +1601,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             // receive an unpaired key.
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val sent = controller?.sendMediaButton(mediaPress) == true
+                if (sent) MediaPauseWitness.commandSent("wheel key ${event.keyCode} -> CarPlay $mediaPress")
                 appendLog("Media: wheel key ${event.keyCode} -> CarPlay $mediaPress sent=$sent")
             }
             return true
@@ -1747,11 +1737,6 @@ open class CarPlayHostActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // A forwarded screen set nothing up, and must not clear what the open screen registered.
-        if (forwarded) {
-            super.onDestroy()
-            return
-        }
         CarPlayScreen.destroyed(this)
         CallCardOutput.detachHost(callCardHost)
         runCatching { unregisterReceiver(bluetoothOnReceiver) }
@@ -1796,7 +1781,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         currentSurfaceTexture = null
         fallbackVideoView = null
         fallbackVideoBounds = null
-        sessionLog?.append("Activity destroyed")
+        sessionLog?.append(formattedLogLine("Activity destroyed finishing=$isFinishing " +
+            "changingConfigurations=$isChangingConfigurations", System.currentTimeMillis()))
         // Only this window's sink: a newer CarPlay window may already have set its own.
         if (SessionLogLines.sink === sessionLinesSink) SessionLogLines.sink = null
         sessionLinesSink = null
@@ -4732,17 +4718,20 @@ open class CarPlayHostActivity : ComponentActivity() {
             mainDisplayDisableSafeArea = disableSafeArea,
             useIphoneCornerMask = nativeMasks,
         )
-        // A fixed dock, split-screen support or a turning screen declares several areas the car switches
+        // A fixed dock, split-screen support or the side panel declares several areas the car switches
         // between live. A session that starts in split screen sizes its canvas to that window, so it keeps
         // the plain canvas and one area for it.
         val inSplitScreen = isMultiWindowActive()
-        val dock = CarPlayDock.load(this).also { sessionDock = it }
         // The whole screen and CarPlay's full window in each orientation: the system bars take their
         // place in both, so a remembered split window is sized against the window of its orientation.
         val screen = android.util.DisplayMetrics().also { windowManager.defaultDisplay.getRealMetrics(it) }
+        val savedDock = CarPlayDock.load(this)
+        val dock = CarPlayDock.forSession(savedDock, portrait = screen.heightPixels > screen.widthPixels)
+            .also { sessionDock = it }
+        if (dock != savedDock) appendLog("Dock: automatic → ${dock.name.lowercase()} beside the side panel")
         val screenLong = maxOf(screen.widthPixels, screen.heightPixels)
         val screenShort = minOf(screen.widthPixels, screen.heightPixels)
-        val (landscapeWindow, portraitWindow) = CarPlayRotation.turnedWindows(size.width, size.height,
+        val (landscapeWindow, portraitWindow) = SplitScreenSettings.turnedWindows(size.width, size.height,
             screen.widthPixels, screen.heightPixels)
         // Before DiPlay has seen a split window, expect one from the screen, its bars and Android's divider.
         val statusBar = systemDimension("status_bar_height")
@@ -4759,40 +4748,15 @@ open class CarPlayHostActivity : ComponentActivity() {
                     window.first, window.second)
             } else null
         }
-        val longPixels = maxOf(display.widthPixels, display.heightPixels)
-        val square = if (CarPlayRotation.enabled(this) && !inSplitScreen) {
-            CarPlayRotation.squareSide(longPixels, CarPlayRotation.picture(this), sessionHevc, hevcSoftwareDecoderEnabled)
-        } else null
-        val canvas = if (square == null) display else {
-            // The square is drawn across the screen's long side whatever its pixel count, so it reports that
-            // side's real length: CarPlay then sizes its UI for the real screen, and a smaller square (the
-            // smoother picture) only lowers the resolution, not the scale. It has no room for the custom
-            // safe area.
-            val squareMm = if (display.widthPixels >= display.heightPixels) display.widthPhysicalMm else display.heightPhysicalMm
-            display.copy(widthPixels = square, heightPixels = square, widthPhysicalMm = squareMm,
-                heightPhysicalMm = squareMm, viewArea = null, safeArea = null)
-        }
-        val viewAreas = if (square == null) {
-            CarPlayViewAreas.build(display.widthPixels, display.heightPixels, listOf(
-                CarPlayViewAreas.Screen(display.widthPixels, display.heightPixels, portrait = display.heightPixels > display.widthPixels),
-            ), dock, splitWindow, startPortrait = display.heightPixels > display.widthPixels,
-                sidePanel = SidePanelSettings.enabled(this), rightHandDrive = rightHandDrive)
-        } else {
-            val (landscape, portrait) = CarPlayRotation.turningAreas(square, size.width, size.height,
-                screen.widthPixels, screen.heightPixels)
-            CarPlayViewAreas.build(square, square, listOf(
-                CarPlayViewAreas.Screen(landscape.first, landscape.second, portrait = false),
-                CarPlayViewAreas.Screen(portrait.first, portrait.second, portrait = true),
-            ), dock, splitWindow, startPortrait = size.height > size.width, sidePanel = SidePanelSettings.enabled(this),
-                rightHandDrive = rightHandDrive)
-        }
+        val canvas = display
+        // The side panel is always offered: CarPlay stays full screen until the driver pulls the panel out.
+        val viewAreas = CarPlayViewAreas.build(display.widthPixels, display.heightPixels, listOf(
+            CarPlayViewAreas.Screen(display.widthPixels, display.heightPixels, portrait = display.heightPixels > display.widthPixels),
+        ), dock, splitWindow, startPortrait = display.heightPixels > display.widthPixels,
+            sidePanel = true, rightHandDrive = rightHandDrive)
         pendingViewAreas = viewAreas
-        if (SidePanelSettings.enabled(this)) {
-            experimentLog(ExperimentKeys.SIDE_PANEL,
-                if (viewAreas != null) "applied areas=${viewAreas.areas.size}" else "refused: this screen has no view areas")
-        }
+        appendLog(if (viewAreas != null) "Side panel: areas=${viewAreas.areas.size}" else "Side panel: this screen has no view areas")
         val declared = if (viewAreas == null) canvas else canvas.copy(viewAreas = viewAreas.areas, initialViewArea = viewAreas.current)
-        if (square != null) appendLog("Turning screen: square canvas ${square}x$square, areas ${viewAreas?.areas}")
         if (SplitScreenSettings.enabled(this) && !inSplitScreen) {
             appendLog("Split screen expected from status bar=$statusBar navigation bar=$navigationBar divider=$divider px")
         }
@@ -4813,9 +4777,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         appendLog(support.details)
         appendLog(effectiveSummary)
-        val carBluetoothAudio = AirPlayPersistence.loadCarBluetoothAudio(this)
-        if (carBluetoothAudio) logCarBluetoothAudio()
-        logOfferedAudioExperiments(carBluetoothAudio)
+        logOfferedAudioExperiments()
         return AirPlayConfig(
             deviceName = "DiPlay",
             deviceId = DiPlayBootstrap.deviceId(airPlayIdentity),
@@ -4835,48 +4797,18 @@ open class CarPlayHostActivity : ComponentActivity() {
             mainBufferedAudio = AirPlayPersistence.loadMainBufferedAudio(this),
             speechWithout8And16Khz = AirPlayPersistence.loadSpeechWithout8And16Khz(this),
             callAtCallRate = AirPlayPersistence.loadCallAtCallRate(this),
-            disableAudioOutput = carBluetoothAudio,
         )
     }
 
     /** What this connection offers the iPhone for each audio experiment that is on. */
-    private fun logOfferedAudioExperiments(carBluetoothAudio: Boolean) {
-        if (carBluetoothAudio) experimentLog(ExperimentKeys.CAR_BLUETOOTH_AUDIO, "applied: CarPlay audio not offered")
-        if (AirPlayPersistence.loadMainBufferedAudio(this)) {
-            experimentLog(ExperimentKeys.BUFFERED_MUSIC,
-                if (carBluetoothAudio) "refused: car Bluetooth audio is on, no CarPlay audio to buffer" else "offered")
-        }
+    private fun logOfferedAudioExperiments() {
+        if (AirPlayPersistence.loadMainBufferedAudio(this)) experimentLog(ExperimentKeys.BUFFERED_MUSIC, "offered")
         if (AirPlayPersistence.loadSpeechWithout8And16Khz(this)) {
             experimentLog(ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "offered without 8 and 16 kHz")
         }
     }
 
     private fun experimentLog(key: String, event: String) = appendLog(ExperimentKeys.line(key, event))
-
-    /** Car Bluetooth audio: shows whether the iPhone keeps A2DP/HFP with the car now and once CarPlay runs. */
-    private fun logCarBluetoothAudio() {
-        appendLog("Car Bluetooth audio: on; CarPlay audio not offered")
-        val adapter = runCatching { getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: android.bluetooth.BluetoothAdapter.getDefaultAdapter() }.getOrNull()
-            ?: return appendLog("Car Bluetooth audio: no Bluetooth adapter")
-        fun probe(moment: String) {
-            for ((name, profile) in listOf("A2DP" to android.bluetooth.BluetoothProfile.A2DP,
-                    "HFP" to android.bluetooth.BluetoothProfile.HEADSET)) {
-                runCatching {
-                    adapter.getProfileProxy(applicationContext, object : android.bluetooth.BluetoothProfile.ServiceListener {
-                        override fun onServiceConnected(id: Int, proxy: android.bluetooth.BluetoothProfile) {
-                            val devices = runCatching { proxy.connectedDevices.map { it.name ?: "?" } }
-                                .getOrElse { listOf("unreadable:${it.javaClass.simpleName}") }
-                            appendLog("Car Bluetooth audio: $moment $name connected=$devices")
-                            adapter.closeProfileProxy(id, proxy)
-                        }
-                        override fun onServiceDisconnected(id: Int) = Unit
-                    }, profile)
-                }.onFailure { appendLog("Car Bluetooth audio: $moment $name unavailable ${it.javaClass.simpleName}") }
-            }
-        }
-        probe("start")
-        mainHandler.postDelayed({ if (!isDestroyed) probe("after30s") }, 30_000L)
-    }
 
     private fun loadAirPlayIcon(): AirPlayIcon {
         val customBytes = try {
@@ -5269,7 +5201,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (!backgroundSessionMatchesView(snapshot.sink.videoPacingEnabled, smoothVideo)) {
             appendLog("Background session smooth video=${snapshot.sink.videoPacingEnabled} differs from this view; " +
                 "stopping it instead of adopting it")
-            CarPlayBackgroundSession.stop { mainHandler.post { if (!isDestroyed) maybeStartCarPlay() } }
+            CarPlayBackgroundSession.stop("smooth video differs from this window") {
+                mainHandler.post { if (!isDestroyed) maybeStartCarPlay() }
+            }
             return false
         }
         displayDiagnosticAttempt = DisplayDiagnosticSnapshot.currentAttempt(this)
@@ -5294,7 +5228,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         CarPlayBackgroundSession.store(snapshot.controller, snapshot.sink, snapshot.width, snapshot.height,
             this, snapshot.display) { completion ->
             runOnUiThread {
-                shutdown(false, "DiPlay disconnect", completion)
+                shutdown(false, "DiPlay disconnect: ${CarPlayBackgroundSession.stopReason}", completion)
                 finish()
             }
         }
@@ -5475,7 +5409,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         videoView?.let { updateVideoLayout(it.width, it.height) }
         CarPlayBackgroundSession.store(next, renderer, size.width, size.height, this, display) { completion ->
             runOnUiThread {
-                shutdown(terminateProcess = false, reason = "DiPlay disconnect", completion = completion)
+                shutdown(terminateProcess = false, reason = "DiPlay disconnect: ${CarPlayBackgroundSession.stopReason}",
+                    completion = completion)
                 finish()
             }
         }
@@ -5572,6 +5507,19 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun statusBarShown(): Boolean? =
         ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.statusBars())
 
+    /**
+     * The system bars as this window sees them, for the log line of a size change: on the Monjaro the
+     * window went from 1760x656 to 1920x720 and back while CarPlay ran, and the log did not say why.
+     */
+    private fun windowBarsDiagnostic(): String {
+        val insets = ViewCompat.getRootWindowInsets(window.decorView) ?: return "bars=unknown"
+        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+        return "statusBar=${insets.isVisible(WindowInsetsCompat.Type.statusBars())} " +
+            "navigationBar=${insets.isVisible(WindowInsetsCompat.Type.navigationBars())} " +
+            "barInsets=${bars.left},${bars.top},${bars.right},${bars.bottom} hideTop=$hideTopBar hideBottom=$hideBottomBar " +
+            "multiWindow=${isMultiWindowActive()}"
+    }
+
     private fun applyDisplaySize(size: DisplaySize) {
         val display = sessionDisplay
         if (display != null && applyViewArea(size, display)) return
@@ -5583,6 +5531,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             return
         }
         val previous = activeDisplaySize
+        if (previous != null) appendLog("Window ${previous.width}x${previous.height} -> ${size.width}x${size.height} " +
+            windowBarsDiagnostic())
         activeDisplaySize = size
         recordDetectedMaximum(size)
         updateResolutionMenu()
@@ -6102,6 +6052,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         sessionDisplay = null
         discardLastPicture()
         Log.i(TAG, "shutdown reason=$reason terminateProcess=$terminateProcess")
+        // Into the session log too: a window that is about to go may already have closed its own log.
+        SessionLogLines.append(applicationContext, "Session shutdown reason=$reason terminateProcess=$terminateProcess")
         teardownExecutor.execute {
             oldController?.close()
             val clean = oldController?.awaitClosed(CONTROLLER_CLOSE_TIMEOUT_MILLIS) ?: true
@@ -6114,7 +6066,11 @@ open class CarPlayHostActivity : ComponentActivity() {
             applicationContext.stopService(Intent(applicationContext, DiPlaySessionService::class.java))
             teardownExecutor.shutdown()
             mainHandler.post { completion() }
-            if (terminateProcess) Process.killProcess(Process.myPid())
+            if (terminateProcess) {
+                // Bonjour says goodbye on a thread of its own; let the iPhone hear it before the process ends.
+                CarPlayBonjour.awaitPreviousClose()
+                Process.killProcess(Process.myPid())
+            }
         }
     }
 
@@ -6687,11 +6643,6 @@ open class CarPlayHostActivity : ComponentActivity() {
             )
         }
         sessionLog = activeLog
-        if (AirPlayPersistence.loadCarPlaySameTask(this)) {
-            activeLog.append(formattedLogLine(ExperimentKeys.line(ExperimentKeys.SAME_TASK,
-                if (this is SameTaskCarPlayHostActivity) "applied: CarPlay runs in DiPlay's task"
-                else "fallback: this CarPlay window has a task of its own"), System.currentTimeMillis()))
-        }
         // Which experiments this window runs with; switches made while it is open follow in the same log.
         runCatching { activeLog.append(formattedLogLine(ExperimentLog.activeLine(this, CarMake.current(this)),
             System.currentTimeMillis())) }
@@ -6725,22 +6676,11 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     private fun applyFullscreenMode() {
         val multiWindow = isMultiWindowActive()
-        if (harmanFullscreenEnabled) {
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            // The OEM-specific bit must be written last: the standard insets controller does not preserve it.
-            HarmanFullscreenCompat.apply(window)
-            harmanFullscreenApplied = true
-            return
-        }
-        if (harmanFullscreenApplied) {
-            HarmanFullscreenCompat.clear(window)
-            harmanFullscreenApplied = false
-        }
         val hideTop = hideTopBar && !multiWindow
         val hideBottom = hideBottomBar && !multiWindow
         WindowCompat.setDecorFitsSystemWindows(window, !(hideTop && hideBottom))
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        val peek = temporarySystemBarsVisible && !multiWindow && !harmanFullscreenEnabled
+        val peek = temporarySystemBarsVisible && !multiWindow
         if (hideTop && !peek) {
             controller.hide(WindowInsetsCompat.Type.statusBars())
         } else {
@@ -6758,7 +6698,7 @@ open class CarPlayHostActivity : ComponentActivity() {
     /** Temporary reveal without persisting bar visibility or changing AirPlay's negotiated size. */
     private fun showTemporarySystemBars(): Boolean {
         if (!temporarySystemBarsEnabled || gestureFingerCount == 0 || menuOpen ||
-            harmanFullscreenEnabled || isMultiWindowActive() || (!hideTopBar && !hideBottomBar)) {
+            isMultiWindowActive() || (!hideTopBar && !hideBottomBar)) {
             return false
         }
         mainHandler.removeCallbacks(hideTemporarySystemBars)
@@ -6929,12 +6869,16 @@ internal object CarPlayBackgroundSession {
         stopWaiters.clear()
     }
 
-    fun stop(completion: () -> Unit = {}) {
+    /** Why the last stop was asked for, for the session log: what the driver did, or what DiPlay did by itself. */
+    @Volatile var stopReason: String = "unspecified"
+        private set
+
+    fun stop(reason: String = "unspecified", completion: () -> Unit = {}) {
         val action: (((() -> Unit)) -> Unit)?
         synchronized(this) {
             if (stopping) { stopWaiters.add(completion); return }
             action = stopAction
-            if (action != null) { stopping = true; stopWaiters.add(completion) }
+            if (action != null) { stopping = true; stopReason = reason; stopWaiters.add(completion) }
         }
         if (action == null) { completion(); return }
         action.invoke {

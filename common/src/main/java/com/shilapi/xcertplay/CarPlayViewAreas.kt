@@ -192,6 +192,26 @@ class CarPlayViewAreas private constructor(
  * does not change, so the next connection declares an area of exactly that shape.
  */
 object SplitScreenSettings {
+    /**
+     * CarPlay's full window on a landscape and on a portrait screen, from the window now and the screen in the
+     * same orientation. System bars keep their screen edges when the screen turns (a head unit's navigation bar
+     * stays at the bottom), so the other window loses the same width and height to them, not the swapped amounts.
+     * Without a known screen size, the other window is the turned one.
+     */
+    internal fun turnedWindows(
+        windowWidth: Int,
+        windowHeight: Int,
+        screenWidth: Int,
+        screenHeight: Int,
+    ): Pair<Pair<Int, Int>, Pair<Int, Int>> {
+        val known = screenWidth >= windowWidth && screenHeight >= windowHeight && windowWidth > 0 && windowHeight > 0
+        val barsWidth = if (known) screenWidth - windowWidth else 0
+        val barsHeight = if (known) screenHeight - windowHeight else 0
+        val other = if (known) (screenHeight - barsWidth) to (screenWidth - barsHeight) else windowHeight to windowWidth
+        val now = windowWidth to windowHeight
+        return if (windowWidth >= windowHeight) now to other else other to now
+    }
+
     private const val PREFS = "diplay_split_screen"
     private const val KEY_ENABLED = "enabled"
 

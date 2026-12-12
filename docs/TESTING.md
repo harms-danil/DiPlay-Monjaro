@@ -49,7 +49,7 @@ Include head-unit model, DiLink/Android, iPhone/iOS, wired/wireless, app version
 
 ## Wireless and USB car data
 
-- On wireless, with **Report location to iPhone** on, confirm the Bluetooth bootstrap identifies with `location=false vehicleStatus=false`, then the Wi-Fi tunnel receives its own `start-location-information` before its first `location-information`. There must be no location output on Bluetooth and no unsolicited continuation from it.
+- On wireless, with **Use the car’s GPS in CarPlay** on, confirm the Bluetooth bootstrap identifies with `location=false vehicleStatus=false`, then the Wi-Fi tunnel receives its own `start-location-information` before its first `location-information`. There must be no location output on Bluetooth and no unsolicited continuation from it.
 - On USB, start a fresh wired session rather than plugging into an already active wireless session. Confirm the USB iAP2 link receives StartLocationInformation and carries all location updates itself.
 - With **Car battery for the iPhone** on, confirm on wireless that the Bluetooth bootstrap does not advertise Vehicle Status and that the Wi-Fi tunnel receives its own `0xa100 start-vehicle-status` before sending `0xa101 vehicle-status`. On USB, the single wired iAP2 link must receive `0xa100` and send `0xa101`. A missing or stale battery reading must leave Vehicle Status undeclared rather than sending invented values.
 
@@ -68,7 +68,7 @@ In the diagnostic report, the next `Starting CarPlay controller at` and `Display
 
 ## Location reporting
 
-With the car parked, open **Settings → Location → Report location to iPhone**.
+With the car parked, open **Settings → Location → Use the car’s GPS in CarPlay**.
 
 - On a fresh installation, the switch is off. Enabling it requests precise location if needed; denying the request or granting only approximate location leaves it off.
 - Grant precise location, enable the switch, then reopen Settings to confirm the saved state. With no connection running, the setting applies to the next connection.

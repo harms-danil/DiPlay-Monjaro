@@ -130,10 +130,11 @@ class NightModeSettingsTest {
         assertEquals(activity.getString(R.string.carplay_night_schedule_same_time), ShadowToast.getTextOfLatestToast())
     }
 
-    @Test fun overviewRendersEverySavedAppearanceWithItsMatchingChoice() {
+    // Set once, so it lives on the Display page only, not in quick settings.
+    @Test fun displayRendersEverySavedAppearanceWithItsMatchingChoice() {
         for (mode in CarPlayNightMode.entries) {
             AirPlayPersistence.saveCarPlayNightMode(activity, mode)
-            renderOverview()
+            renderSettings()
 
             assertEquals(appearanceSummary(mode), button(R.string.carplay_night_mode).text.toString())
             button(R.string.carplay_night_mode).performClick()
@@ -147,11 +148,11 @@ class NightModeSettingsTest {
         }
     }
 
-    @Test fun choosingScheduledAppearanceFromOverviewKeepsTheDisplaySchedule() {
+    @Test fun choosingScheduledAppearanceKeepsTheSavedSchedule() {
         val schedule = CarPlayNightSchedule(20 * 60 + 15, 5 * 60 + 45)
         AirPlayPersistence.saveCarPlayNightSchedule(activity, schedule)
         AirPlayPersistence.saveCarPlayNightMode(activity, CarPlayNightMode.SYSTEM)
-        renderOverview()
+        renderSettings()
 
         val dialog = selectMode(CarPlayNightMode.SCHEDULE)
         assertEquals(activity.getString(R.string.carplay_night_schedule),
@@ -162,8 +163,6 @@ class NightModeSettingsTest {
         assertEquals(CarPlayNightMode.SCHEDULE, AirPlayPersistence.loadCarPlayNightMode(activity))
         assertEquals(schedule, AirPlayPersistence.loadCarPlayNightSchedule(activity))
         assertEquals(appearanceSummary(CarPlayNightMode.SCHEDULE), button(R.string.carplay_night_mode).text.toString())
-        renderSettings()
-        assertEquals(appearanceSummary(CarPlayNightMode.SCHEDULE), button(R.string.carplay_night_mode).text.toString())
         assertScheduleVisible(true)
         assertTrue(button(R.string.carplay_night_start).text.toString().endsWith("20:15"))
         assertTrue(button(R.string.carplay_night_end).text.toString().endsWith("05:45"))
@@ -172,6 +171,7 @@ class NightModeSettingsTest {
     @Test fun searchingSettingsWithScheduledAppearanceKeepsTheSavedMode() {
         AirPlayPersistence.saveCarPlayNightMode(activity, CarPlayNightMode.SCHEDULE)
         renderOverview()
+        ReflectionHelpers.setField(activity, "settingsCategory", SettingsCategory.DISPLAY)
 
         val index = ReflectionHelpers.callInstanceMethod<List<DiPlayActivity.SettingsSearchResult>>(
             activity, "buildSettingsSearchIndex")

@@ -15,14 +15,11 @@
     <string name="settings_call_music_pause_short">Pauses the music during a call and plays it again afterwards.</string>
     <string name="settings_call_speakerphone_short">For a phone or tablet used as the head unit: calls on the loudspeaker.</string>
     <string name="settings_call_voice_filter_short">Cuts bass in calls. From the next connection.</string>
-    <string name="settings_car_bluetooth_audio_short">All CarPlay sound goes over the car\'s Bluetooth. Reconnects CarPlay.</string>
     <string name="settings_car_button_short">An icon in CarPlay that takes you back to the car. From the next connection.</string>
     <string name="settings_car_hotspot_config_short">Takes the hotspot details from the car, so you type nothing.</string>
     <string name="settings_car_hotspot_scan_pause_short">No network scans during CarPlay, so music has no gaps. From the next connection.</string>
     <string name="settings_carplay_call_keys_short">Wheel keys answer and decline CarPlay calls.</string>
     <string name="settings_carplay_dock_short">Where CarPlay shows apps and the clock. Automatic applies after a reconnect.</string>
-    <string name="settings_carplay_rotation_short">Turn the screen without reconnecting CarPlay. From the next connection.</string>
-    <string name="settings_carplay_same_task_short">CarPlay opens in DiPlay\'s window, for launchers with cards or windows.</string>
     <string name="settings_center_map_auto_hide_short">Hides the card in players, the camera and settings.</string>
     <string name="settings_center_map_card_short">The dashboard map as a home-screen card while DiPlay is in the background.</string>
     <string name="settings_center_map_card_virtual_short">The map as a card on the centre screen; pinch to zoom.</string>
@@ -37,10 +34,6 @@
     <string name="settings_external_controller_short">A Bluetooth keyboard or remote controls CarPlay like the car\'s knob.</string>
     <string name="settings_force_full_settings_short">The category sidebar in Settings on a landscape screen.</string>
     <string name="settings_fps_counter_short">Shows the frame rate and decode time in a corner of CarPlay.</string>
-    <string name="settings_harman_fullscreen_short">CarPlay also takes the Harman side panel. The next time CarPlay opens.</string>
-    <string name="settings_head_unit_adb_short">With network ADB, DiPlay sets up its own permissions. CarPlay works without it.</string>
-    <string name="settings_hotspot_join_short">For Android 13+ and a 5 GHz-only car hotspot. Needs local ADB.</string>
-    <string name="settings_hotspot_root_read_short">Takes the car hotspot\'s name and password through root. From the next connection.</string>
     <string name="settings_hud_map_auto_short">Opens the map on the HUD by itself during a route. Applies at once.</string>
     <string name="settings_hud_map_mode_short">The SRC key opens the map on the HUD, not the cluster. From the next connection.</string>
     <string name="settings_interface_size_short">The size of DiPlay\'s text and controls. CarPlay does not change.</string>
@@ -48,7 +41,7 @@
     <string name="settings_low_latency_decoder_short">Less video delay on Qualcomm. From the next connection.</string>
     <string name="settings_mconfig_commands_short">A wheel key or gesture in MConfig+ controls CarPlay.</string>
     <string name="settings_media_audio_focus_short">CarPlay music takes audio focus. From the next connection.</string>
-    <string name="settings_mfi_target_short">USB/CH341 only with a CH341 adapter. From the next connection.</string>
+    <string name="settings_mfi_target_short">The CH341 adapter only while it is plugged in. From the next connection.</string>
     <string name="settings_mtk_decoder_tuning_short">Less video delay on MTK decoders. From the next connection.</string>
     <string name="settings_nav_channel_short">0 is automatic. Tap a value to hear it. After a reconnect.</string>
     <string name="settings_navigation_attenuation_short">Quieter CarPlay navigation prompts only. Applies at once.</string>
@@ -58,7 +51,6 @@
     <string name="settings_phone_audio_route_apps_short">The same for WhatsApp, Telegram and Zoom calls.</string>
     <string name="settings_phone_audio_route_short">CarPlay calls use the car\'s phone mode and its echo cancellation.</string>
     <string name="settings_screen_gestures_short">Your own actions for swipes and hold on the CarPlay screen.</string>
-    <string name="settings_side_panel_short">A DiPlay panel next to CarPlay: clock and battery. From the next connection.</string>
     <string name="settings_smooth_video_short">Smoother scrolling, but touches respond a little later. Reconnects CarPlay.</string>
     <string name="settings_speech_without_low_rates_short">Clearer prompts and Siri over USB, without 8 kHz. Reconnects CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay fills a split-screen window without black bars. From the next connection.</string>

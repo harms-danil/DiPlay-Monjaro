@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
 /**
- * exp hotspot_root_read: a wireless connection waits for the read. An iPhone plugged in meanwhile opens the host
+ * Car hotspot root read: a wireless connection waits for the read. An iPhone plugged in meanwhile opens the host
  * at once and stores its session only after the permissions; the wireless connection must not replace it.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -41,7 +41,6 @@ class CarHotspotRootConnectTest {
         AirPlayPersistence.saveManualHotspotSsid(context, "Car 5G")
         AirPlayPersistence.saveManualHotspotPassphrase(context, "12345678")
         DiPlayPreferences.savePhone(context, "00:11:22:33:44:55", "iPhone")
-        CarHotspotRootSync.setEnabled(context, true)
     }
 
     @After fun tearDown() {
@@ -52,7 +51,7 @@ class CarHotspotRootConnectTest {
     }
 
     private fun clearSettings() {
-        for (name in listOf("diplay", "xcertplay_airplay", "diplay_car_hotspot", "diplay_hotspot_root_read")) {
+        for (name in listOf("diplay", "xcertplay_airplay", "diplay_car_hotspot")) {
             context.getSharedPreferences(name, 0).edit().clear().commit()
         }
     }

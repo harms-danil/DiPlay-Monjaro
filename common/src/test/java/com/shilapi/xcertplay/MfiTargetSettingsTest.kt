@@ -46,9 +46,32 @@ class MfiTargetSettingsTest {
         CarPlayBackgroundSession.clear()
     }
 
-    @Test fun connectionSettingsSwitchFromCh341BackToLocalWithoutConnecting() {
+    @Test fun connectionSetupOffersTheBuiltInCertificateWhileTheCh341IsMissing() {
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.USB_CH341)
-        renderConnection()
+        render(SettingsCategory.CONNECTION)
+        assertTrue(views(page).filterIsInstance<TextView>().any { it.text == activity.getString(R.string.settings_mfi_ch341_missing) })
+        views(page).filterIsInstance<Button>().single { it.text == activity.getString(R.string.settings_mfi_use_built_in) }.performClick()
+
+        assertEquals(MfiTarget.LOCAL, AirPlayPersistence.loadMfiTarget(activity))
+        render(SettingsCategory.CONNECTION)
+        assertTrue(views(page).filterIsInstance<TextView>().none { it.text == activity.getString(R.string.settings_mfi_ch341_missing) })
+    }
+
+    @Test fun theBuiltInCertificateWithoutAnAdapterShowsNoChoice() {
+        AirPlayPersistence.saveMfiTarget(activity, MfiTarget.LOCAL)
+        render(SettingsCategory.ADVANCED)
+        assertTrue(views(page).filterIsInstance<Button>().none {
+            it.text.startsWith(activity.getString(R.string.mfi_certificate_signing_target))
+        })
+        render(SettingsCategory.CONNECTION)
+        assertTrue(views(page).filterIsInstance<Button>().none {
+            it.text.startsWith(activity.getString(R.string.mfi_certificate_signing_target))
+        })
+    }
+
+    @Test fun advancedSwitchesFromCh341BackToBuiltInWithoutConnecting() {
+        AirPlayPersistence.saveMfiTarget(activity, MfiTarget.USB_CH341)
+        render(SettingsCategory.ADVANCED)
         assertEquals("${activity.getString(R.string.mfi_certificate_signing_target)} · ${activity.getString(R.string.usb_ch341)}",
             targetButton().text.toString())
         assertTrue(views(page).filterIsInstance<TextView>().any {
@@ -63,13 +86,16 @@ class MfiTargetSettingsTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(MfiTarget.LOCAL, AirPlayPersistence.loadMfiTarget(activity))
-        assertEquals("${activity.getString(R.string.mfi_certificate_signing_target)} · ${activity.getString(R.string.local_offline)}",
-            targetButton().text.toString())
+        // No adapter plugged in: once on the built-in certificate, the choice is not needed any more.
+        page = ReflectionHelpers.getField<ScrollView>(activity, "rootScroll").getChildAt(0) as LinearLayout
+        assertTrue(views(page).filterIsInstance<Button>().none {
+            it.text.startsWith(activity.getString(R.string.mfi_certificate_signing_target))
+        })
     }
 
     @Test fun expertTargetsSetOutsideTheTwoChoicesAreNotOverwritten() {
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.REMOTE)
-        renderConnection()
+        render(SettingsCategory.ADVANCED)
 
         assertTrue(views(page).filterIsInstance<Button>().none {
             it.text.startsWith(activity.getString(R.string.mfi_certificate_signing_target))
@@ -77,9 +103,9 @@ class MfiTargetSettingsTest {
         assertEquals(MfiTarget.REMOTE, AirPlayPersistence.loadMfiTarget(activity))
     }
 
-    private fun renderConnection() {
+    private fun render(category: SettingsCategory) {
         ReflectionHelpers.setField(activity, "page", "settings")
-        ReflectionHelpers.setField(activity, "settingsCategory", SettingsCategory.CONNECTION)
+        ReflectionHelpers.setField(activity, "settingsCategory", category)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "render")
         page = ReflectionHelpers.getField<ScrollView>(activity, "rootScroll").getChildAt(0) as LinearLayout
     }

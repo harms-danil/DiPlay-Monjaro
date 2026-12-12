@@ -17,11 +17,11 @@ class BootReceiver : BroadcastReceiver() {
         if (!launchEnabled) return
         if (EarlyStart.enabled(context)) {
             if (EarlyStart.launchedThisBoot(context)) {
-                ExperimentLog.event(context, ExperimentKeys.EARLY_START, "fallback skipped, already launched")
+                EarlyStart.log(context, "fallback skipped, already launched")
                 StartupDiagnosticSnapshot.earlyStartLaunched(context)
                 return
             }
-            ExperimentLog.event(context, ExperimentKeys.EARLY_START, "fallback boot_completed")
+            EarlyStart.log(context, "fallback boot_completed")
         }
         // Early start's listener can connect later in this boot (access granted, process restarted after Exit):
         // it must not open DiPlay again.

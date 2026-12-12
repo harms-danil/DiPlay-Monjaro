@@ -59,28 +59,16 @@ internal object Experiments {
     ) = Experiment(key, title, group, load, save, available)
 
     val all: List<Experiment> = listOf(
-        // Both work on the car's own hotspot, the only mode that uses its saved details.
-        Experiment(Key.HOTSPOT_JOIN, R.string.hotspot_join_title, ExperimentGroup.CONNECTION, state = null,
-            available = ::carHotspot),
+        // Works on the car's own hotspot, the only mode that uses its saved details.
         switch(Key.HOTSPOT_IMPORT, R.string.settings_car_hotspot_config_title, ExperimentGroup.CONNECTION,
             CarHotspotSettings::configWrite, CarHotspotSettings::setConfigWrite,
             available = { carHotspot(it) && com.shilapi.xcertplay.network.CarHotspotConfigWrite.supported() }),
-        switch(Key.HOTSPOT_ROOT_READ, R.string.settings_hotspot_root_read_title, ExperimentGroup.CONNECTION,
-            CarHotspotRootSync::enabled, CarHotspotRootSync::setEnabled, available = { CarHotspotRootSync.available(it) }),
         Experiment(Key.WIFI_SINGLE_CHANNEL, R.string.settings_wifi_single_channel_title, ExperimentGroup.CONNECTION,
             state = null),
         Experiment(Key.BOOT_REPAIR, R.string.boot_start_repair, ExperimentGroup.CONNECTION, state = null),
-        switch(Key.EARLY_START, R.string.settings_early_start_title, ExperimentGroup.CONNECTION,
-            EarlyStart::enabled, EarlyStart::setEnabled),
 
         switch(Key.SCREEN_GESTURES, R.string.settings_screen_gestures_title, ExperimentGroup.DISPLAY,
             ScreenGestureSettings::enabled, ScreenGestureSettings::setEnabled),
-        switch(Key.HARMAN_FULLSCREEN, R.string.settings_harman_fullscreen_experimental, ExperimentGroup.DISPLAY,
-            AirPlayPersistence::loadHarmanFullscreen, AirPlayPersistence::saveHarmanFullscreen),
-        switch(Key.SAME_TASK, R.string.settings_carplay_same_task, ExperimentGroup.DISPLAY,
-            AirPlayPersistence::loadCarPlaySameTask, AirPlayPersistence::saveCarPlaySameTask),
-        switch(Key.SIDE_PANEL, R.string.side_panel, ExperimentGroup.DISPLAY,
-            SidePanelSettings::enabled, SidePanelSettings::setEnabled),
         switch(Key.SMOOTH_VIDEO, R.string.smooth_video, ExperimentGroup.DISPLAY,
             AirPlayPersistence::loadSmoothVideo, AirPlayPersistence::saveSmoothVideo),
         switch(Key.DIRECT_VIDEO_OUTPUT, R.string.settings_direct_video_output, ExperimentGroup.DISPLAY,
@@ -97,8 +85,6 @@ internal object Experiments {
             AirPlayPersistence::loadSpeechWithout8And16Khz, AirPlayPersistence::saveSpeechWithout8And16Khz),
         switch(Key.CALL_AT_CALL_RATE, R.string.settings_call_at_call_rate, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadCallAtCallRate, AirPlayPersistence::saveCallAtCallRate),
-        switch(Key.CAR_BLUETOOTH_AUDIO, R.string.settings_car_bluetooth_audio, ExperimentGroup.AUDIO,
-            AirPlayPersistence::loadCarBluetoothAudio, AirPlayPersistence::saveCarBluetoothAudio),
         switch(Key.ECHO_CANCELLATION, R.string.call_echo_cancellation, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadCallEchoCancellation, AirPlayPersistence::saveCallEchoCancellation),
         switch(Key.VOICE_FILTER, R.string.call_voice_filter, ExperimentGroup.AUDIO,

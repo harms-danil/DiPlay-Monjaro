@@ -10,11 +10,13 @@ import com.shilapi.xcertplay.adb.LocalAdb
  * iPhone's hotspot. It sets `gWlanMccToSccSwitchMode` from 0 to 3 ("force SCC without disconnection") in the
  * QCA6174 driver configuration on `/vendor`, after a check, with the original kept as `.bak`.
  *
- * Opt-in from Settings only: it needs the approved local ADB and root on the head unit, and a reboot.
+ * On by default: DiPlay makes the change once by itself when the check offers it (WifiSingleChannelDefault
+ * in :common); Settings can check, change and restore. It needs the approved local ADB and root on the
+ * head unit, and a reboot.
  * The check refuses a `/vendor` that dm-verity protects, where a changed file could stop the car booting.
  */
 object WifiSingleChannel {
-    internal val FILES = listOf(
+    val FILES = listOf(
         "/vendor/etc/wifi/qca6174/WCNSS_qcom_cfg.ini",
         "/vendor/firmware/wlan/qca_cld/qca6174/WCNSS_qcom_cfg.ini",
     )

@@ -9,7 +9,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.shilapi.xcertplay.host.R
 
 /**
- * Experiment early_start: DiPlay opens right after the head unit boots, before `BOOT_COMPLETED` reaches it.
+ * Early start: DiPlay opens right after the head unit boots, before `BOOT_COMPLETED` reaches it. Out of
+ * Experiments since 1.2.0: its switch shows under "Open after the car starts" while that is on.
  * Android binds a notification listener that has access as soon as the system is up, while the boot
  * broadcast still waits behind every other app's receivers. [EarlyStartListener] reads no notifications;
  * it only opens DiPlay, and only when "Start on boot" is on, within [WINDOW_MILLIS] of the boot and once
@@ -55,6 +56,9 @@ object EarlyStart {
 
     fun listener(context: Context): ComponentName = ComponentName(context, EarlyStartListener::class.java)
 
+    /** One session log line, as `exp early_start:` lines read before 1.2.0. */
+    fun log(context: Context, event: String) = SessionLogLines.append(context, "Early start: $event")
+
     /** The switch's long description; it names the boot setting it works with as Settings shows it. */
     fun description(context: Context): String =
         context.getString(R.string.settings_early_start_description, context.getString(R.string.open_after_the_car_starts))
@@ -65,7 +69,7 @@ object EarlyStart {
                 launchedThisBoot(context))) return
         val launched = launchDiPlayAtBoot(context)
         if (launched) markLaunched(context)
-        ExperimentLog.event(context, ExperimentKeys.EARLY_START,
+        log(context,
             if (launched) "applied: launch ${sinceBootMillis / 1000} s after boot" else "error: launch failed, boot_completed will try")
     }
 }

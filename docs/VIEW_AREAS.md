@@ -17,7 +17,7 @@ DiPlay declares:
 
 | Settings | Areas |
 |---|---|
-| Automatic dock, no split screen | the whole screen as one area (as before) |
+| Automatic dock, no split screen | before 1.2.0: the whole screen as one area; since 1.2.0 the side panel's areas with the dock on the driver's side (landscape) or the bottom (portrait) |
 | Fixed dock | the whole screen once per edge (driver's side, bottom) |
 | Split screen | the above, plus an area the size of DiPlay's split-screen window, once per dock edge |
 
@@ -25,21 +25,11 @@ Moving the dock between the fixed edges switches to the same kind of area with t
 
 The split-screen window is remembered per screen orientation as a fraction of the full window. BYD shows its status and navigation bars in split screen, so DiPlay's window is smaller than half the screen (on a Tang 1270×1208 of 2560×1440, or 1440×1154 of 1440×2560 when split top and bottom). The first time, DiPlay uses half the screen and learns the real size; from the next connection the area matches exactly. A session that starts while DiPlay is already in split screen sizes its canvas to that window and keeps one area.
 
-With any second area declared, CarPlay with an Automatic dock puts the dock at the bottom; choose Driver's side to keep it there.
+With any second area declared, CarPlay with an Automatic dock puts the dock at the bottom. Since 1.2.0 the side panel always declares a second area, so DiPlay declares an Automatic dock as the driver's side on a landscape screen and the bottom on a portrait one: where CarPlay put it with one area.
 
 ## Turning screen
 
-The stream's size is fixed for a session, so a screen that turns from 2560×1440 to 1440×2560 normally means a new connection. With the setting on, DiPlay asks for a square canvas instead, with the screen's two orientations as view areas anchored at its top-left corner:
-
-- a landscape area across the top (for example 2560×1440 of 2560×2560);
-- a portrait area down the left (1440×2560).
-
-When the screen turns, DiPlay moves CarPlay to the other area and lays out the canvas so it fills the window, without reconnecting. Split-screen areas for each orientation and the dock edges combine with it.
-
-- **Pixel density:** the square keeps the plain canvas's density, so CarPlay's scale (and the "CarPlay size" setting) is the same in both orientations.
-- **Safe area:** the custom safe area does not apply to the square.
-- **Cost:** a square is heavier to encode and decode. "Sharper" asks for the screen's long side (as large as the selected decoder takes). "Smoother" caps it at 1920: on a Tang, 2560 ran at about 30–40 frames per second, 1920 at up to 60, with a slightly softer picture. An unsupported default hardware decoder keeps the plain canvas; another decoder's capability cannot silently force software decoding. An explicitly selected software HEVC decoder is checked instead when that existing option is enabled.
-- **Starting in split screen:** a session that starts there keeps the plain canvas.
+Removed in 1.2.0: the square canvas that let CarPlay turn with the screen without reconnecting. A screen that turns now starts a new connection.
 
 ## Tested
 

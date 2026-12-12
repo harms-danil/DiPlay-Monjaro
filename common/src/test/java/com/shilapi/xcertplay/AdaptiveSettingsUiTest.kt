@@ -296,7 +296,35 @@ class AdaptiveSettingsUiTest {
 
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_choose_iphone_title) })
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_choose_iphone_action) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.ready) })
+        assertFalse(texts(screen).any { it.text == screen.getString(R.string.settings_ready_to_connect) })
+    }
+
+    @Test fun readinessFollowsTheDefaultConnectionAndOffersToConnect() {
+        // Last used was USB, but the driver chose wireless as the default: the card speaks of wireless.
+        AirPlayPersistence.saveWirelessEnabled(context, false)
+        DiPlayPreferences.saveDefaultConnectionMode(context, DefaultConnectionMode.WIRELESS)
+        AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.WIFI_P2P)
+        DiPlayPreferences.savePhone(context, "AA:BB:CC:DD:EE:FF", "My iPhone")
+        val screen = openSettings()
+        ReflectionHelpers.setField(screen, "setupError", null)
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+
+        val shown = texts(screen).map { it.text.toString() }.toList()
+        assertTrue(shown.toString(), screen.getString(R.string.settings_ready_to_connect) in shown)
+        assertTrue(shown.toString(), screen.getString(R.string.settings_ready_wireless, "My iPhone") in shown)
+        assertFalse(shown.toString(), screen.getString(R.string.settings_ready_usb) in shown)
+        assertTrue(shown.toString(), screen.getString(R.string.connect_phone) in shown)
+    }
+
+    @Test fun readinessForUsbSaysTheCableStartsCarPlay() {
+        DiPlayPreferences.saveDefaultConnectionMode(context, DefaultConnectionMode.USB)
+        val screen = openSettings()
+        ReflectionHelpers.setField(screen, "setupError", null)
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+
+        val shown = texts(screen).map { it.text.toString() }.toList()
+        assertTrue(shown.toString(), screen.getString(R.string.settings_ready_to_connect) in shown)
+        assertTrue(shown.toString(), screen.getString(R.string.settings_ready_usb) in shown)
     }
 
     @Test fun chosenPhoneWithMissingManualHotspotOffersConnectionSetup() {
@@ -308,7 +336,7 @@ class AdaptiveSettingsUiTest {
         ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
 
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.setup_needs_attention) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.ready) })
+        assertFalse(texts(screen).any { it.text == screen.getString(R.string.settings_ready_to_connect) })
         texts(screen).single { it.text == screen.getString(R.string.open_connection_setup) }.performClick()
         assertEquals("connection", ReflectionHelpers.getField<String>(screen, "page"))
         screen.onBackPressedDispatcher.onBackPressed()
@@ -347,6 +375,38 @@ class AdaptiveSettingsUiTest {
 
         assertEquals(SettingsCategory.DISPLAY, ReflectionHelpers.getField<SettingsCategory>(screen, "settingsCategory"))
         assertTrue(texts(screen).any { it.text.startsWith(screen.getString(R.string.frame_rate) + " · ") })
+    }
+
+    @Test fun theConnectionPageFoldsUsbAndSearchOpensIt() {
+        val screen = openSettings()
+        val title = screen.getString(R.string.settings_usb_charging)
+        fun usbCharging() = texts(screen).first { it.text.startsWith("$title · ") }
+        fun shown(view: View) = generateSequence(view) { it.parent as? View }.all { it.visibility == View.VISIBLE }
+        val index = ReflectionHelpers.callInstanceMethod<List<Any>>(screen, "buildSettingsSearchIndex")
+        val results = ReflectionHelpers.callInstanceMethod<List<Any>>(screen, "searchSettings",
+            ReflectionHelpers.ClassParameter(List::class.java, index),
+            ReflectionHelpers.ClassParameter(String::class.java, title))
+        val charging = results.single { ReflectionHelpers.getField<String>(it, "title") == title }
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSettingsCategory",
+            ReflectionHelpers.ClassParameter(SettingsCategory::class.java, SettingsCategory.CONNECTION))
+        // Wireless is open, USB folded: its controls are there but hidden.
+        assertTrue(shown(texts(screen).first { it.text == screen.getString(R.string.connect_when_iphone_bluetooth_connects) }))
+        assertFalse(shown(usbCharging()))
+
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSearchResult",
+            ReflectionHelpers.ClassParameter(charging.javaClass, charging))
+
+        assertEquals(SettingsCategory.CONNECTION, ReflectionHelpers.getField<SettingsCategory>(screen, "settingsCategory"))
+        assertTrue(shown(usbCharging()))
+        // The result is looked up in the page on screen, not in the one the group's opening replaced.
+        screen.window.decorView.measure(
+            View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY))
+        screen.window.decorView.layout(0, 0, 1000, 700)
+        shadowOf(Looper.getMainLooper()).idle()
+        val scroll = ReflectionHelpers.getField<View>(screen, "rootScroll")
+        assertTrue(generateSequence<View>(usbCharging()) { it.parent as? View }.any { it === scroll })
+        assertTrue(generateSequence<View>(usbCharging()) { it.parent as? View }.any { it.isPressed })
     }
 
     @Test fun searchFindsASliderAndOpensItsCategory() {
@@ -668,16 +728,20 @@ class AdaptiveSettingsUiTest {
         assertEquals(true, fullScreen.isChecked)
     }
 
-    @Test fun quickSettingsOfferOpeningAfterTheCarStartsAndNotLocation() {
+    @Test fun quickSettingsOfferTheConnectionModeAndGuidanceVolume() {
         AirPlayPersistence.saveAutoStartOnBoot(context, false)
         val screen = openSettings()
+        val shown = texts(screen).map { it.text.toString() }.toList()
+        assertTrue(shown.toString(), shown.any { it.startsWith(screen.getString(R.string.default_connection_mode) + " · ") })
+        assertTrue(shown.toString(), screen.getString(R.string.settings_navigation_attenuation) in shown)
+        // Set once: CarPlay's day/night look and the car's GPS stay on their pages.
+        assertFalse(shown.toString(), shown.any { it.startsWith(screen.getString(R.string.carplay_night_mode) + " · ") })
         val switches = descendants(screen.window.decorView).filterIsInstance<Switch>().toList()
         assertTrue(switches.none { it.contentDescription == screen.getString(R.string.report_location_to_iphone) })
         val openAfterStart = switches.single { it.contentDescription == screen.getString(R.string.open_after_the_car_starts) }
 
         // Without the manual car hotspot no ADB is needed, so the switch saves at once.
         openAfterStart.performClick()
-
         assertTrue(AirPlayPersistence.loadAutoStartOnBoot(context))
     }
 
@@ -776,17 +840,16 @@ class AdaptiveSettingsUiTest {
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wireless)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wired)) })
         // Experiments live on their own page and nowhere else.
-        listOf(R.string.main_buffered_audio, R.string.settings_car_bluetooth_audio, R.string.smooth_video,
+        listOf(R.string.main_buffered_audio, R.string.smooth_video,
             R.string.settings_direct_video_output, R.string.settings_low_latency_decoder, R.string.call_echo_cancellation,
             R.string.call_voice_filter, R.string.settings_disable_media_key_audio_focus, R.string.settings_navigation_wheel_volume,
-            R.string.side_panel, R.string.settings_carplay_same_task, R.string.settings_harman_fullscreen_experimental,
             R.string.settings_external_controller, R.string.carplay_map_on_instrument_cluster_experimental,
             R.string.boot_start_repair).forEach {
             assertTrue(text(it), text(it) in experiments)
             listOf(display, audio, vehicle, advanced, connection).forEach { page -> assertFalse(text(it), text(it) in page) }
         }
         // Rarely changed but not experimental: still in Advanced.
-        listOf(R.string.contrib_audio_home_toggle_audio_focus, R.string.split_screen_areas, R.string.carplay_rotation).forEach {
+        listOf(R.string.contrib_audio_home_toggle_audio_focus, R.string.split_screen_areas).forEach {
             assertTrue(text(it), text(it) in advanced)
             assertFalse(text(it), text(it) in experiments)
         }
@@ -800,7 +863,7 @@ class AdaptiveSettingsUiTest {
         assertFalse(audio.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(vehicle.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(advanced.any { it.startsWith(text(R.string.settings_app_appearance)) })
-        listOf(R.string.right_hand_drive, R.string.car_button_in_carplay, R.string.split_screen_areas, R.string.carplay_rotation).forEach {
+        listOf(R.string.right_hand_drive, R.string.car_button_in_carplay, R.string.split_screen_areas).forEach {
             assertFalse(text(it), text(it) in display)
         }
     }
@@ -1276,7 +1339,8 @@ class AdaptiveSettingsUiTest {
                 screen.getString(R.string.language_section_title))
         }
         assertTrue(isInside(languageDestination, categoryScroll))
-        run {
+        // With the side menu, Overview links only to Language: the menu lists the rest.
+        if (!expanded) run {
             val titles = descendants(categoryScroll).mapNotNull { it.contentDescription?.toString() }.toList()
             val vehicle = screen.getString(R.string.settings_open_category, screen.getString(R.string.settings_vehicle))
             val language = screen.getString(R.string.settings_open_category, screen.getString(R.string.language_section_title))

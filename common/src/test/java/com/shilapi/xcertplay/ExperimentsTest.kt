@@ -133,7 +133,7 @@ class ExperimentsTest {
         assertTrue(report.first(), report.first().startsWith("enabled "))
         assertTrue(report.toString(), report.any { it.startsWith("smooth_video: on, changed ") && it.endsWith("(2 min ago)") })
         assertTrue(report.toString(), report.any { it.startsWith("wifi_single_channel: action, last check → OFF at ") })
-        assertTrue(report.toString(), report.any { it == "side_panel: off, never changed" })
+        assertTrue(report.toString(), report.any { it == "screen_gestures: off, never changed" })
         assertEquals("exp active: " + Experiments.enabled(context, CarMake.GEELY).joinToString(", ") { it.key },
             ExperimentLog.activeLine(context, CarMake.GEELY))
     }

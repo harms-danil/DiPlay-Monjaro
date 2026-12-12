@@ -1528,6 +1528,13 @@ class CarPlayController(
                 return
             }
 
+            // The last session's goodbye must be out before the same name is published again.
+            val goodbyeWaitMillis = CarPlayBonjour.awaitPreviousClose()
+            if (goodbyeWaitMillis > 0) debugLog("wireless Bonjour waited ${goodbyeWaitMillis}ms for the previous goodbye")
+            if (isStaleWirelessRun(generation)) {
+                return
+            }
+
             val bonjourClient = CarPlayBonjour(
                 context = appContext,
                 config = advertisedAirPlayConfig,

@@ -26,6 +26,17 @@ class CarHotspotRootSyncTest {
         AirPlayPersistence.saveManualHotspotSecurity(app, ManualHotspotSecurity.WPA2)
     }
 
+    @Test fun aFailedReadTellsTheDriverWhatToDo() {
+        assertEquals(CarHotspotRootSync.Failure.NO_ADB, CarHotspotRootSync.failure("refused: ADB UNAUTHORIZED"))
+        assertEquals(CarHotspotRootSync.Failure.NO_ADB, CarHotspotRootSync.failure("refused: ADB timed out"))
+        assertEquals(CarHotspotRootSync.Failure.NO_ROOT, CarHotspotRootSync.failure("refused: no root (su not found)"))
+        assertEquals(CarHotspotRootSync.Failure.NO_ROOT, CarHotspotRootSync.failure("refused: no root (su refused)"))
+        assertEquals(CarHotspotRootSync.Failure.NO_HOTSPOT, CarHotspotRootSync.failure("error: softap.conf not found"))
+        assertEquals(CarHotspotRootSync.Failure.NO_HOTSPOT, CarHotspotRootSync.failure("error: softap.conf is empty"))
+        assertEquals(CarHotspotRootSync.Failure.OTHER, CarHotspotRootSync.failure("error: softap.conf damaged (odd hex)"))
+        assertEquals(CarHotspotRootSync.Failure.OTHER, CarHotspotRootSync.failure(null))
+    }
+
     @Test fun theSameDetailsChangeNothing() {
         val (result, text) = CarHotspotRootSync.apply(app,
             CarHotspotSavedCredentials("Monjaro", "12345678", ManualHotspotSecurity.WPA2))
@@ -54,12 +65,12 @@ class CarHotspotRootSyncTest {
         for (event in listOf(
             "read at launch → same as DiPlay's (via su)",
             "read before connecting → updated DiPlay's hotspot details (network, key, security) (via root)",
-            "read on switch-on → refused: ADB NOT_APPROVED",
+            "read before connecting → refused: ADB NOT_APPROVED",
             "read at launch → refused: no root (su not found)",
             "read at launch → error: softap.conf version 7 not understood (via su)",
             "read at launch → error: a secured hotspot without a key (via su)",
         )) {
-            assertNotNull(event, DiagnosticRedactor.redact(ExperimentKeys.line(ExperimentKeys.HOTSPOT_ROOT_READ, event)))
+            assertNotNull(event, DiagnosticRedactor.redact(CarHotspotRootSync.logLine(event)))
         }
     }
 
@@ -73,20 +84,17 @@ class CarHotspotRootSyncTest {
     /** The Bluetooth auto-connect is posted right after the launch read starts: it must already see the read. */
     @Test fun theLaunchReadIsReservedBeforeItsThreadStarts() {
         AirPlayPersistence.saveWirelessHotspotMode(app, WirelessHotspotMode.MANUAL)
-        CarHotspotRootSync.setEnabled(app, true)
         assertFalse(CarHotspotRootSync.reading)
         assertNotNull(CarHotspotRootSync.claimLaunchRead(app))
         assertTrue(CarHotspotRootSync.reading)
         // One launch read per process.
         assertEquals(null, CarHotspotRootSync.claimLaunchRead(app))
         CarHotspotRootSync.resetForTest()
-        CarHotspotRootSync.setEnabled(app, false)
     }
 
     /** A launch read whose thread never started would hold every wireless connection for 16 s. */
     @Test fun aClaimGivenBackStopsConnectionsWaiting() {
         AirPlayPersistence.saveWirelessHotspotMode(app, WirelessHotspotMode.MANUAL)
-        CarHotspotRootSync.setEnabled(app, true)
         val claim = CarHotspotRootSync.claimLaunchRead(app)!!
         CarHotspotRootSync.release(claim)
         assertFalse(CarHotspotRootSync.reading)
@@ -94,14 +102,5 @@ class CarHotspotRootSyncTest {
         // Still one launch read per process.
         assertEquals(null, CarHotspotRootSync.claimLaunchRead(app))
         CarHotspotRootSync.resetForTest()
-        CarHotspotRootSync.setEnabled(app, false)
-    }
-
-    @Test fun nothingRunsWhileTheSwitchIsOff() {
-        CarHotspotRootSync.setEnabled(app, false)
-        // Off, the connection only learns whether DiPlay's own details are usable; nothing is read.
-        assertEquals(CarHotspotRootSync.usable(app), CarHotspotRootSync.fillBeforeConnect(app))
-        CarHotspotRootSync.syncAtLaunch(app)
-        assertEquals(null, CarHotspotRootSync.lastResult(app))
     }
 }

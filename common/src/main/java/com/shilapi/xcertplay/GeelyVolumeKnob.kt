@@ -84,6 +84,7 @@ internal object GeelyVolumeKnob {
             null -> return
         }
         val sent = target.sendMediaButton(button)
+        if (sent) MediaPauseWitness.commandSent("volume knob ${if (muted) "mute" else "unmute"} -> CarPlay $button")
         WheelKeyLog.note("volume knob: ${if (muted) "mute paused" else "unmute played"} CarPlay sent=$sent")
     }
 }

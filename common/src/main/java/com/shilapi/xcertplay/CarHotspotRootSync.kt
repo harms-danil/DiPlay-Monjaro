@@ -10,49 +10,46 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Experiment hotspot_root_read: keeps DiPlay's car hotspot details equal to the car's own on Android 8–10, read
- * through root ([CarHotspotRootRead]). It reads once when DiPlay opens without a CarPlay session, and before a
- * wireless connection when DiPlay has no usable details. Automatic reads never ask the car to approve ADB; turning
- * the switch on reads at once and may ask. Only the car hotspot mode uses these details.
+ * Keeps DiPlay's car hotspot details equal to the car's own on Android 8–10, read through root
+ * ([CarHotspotRootRead]). Always on since 1.2.0, without a switch or a message on the screen: it reads once when
+ * DiPlay opens without a CarPlay session, and before a wireless connection when DiPlay has no usable details. A read
+ * never asks the car to approve ADB. Only the car hotspot mode uses these details. Each read writes one session log
+ * line, which never contains the name or the key.
  */
 internal object CarHotspotRootSync {
-    private const val PREFS = "diplay_hotspot_root_read"
-    private const val ENABLED = "enabled"
-    private const val LAST_RESULT = "last_result"
-    private const val LAST_KIND = "last_kind"
-    private const val LAST_MILLIS = "last_millis"
     /** A read in flight is awaited before a connection; the read itself ends within 15 s. */
     private const val CONNECT_WAIT_SECONDS = 16L
 
     enum class Result { SAME, UPDATED, FAILED, SKIPPED }
 
-    /** The last read for the Experiments page: what happened, the log words, and when. */
-    data class LastRead(val result: Result, val text: String, val millis: Long)
+    /** Why a read the driver started gave nothing, in the words the screen uses. */
+    enum class Failure { NO_ADB, NO_ROOT, NO_HOTSPOT, OTHER }
+
+    /** What a read the driver started ended with: [failure] is null when DiPlay holds the car's details. */
+    data class DriverRead(val result: Result, val failure: Failure?)
+
+    /** A read in this process found the car's details, so the screen may say they came from the car. */
+    @Volatile var readFromCar = false
+        private set
 
     @Volatile private var launchRead = false
     private val lock = Any()
     private var inFlight: CountDownLatch? = null
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** The session log line for [event]. */
+    internal fun logLine(event: String) = "Car hotspot root read: $event"
 
-    fun enabled(context: Context): Boolean = prefs(context).getBoolean(ENABLED, false)
+    fun log(context: Context, event: String) = SessionLogLines.append(context, logLine(event))
 
-    fun setEnabled(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(ENABLED, on).apply()
+    /** The switch and the last result of 1.1.0 and earlier: nothing reads them since the read is always on. */
+    fun dropOldSettings(context: Context) {
+        context.deleteSharedPreferences("diplay_hotspot_root_read")
     }
 
     /** Android 8–10 and the car hotspot mode, the only mode that uses saved hotspot details. */
     fun available(context: Context, sdk: Int = Build.VERSION.SDK_INT): Boolean =
         CarHotspotRootRead.supported(sdk) &&
             AirPlayPersistence.loadWirelessHotspotMode(context) == WirelessHotspotMode.MANUAL
-
-    /** The last read, or null before any. */
-    fun lastResult(context: Context): LastRead? {
-        val values = prefs(context)
-        val text = values.getString(LAST_RESULT, null) ?: return null
-        val result = runCatching { Result.valueOf(values.getString(LAST_KIND, null).orEmpty()) }.getOrDefault(Result.FAILED)
-        return LastRead(result, text, values.getLong(LAST_MILLIS, 0L))
-    }
 
     /** A read is running; a connection started now waits for it. */
     val reading: Boolean get() = synchronized(lock) { inFlight != null }
@@ -65,7 +62,7 @@ internal object CarHotspotRootSync {
      * may connect right after (the Bluetooth auto-connect does), so that connection waits for this read.
      */
     fun claimLaunchRead(context: Context): Claim? {
-        if (!enabled(context) || !available(context)) return null
+        if (!available(context)) return null
         synchronized(lock) {
             if (launchRead || inFlight != null) return null
             launchRead = true
@@ -80,8 +77,9 @@ internal object CarHotspotRootSync {
     }
 
     /** At DiPlay's launch without a session: one read per process. Blocking: run it off the main thread. */
-    fun syncAtLaunch(context: Context, claim: Claim? = claimLaunchRead(context)) {
-        run(context, "read at launch", mayAsk = false, latch = (claim ?: return).latch)
+    fun syncAtLaunch(context: Context, claim: Claim? = claimLaunchRead(context)): Result? {
+        val reserved = claim ?: return null
+        return run(context, "read at launch", mayAsk = false, latch = reserved.latch)
     }
 
     /**
@@ -90,14 +88,42 @@ internal object CarHotspotRootSync {
      * the main thread.
      */
     fun fillBeforeConnect(context: Context): Boolean {
-        if (!enabled(context) || !available(context)) return usable(context)
+        if (!available(context)) return usable(context)
         synchronized(lock) { inFlight }?.await(CONNECT_WAIT_SECONDS, TimeUnit.SECONDS)
         if (!usable(context)) sync(context, "read before connecting", mayAsk = false)
         return usable(context)
     }
 
-    /** The driver turned the switch on: read now, and the car may ask to approve DiPlay's ADB key. Blocking. */
-    fun readNow(context: Context): Result = sync(context, "read on switch-on", mayAsk = true)
+    /**
+     * The driver's "Read from the car": may show the car's ADB approval prompt and needs no hotspot mode. A read
+     * already running is awaited instead. Blocking: run it off the main thread.
+     */
+    fun readByDriver(context: Context): DriverRead {
+        if (!CarHotspotRootRead.supported()) return DriverRead(Result.FAILED, Failure.OTHER)
+        // A read already running (the launch read) cannot ask for ADB approval: wait for it, and read again
+        // with the driver's approval when it found nothing.
+        var reserved: CountDownLatch? = null
+        for (attempt in 0 until 2) {
+            val running = synchronized(lock) {
+                inFlight ?: run { reserved = CountDownLatch(1).also { inFlight = it }; null }
+            }
+            if (running == null) break
+            running.await(CONNECT_WAIT_SECONDS, TimeUnit.SECONDS)
+            if (readFromCar && usable(context)) return DriverRead(Result.SAME, null)
+        }
+        val latch = reserved ?: return DriverRead(Result.FAILED, Failure.OTHER)
+        val (result, problem) = read(context, "read by the driver", mayAsk = true, latch = latch)
+        return DriverRead(result, if (result == Result.SAME || result == Result.UPDATED) null else failure(problem))
+    }
+
+    /** Sorts a log problem into what the driver can do about it. */
+    internal fun failure(problem: String?): Failure = when {
+        problem == null -> Failure.OTHER
+        problem.startsWith("refused: ADB") -> Failure.NO_ADB
+        problem.startsWith("refused: no root") -> Failure.NO_ROOT
+        "softap.conf not found" in problem || "softap.conf is empty" in problem -> Failure.NO_HOTSPOT
+        else -> Failure.OTHER
+    }
 
     fun usable(context: Context): Boolean {
         val ssid = AirPlayPersistence.loadManualHotspotSsid(context)
@@ -113,7 +139,11 @@ internal object CarHotspotRootSync {
         return run(context, what, mayAsk, latch)
     }
 
-    private fun run(context: Context, what: String, mayAsk: Boolean, latch: CountDownLatch): Result {
+    private fun run(context: Context, what: String, mayAsk: Boolean, latch: CountDownLatch): Result =
+        read(context, what, mayAsk, latch).first
+
+    /** One read and its log line; the problem in log words when nothing usable came back. */
+    private fun read(context: Context, what: String, mayAsk: Boolean, latch: CountDownLatch): Pair<Result, String?> {
         try {
             val outcome = CarHotspotRootRead.read(context.applicationContext, mayAsk = mayAsk)
             val saved = outcome.credentials
@@ -122,14 +152,12 @@ internal object CarHotspotRootSync {
             } else {
                 apply(context, saved)
             }
-            ExperimentLog.event(context, ExperimentKeys.HOTSPOT_ROOT_READ,
-                "$what → $text" + (outcome.via?.let { " (via $it)" } ?: ""))
-            prefs(context).edit().putString(LAST_RESULT, text).putString(LAST_KIND, result.name)
-                .putLong(LAST_MILLIS, System.currentTimeMillis()).apply()
-            return result
+            log(context, "$what → $text" + (outcome.via?.let { " (via $it)" } ?: ""))
+            if (result == Result.SAME || result == Result.UPDATED) readFromCar = true
+            return result to (if (result == Result.FAILED) text else null)
         } catch (error: RuntimeException) {
-            ExperimentLog.event(context, ExperimentKeys.HOTSPOT_ROOT_READ, "$what → error: ${ExperimentLog.errorName(error)}")
-            return Result.FAILED
+            log(context, "$what → error: ${ExperimentLog.errorName(error)}")
+            return Result.FAILED to "error"
         } finally {
             synchronized(lock) { inFlight = null }
             latch.countDown()
@@ -156,9 +184,16 @@ internal object CarHotspotRootSync {
         return Result.UPDATED to "updated DiPlay's hotspot details ($changed)"
     }
 
+    /** The saved details are no longer the car's: the driver typed others. */
+    fun forgetRead() { readFromCar = false }
+
+    /** As after a read that found the car's details. */
+    internal fun markReadFromCarForTest() { readFromCar = true }
+
     /** Lets a test read at launch again. */
     internal fun resetForTest() {
         launchRead = false
+        readFromCar = false
         synchronized(lock) { inFlight = null }
     }
 }

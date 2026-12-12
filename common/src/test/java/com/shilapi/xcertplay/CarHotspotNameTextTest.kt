@@ -34,6 +34,7 @@ class CarHotspotNameTextTest {
     }
 
     @After fun tearDown() {
+        CarHotspotRootSync.resetForTest()
         activity?.finish()
         AppAppearanceRuntime.resetForTest()
         clearSettings()
@@ -79,7 +80,9 @@ class CarHotspotNameTextTest {
     @Test fun connectionSetupAsksForTheDetailsUntilTheyAreSaved() {
         val setup = open("connection")
         val shown = texts(setup)
-        assertTrue(shown.toString(), setup.getString(R.string.save_hotspot_details_and_use_this_mode) in shown)
+        // Android 10 can read the car's details through root, so typing them is the second way.
+        assertTrue(shown.toString(), setup.getString(R.string.settings_hotspot_read_from_car_button) in shown)
+        assertTrue(shown.toString(), setup.getString(R.string.settings_hotspot_enter_manually) in shown)
         assertTrue(shown.toString(), setup.getString(R.string.finish_setup_save_your_hotspot_details_to_use_this_mode) in shown)
         // Nothing is saved, so there is no hotspot to edit and nothing to call saved.
         assertFalse(shown.toString(), shown.any { it.startsWith(setup.getString(R.string.edit_saved_hotspot_prefix)) })
@@ -93,6 +96,29 @@ class CarHotspotNameTextTest {
                 Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) })
             assertTrue(tag, localized.getString(R.string.edit_saved_hotspot_prefix).endsWith(" · "))
         }
+    }
+
+    // Tapping the chosen car-hotspot mode again once read a saved hotspot as missing and asked for it again.
+    @Test fun choosingTheCarHotspotAgainKeepsItsSavedDetails() {
+        saveHotspot("Car 5G")
+        val setup = open("connection")
+        val title = setup.getString(R.string.settings_built_in_car_hotspot_recommended)
+        val option = descendants(setup.window.decorView).filterIsInstance<TextView>().first { it.text.endsWith(title) }
+        generateSequence<View>(option) { it.parent as? View }.first { it.isClickable }.performClick()
+        val shown = texts(setup)
+        assertTrue(shown.toString(), setup.getString(R.string.edit_saved_hotspot_prefix) + "Car 5G" in shown)
+        assertFalse(shown.toString(), setup.getString(R.string.save_hotspot_details_and_use_this_mode) in shown)
+        assertFalse(shown.toString(), setup.getString(R.string.finish_setup_save_your_hotspot_details_to_use_this_mode) in shown)
+    }
+
+    @Test fun detailsReadFromTheCarReplaceTheCopyingSteps() {
+        saveHotspot("Car 5G")
+        CarHotspotRootSync.markReadFromCarForTest()
+        val setup = open("connection")
+        val shown = texts(setup)
+        assertTrue(shown.toString(), setup.getString(R.string.settings_hotspot_read_from_car, "Car 5G") in shown)
+        assertFalse(shown.toString(), setup.getString(R.string.settings_hotspot_steps_root) in shown)
+        assertTrue(shown.toString(), setup.getString(R.string.edit_saved_hotspot_prefix) + "Car 5G" in shown)
     }
 
     @Test fun connectionSetupOffersToEditASavedHotspotByItsName() {
