@@ -35,6 +35,7 @@ object ExperimentKeys {
     const val CLUSTER_MAP = "cluster_map"
     const val CLUSTER_SPEEDOMETER = "cluster_speedometer"
     const val CLUSTER_MUSIC = "cluster_music"
+    const val CALL_CARD = "call_card"
     const val ADB_CLUSTER = "adb_cluster"
     const val PLATFORM21_CLUSTER = "platform21_cluster"
     const val FCE_CLUSTER_GUIDANCE = "fce_cluster_guidance"

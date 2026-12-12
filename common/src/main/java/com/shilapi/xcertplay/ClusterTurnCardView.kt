@@ -27,6 +27,9 @@ import com.shilapi.xcertplay.hud.ClusterTurnGuidance
  */
 internal class ClusterTurnCardView(context: Context) : View(context) {
     private var guidance: ClusterTurnGuidance? = null
+    /** Experiment call_card: while a call lasts the card shows it instead of the turn. */
+    private var call: CallCardLines? = null
+    private var callGlyph: Drawable? = null
     private var night = false
     private var xPercent = ClusterTurnCardOverlay.DEFAULT_X_PERCENT
     private var yPercent = ClusterTurnCardOverlay.DEFAULT_Y_PERCENT
@@ -108,11 +111,20 @@ internal class ClusterTurnCardView(context: Context) : View(context) {
 
     fun setGuidance(next: ClusterTurnGuidance?) {
         if (guidance == next) {
-            visibility = if (next == null) GONE else VISIBLE
+            visibility = if (next == null && call == null) GONE else VISIBLE
             return
         }
         guidance = next
-        visibility = if (next == null) GONE else VISIBLE
+        visibility = if (next == null && call == null) GONE else VISIBLE
+        bringToFront()
+        invalidate()
+    }
+
+    /** The call to show in place of the turn, or null to show the turn again. */
+    fun setCall(next: CallCardLines?) {
+        if (call == next) return
+        call = next
+        visibility = if (next == null && guidance == null) GONE else VISIBLE
         bringToFront()
         invalidate()
     }
@@ -126,6 +138,7 @@ internal class ClusterTurnCardView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        call?.let { return drawCall(canvas, it) }
         val next = guidance ?: return
         val card = ClusterTurnCardOverlay.card(width, height, xPercent, yPercent, sizePercent)
         val h = card.height.toFloat()
@@ -162,6 +175,35 @@ internal class ClusterTurnCardView(context: Context) : View(context) {
             )
         }
         drawInfoStrip(canvas, next, card.left, (card.top + h).toInt(), w.toInt(), h.toInt())
+    }
+
+    /** The call in the turn card's capsule: a phone glyph in the chip, the name, then the state or time. */
+    private fun drawCall(canvas: Canvas, lines: CallCardLines) {
+        val card = ClusterTurnCardOverlay.card(width, height, xPercent, yPercent, sizePercent)
+        val h = card.height.toFloat()
+        val w = card.width.toFloat()
+        val radius = h * 0.30f
+        rect.set(card.left.toFloat(), card.top.toFloat(), card.left + w, card.top + h)
+        canvas.drawRoundRect(rect, radius, radius, glassPaint)
+        canvas.drawRoundRect(rect, radius, radius, strokePaint)
+        val chip = h * 0.76f
+        val chipLeft = card.left + h * 0.12f
+        val chipTop = card.top + (h - chip) / 2f
+        rect.set(chipLeft, chipTop, chipLeft + chip, chipTop + chip)
+        canvas.drawRoundRect(rect, chip * 0.26f, chip * 0.26f, chipPaint)
+        val glyph = callGlyph ?: ContextCompat.getDrawable(context, R.drawable.ic_turn_card_call)?.mutate()
+            ?.apply { setTint(accent) }?.also { callGlyph = it }
+        val inset = chip * 0.18f
+        glyph?.setBounds((chipLeft + inset).toInt(), (chipTop + inset).toInt(),
+            (chipLeft + chip - inset).toInt(), (chipTop + chip - inset).toInt())
+        glyph?.draw(canvas)
+        val textLeft = chipLeft + chip + h * 0.14f
+        val textWidth = card.left + w - h * 0.10f - textLeft
+        if (textWidth <= 0f) return
+        distancePaint.textSize = h * 0.26f
+        roadPaint.textSize = h * 0.20f
+        canvas.drawText(ellipsize(lines.name, textWidth, distancePaint), textLeft, card.top + h * 0.44f, distancePaint)
+        canvas.drawText(ellipsize(lines.state, textWidth, roadPaint), textLeft, card.top + h * 0.74f, roadPaint)
     }
 
     /** The arrival/duration/distance pill that hangs under the card, like the stock nav bar. */

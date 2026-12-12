@@ -205,7 +205,8 @@ internal object SettingsInformationArchitecture {
         CarMake.GEELY -> setOf(ExperimentKeys.AMBIENT_LIGHTING, ExperimentKeys.FCE_CLUSTER_GUIDANCE,
             ExperimentKeys.ADB_CLUSTER, ExperimentKeys.PLATFORM21_CLUSTER)
         // BYD's Wi-Fi is not the Qualcomm QCA6174 the single channel changes; MConfig+ runs only on Geely.
-        CarMake.BYD -> setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL, ExperimentKeys.MCONFIG_COMMANDS)
+        // The call card is drawn on Geely's cluster and HUD map; BYD's cluster shows calls itself.
+        CarMake.BYD -> setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL, ExperimentKeys.MCONFIG_COMMANDS, ExperimentKeys.CALL_CARD)
         CarMake.OTHER -> emptySet()
     }
 }
@@ -2793,6 +2794,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (clusterMapEnabled) {
             clusterSpeedometerControls(card)
             clusterMusicControls(card)
+            experimentToggle(card, ExperimentKeys.CALL_CARD, getString(R.string.settings_call_card_short),
+                details = getString(R.string.settings_call_card_description)) { CallCardSettings.setEnabled(this, it) }
             toggle(card, getString(R.string.center_map_card),
                 getString(if (onCluster) R.string.settings_center_map_card_short else R.string.settings_center_map_card_virtual_short),
                 AirPlayPersistence.loadCenterMapOverlay(this),

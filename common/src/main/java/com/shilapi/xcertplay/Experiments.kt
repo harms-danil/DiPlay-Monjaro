@@ -125,6 +125,8 @@ internal object Experiments {
             available = ::clusterMap),
         switch(Key.CLUSTER_MUSIC, R.string.settings_cluster_music, ExperimentGroup.DASHBOARD,
             ClusterMusicSettings::enabled, ClusterMusicSettings::saveEnabled, available = ::clusterMap),
+        switch(Key.CALL_CARD, R.string.settings_call_card_title, ExperimentGroup.DASHBOARD,
+            CallCardSettings::enabled, CallCardSettings::setEnabled, available = ::clusterMap),
         // Either DiLink 4 route stops DiLink 3's own dashboard display, so there they are offered only to turn off:
         // counted, and turned off by "Turn off all", only while on.
         switch(Key.ADB_CLUSTER, R.string.adb_cluster_activity_mode, ExperimentGroup.DASHBOARD,

@@ -238,6 +238,11 @@ internal class ClusterMapPresentation(
         turnCardView?.setGuidance(guidance)
     }
 
+    /** Experiment call_card: the call shown in the turn card's place, or null. */
+    fun setCallCard(lines: CallCardLines?) {
+        turnCardView?.setCall(lines)
+    }
+
     companion object {
         const val TAG = "DiPlay-Cluster"
 

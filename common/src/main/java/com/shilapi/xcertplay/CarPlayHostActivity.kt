@@ -5863,6 +5863,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         CarPlayMediaKeys.attach(this, next)
         MConfigCommands.sessionStarted(this)
         VoiceKeySiri.sessionStarted(this)
+        CallCardOutput.sessionStarted(this) { lines ->
+            (clusterLayers.values + listOfNotNull(clusterPresentation)).distinct().forEach { it.setCallCard(lines) }
+        }
         if (airPlayConfig.videoInCar) CarPlayVideo.attach(this, next)
         val display = CarPlaySessionDisplay(
             airPlayConfig.main.widthPixels, airPlayConfig.main.heightPixels,
@@ -6287,6 +6290,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         CarPlayMediaKeys.detach(oldController)
         MConfigCommands.sessionEnded()
         VoiceKeySiri.sessionEnded()
+        CallCardOutput.sessionEnded()
         endScreenGestureEffects()
         CarPlayBackgroundSession.clear(oldController, keepOwner = true)
         controller = null
@@ -6500,6 +6504,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         CarPlayMediaKeys.detach(oldController)
         MConfigCommands.sessionEnded()
         VoiceKeySiri.sessionEnded()
+        CallCardOutput.sessionEnded()
         endScreenGestureEffects()
         CarPlayBackgroundSession.clear(oldController)
         controller = null
