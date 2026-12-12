@@ -117,4 +117,15 @@ class GeelyHudBroadcastsTest {
         assertFalse(targets.any)
         assertTrue(GeelyHudBroadcasts.targets { it == "ru.stellar.mspeed" }.any)
     }
+
+    // From Android 11 an app sees only the packages its manifest names, so a target missing from <queries> reads
+    // as not installed and gets no hints.
+    @Test fun everyHintTargetIsDeclaredInTheManifestQueries() {
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        val queries = manifest.substringAfter("<queries>").substringBefore("</queries>")
+        val declared = Regex("""<package android:name="([^"]+)"""").findAll(queries).map { it.groupValues[1] }.toSet()
+        val targets = listOf(GeelyHudBroadcasts.MCONFIG_PACKAGE, "ru.stellar.mspeed", GeelyHudBroadcasts.MHUD_PACKAGE) +
+            GeelyHudBroadcasts.SCREENSAVER_PACKAGES
+        assertEquals(emptyList<String>(), targets.filterNot { it in declared })
+    }
 }
