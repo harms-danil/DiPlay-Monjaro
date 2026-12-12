@@ -105,6 +105,7 @@ import com.shilapi.xcertplay.update.UpdateChecksums
 import com.shilapi.xcertplay.update.UpdateDownloader
 import com.shilapi.xcertplay.update.UpdateHttpException
 import com.shilapi.xcertplay.update.UpdateProblem
+import com.shilapi.xcertplay.update.PreviousApk
 import com.shilapi.xcertplay.update.UpdateRelease
 import com.shilapi.xcertplay.update.GeelyUpdates
 import com.shilapi.xcertplay.update.InternetNetworkSelector
@@ -3267,7 +3268,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun openPreviousVersions() {
         val generation = beginPreviousVersions()
         Thread({
-            val outcome = runCatching { UpdateReleaseLookup.previous(version(), userAgent(), internetConnection()) }
+            val installed = version()
+            // The copy kept on the head unit joins the list, and is the list without the internet.
+            val outcome = PreviousApk.offer(PreviousApk.saved(applicationContext, installed),
+                runCatching { UpdateReleaseLookup.previous(installed, userAgent(), internetConnection()) })
             runOnUiThread {
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 outcome.fold(::previousVersionsFound, ::previousVersionsFailed)
@@ -3313,23 +3317,28 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun chooseRollback(releases: List<UpdateRelease>) {
         appDialogBuilder().setTitle(getString(R.string.settings_rollback_choose))
-            .setItems(releases.map { GeelyUpdates.shownVersion(it.tagName.removePrefix("v")) }.toTypedArray()) { _, index ->
+            .setItems(releases.map(::rollbackLabel).toTypedArray()) { _, index ->
                 pickRollback(releases[index])
             }
             .setNegativeButton(getString(R.string.cancel), null).show()
     }
 
-    /** The chosen older release goes through the update row: notes, download, install. */
+    private fun rollbackLabel(release: UpdateRelease): String {
+        val version = GeelyUpdates.shownVersion(release.tagName.removePrefix("v"))
+        return if (release.saved != null) getString(R.string.settings_rollback_saved, version) else version
+    }
+
+    /** The chosen older release goes through the update row: notes, download, install. The saved copy needs no download. */
     private fun pickRollback(release: UpdateRelease) {
         ++updateGeneration
         rollbackListRestore = null
         rollbackRelease = release
         updateRelease = release
-        updateFile = null
+        updateFile = release.saved
         updateSavedPath = null
         updateSavedUri = null
         updateMessage = null
-        updateStage = UpdateStage.AVAILABLE
+        updateStage = if (release.saved != null) UpdateStage.READY else UpdateStage.AVAILABLE
         render()
     }
 
@@ -3539,7 +3548,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val rollback = rollbackRelease
         updateInstallWorker(Runnable {
             val problem = GeelyUpdates.apkProblem(applicationContext, file, rollback != null)
+            // The installed version is copied aside first; the copy is kept only once the install goes ahead.
+            val copy = if (problem == null) PreviousApk.prepare(applicationContext) else null
             val started = problem == null && GeelyUpdates.installQuietly(applicationContext, file, rollback != null)
+            if (copy != null) {
+                if (PreviousApk.keepAfter(started, rollback != null)) PreviousApk.keep(copy) else PreviousApk.discard(copy)
+            }
             runOnUiThread {
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 if (problem != null) {
@@ -3563,7 +3577,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 if (!started) return@runOnUiThread installApk(file)
                 quietInstallRunning = true
                 UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(),
-                    rollback?.let { "adb rollback ${it.tagName}" } ?: "adb")
+                    rollback?.let { "adb rollback ${it.tagName}" + if (it.saved != null) " from the saved copy" else "" } ?: "adb")
                 updateMessage = getString(R.string.update_installing_quietly)
                 render()
                 watchQuietInstall(generation)

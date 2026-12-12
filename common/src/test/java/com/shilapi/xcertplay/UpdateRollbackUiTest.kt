@@ -23,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
@@ -124,6 +125,26 @@ class UpdateRollbackUiTest {
         pick(screen, release("v1.0.16"))
         assertTrue(shown(screen, screen.getString(R.string.settings_rollback_download, "v1.0.16")))
         assertFalse(shown(screen, screen.getString(R.string.update_download)))
+    }
+
+    @Test fun aSavedVersionIsMarkedInTheList() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        ReflectionHelpers.callInstanceMethod<Int>(screen, "beginPreviousVersions")
+        found(screen, listOf(release("v1.0.17").copy(saved = File("DiPlay-1.0.17-geely.apk")), release("v1.0.16")))
+        val items = shadowOf(ShadowAlertDialog.getLatestAlertDialog()).items.map { it.toString() }
+        assertEquals(listOf(screen.getString(R.string.settings_rollback_saved, "1.0.17"), "1.0.16"), items)
+    }
+
+    /** The copy on the head unit needs no download, so the rollback works without the internet. */
+    @Test fun aSavedVersionInstallsWithoutADownload() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        val copy = File("DiPlay-1.0.17-geely.apk")
+        pick(screen, release("v1.0.17").copy(saved = copy))
+        assertEquals("READY", ReflectionHelpers.getField<Any>(screen, "updateStage").toString())
+        assertEquals(copy, ReflectionHelpers.getField<File?>(screen, "updateFile"))
+        assertTrue(shown(screen, screen.getString(R.string.update_install, "v1.0.17")))
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_note)))
+        assertFalse(shown(screen, screen.getString(R.string.settings_rollback_download, "v1.0.17")))
     }
 
     private fun found(screen: DiPlayActivity, releases: List<UpdateRelease>) =
