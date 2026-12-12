@@ -71,7 +71,6 @@
     <string name="settings_wheel_media_play_pause_short">A wheel key you choose pauses and plays CarPlay.</string>
     <string name="settings_wheel_siri_double_press_short">Siri on a double press; a single press stays with the car.</string>
     <string name="settings_wheel_siri_key_short">A wheel key you choose opens Siri.</string>
-    <string name="settings_wheel_siri_long_press_only_short">Only a long press of the voice key opens Siri.</string>
     <string name="settings_wifi_direct_band_short">Auto · 5 GHz and Auto · 2.4 GHz keep that band; the car picks the channel.</string>
     <string name="settings_wifi_direct_channel_short">Auto picks the channel. From the next Wi-Fi Direct connection.</string>
     <string name="settings_wifi_direct_scan_pause_short">No network scans during CarPlay, so no stutter. From the next connection.</string>

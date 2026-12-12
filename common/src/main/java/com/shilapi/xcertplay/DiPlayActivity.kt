@@ -4678,8 +4678,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     /** Steering-wheel keys for the dashboard map zoom and the CarPlay joystick: the switches, the key service and the keys. */
     // One place for the key service setup, above every feature that needs it.
     private fun wheelKeysSettings(card: LinearLayout) {
-        // The joystick and map zoom use BYD's media and custom keys.
-        val byd = CarHotspotSetup.isBydHeadUnit(this)
         val zoomAvailable = wheelMapZoomAvailable()
         val vehicleKeysOn = WheelZoomSettings.joystick(this) ||
             (zoomAvailable && WheelZoomSettings.enabled(this))
@@ -4697,15 +4695,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             wheelKeyAssignButton(card, WheelZoomSettings.Role.MEDIA_PLAY_PAUSE,
                 getString(R.string.wheel_key_role_media_play_pause))
         }
-        // It acts on BYD's short voice keys (327, 304) only, which other head units never send. Once on it
-        // stays reachable, like the controls below, in case the package check misses the car.
-        if (byd || WheelZoomSettings.siriLongPressOnly(this)) {
-            toggle(card, getString(R.string.wheel_siri_long_press_only), getString(R.string.settings_wheel_siri_long_press_only_short),
-                WheelZoomSettings.siriLongPressOnly(this),
-                details = getString(R.string.wheel_siri_long_press_only_description)) { WheelZoomSettings.setSiriLongPressOnly(this, it) }
-        }
-        // Keep previously configured controls reachable even if package detection misses the car.
-        if (byd || zoomAvailable || WheelZoomSettings.joystick(this)) wheelKeyControls(card)
+        // The map zoom and the joystick were made for BYD's wheel keys: they show where the zoom works,
+        // and a joystick switched on earlier stays reachable.
+        if (zoomAvailable || WheelZoomSettings.joystick(this)) wheelKeyControls(card)
     }
 
     // Map zoom only works where the dashboard map card used to show these controls.

@@ -71,7 +71,6 @@
     <string name="settings_wheel_media_play_pause_short">Выбранная кнопка руля ставит CarPlay на паузу и продолжает.</string>
     <string name="settings_wheel_siri_double_press_short">Siri по двойному нажатию, одиночное остаётся машине.</string>
     <string name="settings_wheel_siri_key_short">Выбранная кнопка руля открывает Siri.</string>
-    <string name="settings_wheel_siri_long_press_only_short">Siri открывается только долгим нажатием кнопки голоса.</string>
     <string name="settings_wifi_direct_band_short">«Авто · 5 GHz» и «Авто · 2.4 GHz» держат диапазон, канал выбирает машина.</string>
     <string name="settings_wifi_direct_channel_short">«Авто» выбирает канал сам. Со следующего подключения Wi-Fi Direct.</string>
     <string name="settings_wifi_direct_scan_pause_short">Без поиска сетей во время CarPlay, без рывков. Со следующего подключения.</string>

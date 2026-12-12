@@ -187,19 +187,6 @@ class WheelSiriWindowTest {
         verify(controller, times(3)).requestSiri()
     }
 
-    @Test fun longPressOnlyMakesTheShortVoiceKeyDoNothingAndKeepsTheLongOne() {
-        WheelZoomSettings.setSiriKey(host, false)
-        WheelZoomSettings.setSiriLongPressOnly(host, true)
-        val short = CarPlayMediaButton.KEYCODE_BYD_AUTO_MEDIA_VOICE
-        assertTrue(host.dispatchKeyEvent(key(short, true)))
-        assertTrue(host.dispatchKeyEvent(key(short, false)))
-        verify(controller, never()).requestSiri()
-        val long = CarPlayMediaButton.KEYCODE_BYD_AUTO_MEDIA_VOICE_LONG
-        assertTrue(host.dispatchKeyEvent(key(long, true)))
-        assertTrue(host.dispatchKeyEvent(key(long, false)))
-        verify(controller, times(1)).requestSiri()
-    }
-
     @Test fun assigningALegacyVoiceKeyBetweenDownAndUpKeepsTheOriginalAction() {
         val code = KeyEvent.KEYCODE_VOICE_ASSIST
         WheelZoomSettings.setSiriKey(host, false)
@@ -247,9 +234,6 @@ class WheelSiriWindowTest {
         WheelZoomSettings.setEnabled(settings, true)
         WheelZoomSettings.setJoystick(settings, true)
         WheelZoomSettings.setSiriKey(settings, true)
-        // A recognized BYD unit offers its wheel controls even without an available map.
-        org.robolectric.Shadows.shadowOf(settings.packageManager)
-            .installPackage(android.content.pm.PackageInfo().apply { packageName = "com.byd.amapservice" })
         val controls = LinearLayout(settings)
         settings.javaClass.getDeclaredMethod("wheelKeysSettings", LinearLayout::class.java)
             .apply { isAccessible = true }.invoke(settings, controls)
