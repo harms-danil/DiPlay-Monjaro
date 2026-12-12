@@ -51,7 +51,6 @@
     <string name="settings_ecarx_video_while_parked_short">Video from the iPhone on the car screen while in P (iOS 27). From the next connection.</string>
     <string name="settings_experiments_actions_short">Some actions change system files; Turn off all does not undo them.</string>
     <string name="settings_external_controller_short">A Bluetooth keyboard or remote controls CarPlay like the car\'s knob.</string>
-    <string name="settings_fce_cluster_guidance_short">CarPlay arrows and distance on the FCE cluster.</string>
     <string name="settings_force_full_settings_short">The category sidebar in Settings on a landscape screen.</string>
     <string name="settings_fps_counter_short">Shows the frame rate and decode time in a corner of CarPlay.</string>
     <string name="settings_harman_fullscreen_short">CarPlay also takes the Harman side panel. The next time CarPlay opens.</string>

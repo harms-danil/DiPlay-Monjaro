@@ -114,8 +114,6 @@ class AdbClusterActivity : Activity() {
 
     private fun confirmDisplay(token: String?, display: Int) {
         if (isFinishing || isDestroyed || !ClusterActivityOutput.confirm(this, token, display)) {
-            if (token != null && !ClusterActivityOutput.hasConfirmedRoute())
-                com.shilapi.xcertplay.hud.BydOemClusterNavi.release(this, token)
             finish(); return
         }
         routeStatus = getString(R.string.adb_cluster_routed)
@@ -130,9 +128,6 @@ class AdbClusterActivity : Activity() {
         videoTexture?.close()
         videoTexture = null
         if (ClusterActivityOutput.activity.get() === this) {
-            intent.getStringExtra("cluster_launch_token")?.let {
-                com.shilapi.xcertplay.hud.BydOemClusterNavi.release(this, it)
-            }
             ClusterActivityOutput.activity.clear()
             ClusterActivityOutput.launchPending = false
             ClusterActivityOutput.retry()
@@ -285,9 +280,7 @@ internal object ClusterActivityOutput {
                 else { expectedDisplay = display; true }
             }
             main.post {
-                completeLaunch(token, generation == epoch, result.success) {
-                    com.shilapi.xcertplay.hud.BydOemClusterNavi.release(app, token)
-                }
+                completeLaunch(token, generation == epoch, result.success) {}
             }
         }, "adb-cluster-launch").start()
     }
@@ -333,15 +326,11 @@ internal object ClusterActivityOutput {
     }
 
     private fun closeRoute() {
-        val releaseContext = launchHost.get()?.applicationContext
-        val releaseLease = launchToken
         ++generation
         legacyPresented = false
         launchToken = null
         expectedDisplay = -1
         launchHost.clear()
-        if (releaseContext != null)
-            com.shilapi.xcertplay.hud.BydOemClusterNavi.release(releaseContext, releaseLease)
         main.removeCallbacks(retryTick)
         onSurface?.invoke(null)
         onSurface = null

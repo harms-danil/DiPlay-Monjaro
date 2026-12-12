@@ -69,7 +69,7 @@ class ExperimentsTest {
 
     @Test fun eachMakeHidesWhatOnlyWorksInAnotherMakesCar() {
         val geely = SettingsInformationArchitecture.hiddenExperiments(CarMake.GEELY)
-        listOf(ExperimentKeys.AMBIENT_LIGHTING, ExperimentKeys.FCE_CLUSTER_GUIDANCE, ExperimentKeys.ADB_CLUSTER,
+        listOf(ExperimentKeys.AMBIENT_LIGHTING, ExperimentKeys.ADB_CLUSTER,
             ExperimentKeys.PLATFORM21_CLUSTER).forEach { assertTrue(it, it in geely) }
         assertFalse(ExperimentKeys.WIFI_SINGLE_CHANNEL in geely)
         assertFalse(ExperimentKeys.CLUSTER_MAP in geely)

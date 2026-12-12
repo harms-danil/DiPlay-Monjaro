@@ -1,7 +1,6 @@
 package com.shilapi.xcertplay.transport
 
 import com.shilapi.xcertplay.hud.BydHudRouteState
-import com.shilapi.xcertplay.hud.FceNavigationState
 import com.shilapi.xcertplay.iap2.message.Iap2ControlMessages
 import com.shilapi.xcertplay.iap2.wire.Iap2Frame
 
@@ -21,7 +20,7 @@ internal class Iap2RouteGuidanceRetry(
     private val waitNanos: Long = DEFAULT_WAIT_NANOS,
     private val now: () -> Long = System::nanoTime,
 ) {
-    private val navigation = FceNavigationState()
+    private val navigation = RouteGuidanceNavigationState()
     private var routeSince: Long? = null
 
     /** A maneuver came or the retry was sent for this route. */

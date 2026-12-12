@@ -1,7 +1,6 @@
 package com.shilapi.xcertplay
 
 import android.content.Intent
-import android.content.pm.PackageInfo
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -69,7 +68,6 @@ class BydVehicleDataSettingsTest {
     @Test fun defaultModeShowsTheDiLink5SettingsBehindTheAdvancedButton() {
         openSettings()
 
-        assertFalse(BydOutputSettings.navigationAvailable(activity))
         assertTrue(texts().any { it.text == activity.getString(R.string.advanced_vehicle_data) })
         assertFalse(switches().any { it.contentDescription == activity.getString(R.string.car_battery_for_the_iphone) })
         assertFalse(switches().any { it.contentDescription == activity.getString(R.string.wheel_speed_for_tunnels) })
@@ -212,18 +210,6 @@ class BydVehicleDataSettingsTest {
         assertTrue(texts().any { it.text == activity.getString(R.string.probe_vehicle_data_again) })
     }
 
-    @Test fun clusterSongSwitchStaysInTheBydNavigationSectionOnly() {
-        shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = "com.byd.amapservice" })
-        openSettings()
-        openCategory(R.string.settings_navigation)
-
-        assertTrue(texts().any { it.text == activity.getString(R.string.byd_navigation) })
-        assertEquals(1, switches().count { it.contentDescription == activity.getString(R.string.cluster_song) })
-        openCategory(R.string.settings_advanced)
-        texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
-        assertEquals(0, switches().count { it.contentDescription == activity.getString(R.string.cluster_song) })
-    }
-
     @Test fun withoutBydNavigationTheClusterSongSwitchIsUnderAdvancedVehicleData() {
         openSettings()
         assertFalse(texts().any { it.text == activity.getString(R.string.byd_navigation) })
@@ -233,21 +219,6 @@ class BydVehicleDataSettingsTest {
         vehicleSwitch(R.string.cluster_song).performClick()
 
         assertTrue(BydOutputSettings.clusterSong(context))
-    }
-
-    @Test fun gateSwitchShowsOnlyWhenClusterSongIsOn() {
-        shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = "com.byd.amapservice" })
-        openSettings()
-        openCategory(R.string.settings_navigation)
-
-        assertEquals(1, switches().count { it.contentDescription == activity.getString(R.string.cluster_song) })
-        assertEquals(0, switches().count { it.contentDescription == activity.getString(R.string.cluster_song_gate) })
-
-        vehicleSwitch(R.string.cluster_song).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-
-        assertEquals(1, switches().count { it.contentDescription == activity.getString(R.string.cluster_song_gate) })
-        assertFalse(BydOutputSettings.clusterSongGate(context)) // default false
     }
 
     @Test fun scheduledValidationCannotLeaveAUserProbeStuck() {

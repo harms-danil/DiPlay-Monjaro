@@ -138,7 +138,6 @@ internal enum class SettingsSection {
     AUDIO_ROUTING,
     LOCATION,
     LAUNCHER_BUBBLE,
-    BYD_NAVIGATION,
     PERMISSIONS_AND_HELP,
     LANGUAGE,
     EXPERIMENTS_CONNECTION,
@@ -163,7 +162,7 @@ internal object SettingsInformationArchitecture {
         ),
         SettingsCategory.DISPLAY to setOf(SettingsSection.DISPLAY_AND_PERFORMANCE, SettingsSection.LAUNCHER_BUBBLE),
         SettingsCategory.AUDIO to setOf(SettingsSection.AUDIO_ROUTING),
-        SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.BYD_NAVIGATION),
+        SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION),
         SettingsCategory.VEHICLE to setOf(
             SettingsSection.CAR_MAKE,
             SettingsSection.CARPLAY_CONTROLS,
@@ -192,8 +191,7 @@ internal object SettingsInformationArchitecture {
 
     /** Cards that only work in another make's car. [CarMake.OTHER] keeps every card. */
     fun hiddenFor(make: CarMake): Set<SettingsSection> = when (make) {
-        // BYD's navigation broadcast for the HUD and cluster.
-        CarMake.GEELY -> setOf(SettingsSection.BYD_NAVIGATION)
+        CarMake.GEELY -> emptySet()
         // BYD has its own ADB card.
         CarMake.BYD -> setOf(SettingsSection.HEAD_UNIT_ADB)
         CarMake.OTHER -> emptySet()
@@ -201,8 +199,8 @@ internal object SettingsInformationArchitecture {
 
     /** Experiments that only work in another make's car, by [ExperimentKeys] name. [CarMake.OTHER] keeps every one. */
     fun hiddenExperiments(make: CarMake): Set<String> = when (make) {
-        // BYD's ambient lights, its FCE cluster and its DiLink 4 cluster routes; Geely's map opens through ECARX.
-        CarMake.GEELY -> setOf(ExperimentKeys.AMBIENT_LIGHTING, ExperimentKeys.FCE_CLUSTER_GUIDANCE,
+        // BYD's ambient lights and its DiLink 4 cluster routes; Geely's map opens through ECARX.
+        CarMake.GEELY -> setOf(ExperimentKeys.AMBIENT_LIGHTING,
             ExperimentKeys.ADB_CLUSTER, ExperimentKeys.PLATFORM21_CLUSTER)
         // BYD's Wi-Fi is not the Qualcomm QCA6174 the single channel changes; MConfig+ runs only on Geely.
         CarMake.BYD -> setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL, ExperimentKeys.MCONFIG_COMMANDS)
@@ -1838,7 +1836,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }, matchButton(0, 56))
             if (bydVehicleAdvancedExpanded) {
                 advancedVehicleData(card)
-                if (!BydOutputSettings.available(this)) clusterSongSwitch(card)
+                clusterSongSwitch(card)
             }
         }
     }
@@ -2231,21 +2229,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
         }
         experimentGroupSections(content)
-        // FCE head units show this card for their cluster's navigation view, which has its own opt-in.
-        val bydNavigation = BydOutputSettings.available(this)
-        if (bydNavigation || BydOutputSettings.fceClusterAvailable()) filteredSection(content, SettingsSection.BYD_NAVIGATION,
-            getString(R.string.byd_navigation), R.drawable.ic_dp_navigation) { card ->
-            toggle(card, getString(R.string.navigation_on_hud_and_instrument_cluster),
-                getString(R.string.settings_byd_phone_navigation_short),
-                com.shilapi.xcertplay.hud.BydOutputSettings.enabled(this),
-                details = getString(R.string.show_phone_navigation_arrows_distance_and_street_names_on)) { com.shilapi.xcertplay.hud.BydOutputSettings.setEnabled(this, it) }
-            if (BydOutputSettings.standaloneHudAvailable(this)) {
-                toggle(card, getString(R.string.song_on_hud), getString(R.string.settings_song_on_hud_short),
-                    BydOutputSettings.hudSong(this),
-                    details = getString(R.string.song_on_hud_description)) { BydOutputSettings.setHudSong(this, it) }
-            }
-            if (bydNavigation) clusterSongSwitch(card)
-        }
         filteredSection(content, SettingsSection.PERMISSIONS_AND_HELP,
             getString(R.string.permissions_and_connection_help), R.drawable.ic_dp_permissions) { card ->
             card.addView(detailedNote(getString(R.string.settings_permissions_short),
@@ -2725,17 +2708,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             card.addView(button(getString(R.string.adb_cluster_authorize), false) { authorizeClusterRouting() }, matchButton(10, 56))
             card.addView(button(getString(R.string.adb_cluster_open), false) { ClusterActivityOutput.retry(force = true) }, matchButton(10, 56))
         }
-        if (adbCluster && !AirPlayPersistence.loadLegacyClusterEnabled(this) && com.shilapi.xcertplay.hud.BydOemClusterNavi.applicable(this)) {
-            val holds = com.shilapi.xcertplay.hud.BydOemClusterHold.entries
-            card.addView(detailedNote(getString(R.string.settings_oem_cluster_map_short),
-                getString(R.string.oem_cluster_map_description), 14))
-            choice(card, getString(R.string.oem_cluster_map), holds.map { it.localizedLabel(this) },
-                holds.indexOf(BydOutputSettings.oemClusterHold(this))) { index ->
-                BydOutputSettings.setOemClusterHold(this, holds[index])
-                ClusterActivityOutput.stopForSettings()
-                markReconnectNeeded()
-            }
-        }
         val clusterDisplay = ClusterMapPresentation.findDisplay(this)
         val clusterSize = clusterDisplay?.let { ClusterMapPresentation.sizeOf(it) }
         val diLink4 = adbCluster || (clusterDisplay != null && clusterSize != null &&
@@ -3006,19 +2978,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         }
                     }
                     if (!fullPanelCluster) {
-                        if (BydOutputSettings.projectionShapeAvailable(this)) {
-                            // DiPlay switches the cluster to half screen whenever the map appears,
-                            // which overrides the shape picked on the car, so the choice lives here.
-                            val shapes = com.shilapi.xcertplay.hud.BydClusterProjectionShape.entries
-                            choice(card, getString(R.string.cluster_projection_shape), listOf(
-                                getString(R.string.cluster_projection_shape_half),
-                                getString(R.string.cluster_projection_shape_full),
-                            ), shapes.indexOf(BydOutputSettings.clusterProjectionShape(this)), reconnects = false) {
-                                BydOutputSettings.setClusterProjectionShape(this, shapes[it])
-                            }
-                            card.addView(detailedNote(getString(R.string.settings_cluster_projection_shape_short),
-                                getString(R.string.cluster_projection_shape_description), 14))
-                        }
                         toggle(card, getString(R.string.dashboard_map_only_in_small_and_full_navi),
                             getString(R.string.settings_dashboard_map_navi_modes_short),
                             BydOutputSettings.clusterStreamPause(this),
@@ -3029,11 +2988,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     }
                 }
             }
-        }
-        if (BydOutputSettings.fceClusterAvailable()) {
-            experimentToggle(card, ExperimentKeys.FCE_CLUSTER_GUIDANCE,
-                getString(R.string.settings_fce_cluster_guidance_short),
-                details = getString(R.string.settings_fce_cluster_guidance_description)) { BydOutputSettings.setFceCluster(this, it) }
         }
     }
 
@@ -4361,12 +4315,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     AirPlayPersistence.saveAdbClusterEnabled(this, it)
                     ClusterActivityOutput.stopForSettings()
                     render()
-                }
-                SetupGuide.Feature.BYD_NAVIGATION -> if (BydOutputSettings.available(this)) {
-                    toggle(card, getString(R.string.navigation_on_hud_and_instrument_cluster),
-                        getString(R.string.settings_byd_phone_navigation_short),
-                        BydOutputSettings.enabled(this),
-                        details = getString(R.string.show_phone_navigation_arrows_distance_and_street_names_on)) { BydOutputSettings.setEnabled(this, it) }
                 }
                 SetupGuide.Feature.CALLS_ON_DASHBOARD -> toggle(card, getString(R.string.carplay_calls_on_dashboard),
                     getString(R.string.settings_carplay_calls_on_dashboard_short),
@@ -7004,9 +6952,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         AdbClusterRouter.report(appContext).lineSequence().forEach { line ->
             DiagnosticRedactor.redact(line)?.let { appendLine(it) }
         }
-        appendLine()
-        appendLine("--- Standalone HUD compatibility ---")
-        appendLine(BydOutputSettings.standaloneHudDiagnosticReport(appContext))
         appendLine()
         appendLine("--- BYD vehicle-data probe ---")
         appendLine(

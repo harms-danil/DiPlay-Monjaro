@@ -51,7 +51,6 @@
     <string name="settings_ecarx_video_while_parked_short">Видео с iPhone на экране машины, пока включён P (iOS 27). Со следующего подключения.</string>
     <string name="settings_experiments_actions_short">Некоторые действия меняют системные файлы; «Выключить все» их не отменяет.</string>
     <string name="settings_external_controller_short">Bluetooth-клавиатура или пульт управляют CarPlay, как ручка машины.</string>
-    <string name="settings_fce_cluster_guidance_short">Стрелки и расстояние CarPlay на приборке FCE.</string>
     <string name="settings_force_full_settings_short">Боковая панель категорий в настройках на горизонтальном экране.</string>
     <string name="settings_fps_counter_short">Показывает в углу CarPlay частоту кадров и время декодирования.</string>
     <string name="settings_harman_fullscreen_short">CarPlay занимает и штатную боковую панель Harman. При следующем открытии CarPlay.</string>

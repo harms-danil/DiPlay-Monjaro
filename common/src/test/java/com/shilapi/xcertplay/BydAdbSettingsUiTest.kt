@@ -54,7 +54,6 @@ class BydAdbSettingsUiTest {
         AirPlayPersistence.saveWirelessHotspotMode(activity, WirelessHotspotMode.MANUAL)
         controls = LinearLayout(activity)
         assertTrue(CarHotspotSetup.isBydHeadUnit(activity))
-        assertFalse(BydOutputSettings.navigationAvailable(activity))
     }
 
     @Test fun hotspotAndVehicleSettingsHaveOneOwnerWithoutNavigationServices() {

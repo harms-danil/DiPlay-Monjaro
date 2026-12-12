@@ -132,9 +132,6 @@ internal object Experiments {
             AirPlayPersistence::loadLegacyClusterEnabled, AirPlayPersistence::saveLegacyClusterEnabled,
             available = { DiLinkGeneration.current(it) != DiLinkGeneration.DILINK_3 ||
                 AirPlayPersistence.loadLegacyClusterEnabled(it) }),
-        switch(Key.FCE_CLUSTER_GUIDANCE, R.string.settings_fce_cluster_guidance, ExperimentGroup.DASHBOARD,
-            BydOutputSettings::fceCluster, BydOutputSettings::setFceCluster,
-            available = { BydOutputSettings.fceClusterAvailable() }),
 
         switch(Key.MCONFIG_COMMANDS, R.string.settings_mconfig_commands_title, ExperimentGroup.WHEEL,
             MConfigCommands::enabled, MConfigCommands::setEnabled),
