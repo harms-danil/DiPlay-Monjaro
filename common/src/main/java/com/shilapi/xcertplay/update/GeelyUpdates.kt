@@ -228,8 +228,7 @@ internal object GeelyUpdates {
             val local = LocalAdb(AdbKeys.load(context)).also { adb = it }
             if (local.connect(mayAsk = false) != LocalAdb.Access.READY) return false
             // Detached: installing the package ends this process, and adbd closes the stream with it.
-            val body = quote(script(context.packageName, copy, hash, log, rollback))
-            val started = local.shell("(command -v setsid >/dev/null && setsid sh -c $body || nohup sh -c $body) </dev/null >/dev/null 2>&1 &") != null
+            val started = local.shell(detached(script(context.packageName, copy, hash, log, rollback))) != null
             if (started) installStartedAt = System.currentTimeMillis()
             started
         } catch (failure: Exception) {
@@ -251,33 +250,42 @@ internal object GeelyUpdates {
     }
 
     /**
+     * Runs [script] in its own session, so it outlives this process, which the install ends. The request goes to adbd
+     * in one packet of the first ADB protocol version, at most 4096 bytes: a longer one is dropped without a word.
+     */
+    internal fun detached(script: String): String {
+        val body = quote(script)
+        return "(command -v setsid >/dev/null && setsid sh -c $body || nohup sh -c $body) </dev/null >/dev/null 2>&1 &"
+    }
+
+    /**
      * pm, settings and am run through `cmd`, which hands its output descriptors to system_server. SELinux does not let
-     * system_server append to a file on shared storage, so their output goes through the shell into the log.
+     * system_server append to a file on shared storage, so their output goes through the shell into the log. The log
+     * and the APK are named once: the whole script travels twice in one ADB packet, see [detached].
      */
     internal fun script(packageName: String, apk: File, sha256: String, log: File, rollback: Boolean = false): String {
         val accessibility = UsbPermissionSetup.command(UsbPermissionSetup.Permission.ACCESSIBILITY, packageName)
-        val logPath = quote(log.absolutePath)
         return """
             sleep 1
-            echo "install ${apk.name}" > $logPath
+            l=${quote(log.absolutePath)}
+            a=${quote(apk.absolutePath)}
+            echo "install ${apk.name}" > "${'$'}l"
             rm -f $TMP_APK
-            cp ${quote(apk.absolutePath)} $TMP_APK
+            cp "${'$'}a" $TMP_APK
             if [ "${'$'}(sha256sum $TMP_APK | cut -d' ' -f1)" = "$sha256" ]; then
               out=${'$'}(pm install -r ${if (rollback) "-d " else ""}$TMP_APK 2>&1); status=${'$'}?
-              printf '%s\n' "${'$'}out" >> $logPath
-              echo "pm=${'$'}status" >> $logPath
+              printf '%s\n' "${'$'}out" "pm=${'$'}status" >> "${'$'}l"
             else
-              echo "Failure [checksum of the copied APK does not match]" >> $logPath
-              echo "pm=checksum" >> $logPath
+              echo "Failure [checksum of the copied APK does not match]" >> "${'$'}l"
+              echo "pm=checksum" >> "${'$'}l"
             fi
             rm -f $TMP_APK
             sleep 3
             out=${'$'}( ( $accessibility ) 2>&1); status=${'$'}?
-            printf '%s\n' "${'$'}out" >> $logPath
-            echo "accessibility=${'$'}status" >> $logPath
+            printf '%s\n' "${'$'}out" "accessibility=${'$'}status" >> "${'$'}l"
             out=${'$'}(am start -n ${quote("$packageName/com.shilapi.xcertplay.DiPlayActivity")} 2>&1)
-            printf '%s\n' "${'$'}out" >> $logPath
-            rm -f ${quote(apk.absolutePath)}
+            printf '%s\n' "${'$'}out" >> "${'$'}l"
+            rm -f "${'$'}a"
         """.trimIndent() + "\n"
     }
 

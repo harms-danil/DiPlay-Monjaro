@@ -121,7 +121,9 @@ class GeelyUpdatesTest {
         val install = lines.indexOfFirst {
             "pm install -r /data/local/tmp/diplay-update.apk" in it
         }
-        val copy = lines.indexOfFirst { it.startsWith("cp '/sdcard/update/DiPlay-0.2.21-geely.2.apk' /data/local/tmp/diplay-update.apk") }
+        val named = lines.indexOfFirst { it == "a='/sdcard/update/DiPlay-0.2.21-geely.2.apk'" }
+        val copy = lines.indexOfFirst { it.startsWith("cp \"\$a\" /data/local/tmp/diplay-update.apk") }
+        assertTrue(named >= 0 && copy > named)
         val check = lines.indexOfFirst { "sha256sum /data/local/tmp/diplay-update.apk" in it && "ab".repeat(32) in it }
         assertTrue(copy >= 0 && check > copy && install > check)
         val service = lines.indexOfFirst { "com.shihab.diplay/com.shilapi.xcertplay.UsbAutoConfirmService" in it }
@@ -159,6 +161,20 @@ class GeelyUpdatesTest {
                 assertFalse(line, "/sdcard/update/install.log" in line)
                 assertTrue(line, "$(" in line)
             }
+        }
+    }
+
+    /**
+     * DiPlay speaks the first ADB protocol version, whose packets carry at most 4096 bytes: adbd drops a longer
+     * `shell:` request without a word, and the install never starts.
+     */
+    @Test fun theDetachedInstallFitsInOneAdbPacket() {
+        val dir = "/storage/emulated/0/Android/data/com.shihab.diplay.hudtest/files/update"
+        for (rollback in listOf(false, true)) {
+            val script = GeelyUpdates.script("com.shihab.diplay.hudtest", File("$dir/DiPlay-10.10.100-geely.12.apk"),
+                "ab".repeat(32), File("$dir/install.log"), rollback)
+            val request = "shell:" + GeelyUpdates.detached(script) + "\u0000"
+            assertTrue("${request.toByteArray().size} bytes", request.toByteArray().size <= 4096)
         }
     }
 
