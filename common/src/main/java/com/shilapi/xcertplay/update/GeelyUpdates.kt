@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay.update
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -169,12 +170,15 @@ internal object GeelyUpdates {
      * `signingInfo` null there. Both flags read an archive on every version and an installed app alike.
      */
     @Suppress("DEPRECATION")
+    @SuppressLint("InlinedApi") // GET_SIGNING_CERTIFICATES only when sdk >= P, as in signers().
     internal fun signatureFlags(sdk: Int = Build.VERSION.SDK_INT): Int =
         if (sdk >= Build.VERSION_CODES.P) PackageManager.GET_SIGNATURES or PackageManager.GET_SIGNING_CERTIFICATES
         else PackageManager.GET_SIGNATURES
 
     /** The current signers: a rotated key's history would never equal an archive's single signer. */
     @Suppress("DEPRECATION")
+    // signingInfo is read only when sdk >= P; sdk is Build.VERSION.SDK_INT except in tests, which lint cannot see.
+    @SuppressLint("NewApi")
     internal fun signers(info: PackageInfo, sdk: Int = Build.VERSION.SDK_INT): Set<String> {
         val current = if (sdk >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners else null
         return (current ?: info.signatures).orEmpty().map { UpdateChecksums.sha256Hex(it.toByteArray().inputStream()) }.toSet()

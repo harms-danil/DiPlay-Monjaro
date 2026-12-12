@@ -22,6 +22,7 @@ class UpdateReleaseLookupTest {
     private lateinit var server: HttpServer
     @Volatile private var location: String? = "https://github.com/harms-danil/DiPlay-Monjaro/releases/tag/v1.0.15"
     @Volatile private var apiStatus = 403
+    @Volatile private var webStatus = 302
     private val webRequests = mutableListOf<String>()
 
     @Before fun start() {
@@ -41,8 +42,13 @@ class UpdateReleaseLookupTest {
                 exchange.sendResponseHeaders(404, -1)
             } else {
                 exchange.responseHeaders.add("Location", target)
-                exchange.sendResponseHeaders(302, -1)
+                exchange.sendResponseHeaders(webStatus, -1)
             }
+            exchange.close()
+        }
+        server.createContext("/followed") { exchange ->
+            synchronized(webRequests) { webRequests.add(exchange.requestURI.path) }
+            exchange.sendResponseHeaders(200, -1)
             exchange.close()
         }
         server.start()
@@ -74,15 +80,43 @@ class UpdateReleaseLookupTest {
         assertNull(UpdateReleaseLookup.latest("1.0.15-geely", "DiPlay-test", connections))
     }
 
-    @Test fun noReleaseOrAnotherTargetIsNoUpdate() {
-        location = null
-        assertNull(UpdateReleaseLookup.latest("1.0.14-geely", "DiPlay-test", connections))
-        location = "https://github.com/harms-danil/DiPlay-Monjaro/releases"
-        assertNull(UpdateReleaseLookup.latest("1.0.14-geely", "DiPlay-test", connections))
-        location = "https://github.com/someone/else/releases/tag/v9.0.0"
-        assertNull(UpdateReleaseLookup.latest("1.0.14-geely", "DiPlay-test", connections))
-        location = "https://github.com/harms-danil/DiPlay-Monjaro/releases/tag/v1.0.15%2F..%2Fx"
-        assertNull(UpdateReleaseLookup.latest("1.0.14-geely", "DiPlay-test", connections))
+    /** "Up to date" would clear a saved update, so a page that names no tag of ours stays the rate limit. */
+    @Test fun aRedirectWithoutAnOwnTagStaysTheRateLimit() {
+        val noTag = listOf(
+            null,
+            "https://github.com/harms-danil/DiPlay-Monjaro/releases",
+            "https://github.com/someone/else/releases/tag/v9.0.0",
+            "https://github.com/harms-danil/DiPlay-Monjaro/releases/tag/v1.0.15%2F..%2Fx",
+            "https://github.com/harms-danil/DiPlay-Monjaro/releases/tag/v1.0.15-hotfix",
+        )
+        for (target in noTag) {
+            location = target
+            assertRateLimited(target)
+        }
+        location = "https://github.com/harms-danil/DiPlay-Monjaro/releases/tag/v1.0.15"
+        webStatus = 200
+        assertRateLimited("a page with no redirect")
+    }
+
+    @Test fun aFailingPageStaysTheRateLimit() {
+        webStatus = 500
+        assertRateLimited("a server error")
+        webStatus = 403
+        assertRateLimited("a refused page")
+    }
+
+    /** Followed, the redirect would end on the release page and its tag would be lost. */
+    @Test fun theRedirectIsReadNotFollowed() {
+        val base = "http://${server.address.hostString}:${server.address.port}"
+        location = "$base/followed/tag"
+        assertEquals("$base/followed/tag", UpdateClient.redirectLocation("$base/web/latest", "DiPlay-test"))
+        assertEquals(listOf("/web/latest"), synchronized(webRequests) { webRequests.toList() })
+    }
+
+    private fun assertRateLimited(case: String?) {
+        val failure = runCatching { UpdateReleaseLookup.latest("1.0.14-geely", "DiPlay-test", connections) }
+            .exceptionOrNull()
+        assertTrue("$case: $failure", failure is UpdateHttpException && failure.rateLimited && failure.status == 403)
     }
 
     @Test fun otherFailuresAndTheUpstreamSourceStayErrors() {

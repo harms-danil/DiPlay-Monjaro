@@ -33,6 +33,17 @@ class UpdateAvailabilityTest {
         assertNull(UpdateAvailability.available(context, "0.2.15"))
     }
 
+    /** A check during a rate limit finds the same release without its notes; the banner keeps "What's new". */
+    @Test fun aReleaseFoundWithoutNotesKeepsTheSavedNotesOfTheSameTag() {
+        val withNotes = release("v0.2.16").copy(notes = "- Faster start")
+        UpdateAvailability.save(context, withNotes)
+        UpdateAvailability.save(context, release("v0.2.16"))
+        assertEquals(withNotes, UpdateAvailability.available(context, "0.2.15"))
+
+        UpdateAvailability.save(context, release("v0.2.17"))
+        assertEquals(release("v0.2.17"), UpdateAvailability.available(context, "0.2.15"))
+    }
+
     @Test fun backgroundChecksDefaultOnAndPersistTheChoice() {
         assertTrue(UpdateAvailability.backgroundChecksEnabled(context))
         UpdateAvailability.saveBackgroundChecksEnabled(context, false)

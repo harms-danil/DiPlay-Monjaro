@@ -25,7 +25,8 @@ internal object UpdateReleaseLookup {
             } catch (_: java.io.IOException) {
                 throw limit
             }
-            val release = GeelyUpdates.releaseFromLatestRedirect(location) ?: return null
+            // Without a tag this proves nothing: report the limit, not "up to date", so a saved update stays.
+            val release = GeelyUpdates.releaseFromLatestRedirect(location) ?: throw limit
             return release.takeIf { UpdateVersion.isNewer(it.tagName, installedVersion) }
         }
         val release = UpdateCatalog.parse(json) ?: return null

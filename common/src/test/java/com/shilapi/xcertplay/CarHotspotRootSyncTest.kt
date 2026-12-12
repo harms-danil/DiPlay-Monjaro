@@ -83,6 +83,20 @@ class CarHotspotRootSyncTest {
         CarHotspotRootSync.setEnabled(app, false)
     }
 
+    /** A launch read whose thread never started would hold every wireless connection for 16 s. */
+    @Test fun aClaimGivenBackStopsConnectionsWaiting() {
+        AirPlayPersistence.saveWirelessHotspotMode(app, WirelessHotspotMode.MANUAL)
+        CarHotspotRootSync.setEnabled(app, true)
+        val claim = CarHotspotRootSync.claimLaunchRead(app)!!
+        CarHotspotRootSync.release(claim)
+        assertFalse(CarHotspotRootSync.reading)
+        assertEquals(0L, claim.latch.count)
+        // Still one launch read per process.
+        assertEquals(null, CarHotspotRootSync.claimLaunchRead(app))
+        CarHotspotRootSync.resetForTest()
+        CarHotspotRootSync.setEnabled(app, false)
+    }
+
     @Test fun nothingRunsWhileTheSwitchIsOff() {
         CarHotspotRootSync.setEnabled(app, false)
         // Off, the connection only learns whether DiPlay's own details are usable; nothing is read.

@@ -3386,6 +3386,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
             setOnClickListener {
                 gestureFingerCount = when (gestureFingerCount) { 0 -> 2; 4 -> 0; else -> gestureFingerCount + 1 }
+                dropUnreachableGestureEffects()
                 text = settingsGestureButtonText()
             }
         }
@@ -6758,9 +6759,14 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun loadScreenGestures() {
         gestureCustom = ScreenGestureSettings.enabled(this)
         gestureActions = ScreenGestureSettings.actions(this)
-        // Switched off, turned off with the rest or given another action: nothing could undo these any more.
-        if (ScreenGestureAction.DIM !in gestureActions.values) clearDim()
-        if (ScreenGestureAction.DAY_NIGHT !in gestureActions.values) clearSessionNight()
+        dropUnreachableGestureEffects()
+    }
+
+    /** Switched off, turned off with the rest, given another action or left with no fingers: nothing could undo these. */
+    private fun dropUnreachableGestureEffects() {
+        val reachable = if (gestureFingerCount > 0) gestureActions.values else emptyList()
+        if (ScreenGestureAction.DIM !in reachable) clearDim()
+        if (ScreenGestureAction.DAY_NIGHT !in reachable) clearSessionNight()
     }
 
     private fun cancelGestureLongPress() {

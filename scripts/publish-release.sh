@@ -46,8 +46,11 @@ fi
 command -v gh >/dev/null || { echo "Нужен gh (GitHub CLI)" >&2; exit 1; }
 
 # Инструменты Android SDK: aapt2 читает пакет и версию, apksigner — ключ подписи.
-SDK="${ANDROID_HOME:-$(sed -nE 's/^sdk\.dir=(.*)$/\1/p' "$HERE/local.properties" 2>/dev/null)}"
-TOOLS="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)"
+# Без «|| true» ошибка sed или ls внутри $(…) остановила бы скрипт под set -e без сообщения.
+SDK="${ANDROID_HOME:-}"
+[[ -n "$SDK" ]] || SDK="$(sed -nE 's/^sdk\.dir=(.*)$/\1/p' "$HERE/local.properties" 2>/dev/null || true)"
+[[ -n "$SDK" ]] || { echo "Не нашёл Android SDK: задайте ANDROID_HOME или sdk.dir в local.properties" >&2; exit 1; }
+TOOLS="$({ ls -d "$SDK"/build-tools/* 2>/dev/null || true; } | sort -V | tail -1)"
 [[ -x "$TOOLS/aapt2" && -x "$TOOLS/apksigner" ]] || { echo "Не нашёл aapt2 и apksigner в $SDK/build-tools" >&2; exit 1; }
 
 # sed читает вывод целиком: с pipefail обрыв канала (head) остановил бы скрипт без сообщения.

@@ -2442,6 +2442,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private var hotspotRootReadBusy = false
     private var hotspotRootConnectPending = false
+    /** Connections that went ahead; one started while a root read was awaited outranks the wireless one waiting. */
+    private var connectionStarts = 0
 
     /** The switch was turned on: read now, and the car may ask to approve DiPlay's ADB key. */
     private fun readCarHotspotWithRoot() {
@@ -2469,12 +2471,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val app = applicationContext
         // Reserved here, so a Bluetooth auto-connect posted right after waits for this read.
         val claim = CarHotspotRootSync.claimLaunchRead(app) ?: return
-        Thread({
-            CarHotspotRootSync.syncAtLaunch(app, claim)
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed && (page == "settings" || page == "connection")) render()
-            }
-        }, "diplay-hotspot-root-sync").start()
+        try {
+            Thread({
+                CarHotspotRootSync.syncAtLaunch(app, claim)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && (page == "settings" || page == "connection")) render()
+                }
+            }, "diplay-hotspot-root-sync").start()
+        } catch (failure: Throwable) {
+            // No thread, no read: without this every wireless connection would wait for it until the process ends.
+            CarHotspotRootSync.release(claim)
+            ExperimentLog.event(app, ExperimentKeys.HOTSPOT_ROOT_READ, "read at launch → error: ${ExperimentLog.errorName(failure)}")
+        }
     }
 
     /** exp screen_gestures: the switch and, while on, one choice row per gesture. */
@@ -2976,7 +2984,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         section(content, getString(R.string.about_public_preview_prefix, version())) { card ->
             card.addView(label(getString(R.string.an_independent_carplay_receiver_for_android_head_units_wir), 17, TEXT))
             GeelyUpdates.upstreamBase?.let { base ->
-                card.addView(label(getString(R.string.about_based_on, base), 14, MUTED).apply { setPadding(0, dp(6), 0, 0) })
+                card.addView(label(getString(R.string.about_based_on, base), 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
             }
             card.addView(updateRow())
             toggle(card, getString(R.string.settings_background_update_checks),
@@ -6595,19 +6603,35 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             (CarHotspotRootSync.reading || hotspotError(storedSsid(), storedPassword()) != null)) {
             // A second press while the read runs would connect twice.
             if (hotspotRootConnectPending) return
-            hotspotRootConnectPending = true
-            toast(getString(R.string.settings_hotspot_root_read_before_connect))
             val app = applicationContext
-            Thread({
-                val usable = CarHotspotRootSync.fillBeforeConnect(app)
-                runOnUiThread {
-                    hotspotRootConnectPending = false
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (usable) pendingCarHotspotSetup = false
-                    connect(wireless, afterRootRead = true)
-                }
-            }, "diplay-hotspot-root-connect").start()
-            return
+            val startsBefore = connectionStarts
+            val hadSession = CarPlayBackgroundSession.hasSession()
+            val waiting = try {
+                Thread({
+                    val usable = CarHotspotRootSync.fillBeforeConnect(app)
+                    runOnUiThread {
+                        hotspotRootConnectPending = false
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (usable) pendingCarHotspotSetup = false
+                        // The driver connected meanwhile, as by USB: switching now would drop that session.
+                        if (connectionStarts != startsBefore || (!hadSession && CarPlayBackgroundSession.hasSession())) {
+                            ExperimentLog.event(app, ExperimentKeys.HOTSPOT_ROOT_READ, "refused: another connection started during the read")
+                            return@runOnUiThread
+                        }
+                        connect(wireless, afterRootRead = true)
+                    }
+                }, "diplay-hotspot-root-connect").start()
+                true
+            } catch (failure: Throwable) {
+                // No thread to wait in: connect with the details DiPlay has.
+                ExperimentLog.event(app, ExperimentKeys.HOTSPOT_ROOT_READ, "error waiting for the read: ${ExperimentLog.errorName(failure)}")
+                false
+            }
+            if (waiting) {
+                hotspotRootConnectPending = true
+                toast(getString(R.string.settings_hotspot_root_read_before_connect))
+                return
+            }
         }
         if (wireless && pendingCarHotspotSetup) { toast(getString(R.string.save_your_hotspot_details_in_connection_setup_first)); page = "connection"; render(); return }
         if (setupError != null) { toast(setupError!!); return }
@@ -6634,6 +6658,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             AirPlayPersistence.saveWirelessEnabled(this, wireless)
             openProjection()
         }
+        connectionStarts++
         if (CarPlayBackgroundSession.hasSession()) CarPlayBackgroundSession.stop { runOnUiThread { open() } }
         else open()
     }
@@ -7908,7 +7933,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val SETTINGS_BLOCK_GAP_DP = 16
         /** The inset a control uses for its text, so a note below it lines up instead of starting at 0. */
         private const val SETTINGS_CONTROL_INSET_DP = 16
-        /** Gap under an explanatory note, so it never touches the next control. */
+        /** Gap between an explanatory note and a control it does not belong to, above or below it. */
         private const val SETTINGS_NOTE_GAP_DP = 12
         /** The rail's count of experiments that are on: a pill as tall as one line of rail text. */
         private const val SETTINGS_BADGE_HEIGHT_DP = 18

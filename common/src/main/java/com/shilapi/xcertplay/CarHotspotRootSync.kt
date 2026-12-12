@@ -73,6 +73,12 @@ internal object CarHotspotRootSync {
         }
     }
 
+    /** Gives back a [claim] whose read never ran, as when its thread could not start: connections stop waiting. */
+    fun release(claim: Claim) {
+        synchronized(lock) { if (inFlight === claim.latch) inFlight = null }
+        claim.latch.countDown()
+    }
+
     /** At DiPlay's launch without a session: one read per process. Blocking: run it off the main thread. */
     fun syncAtLaunch(context: Context, claim: Claim? = claimLaunchRead(context)) {
         run(context, "read at launch", mayAsk = false, latch = (claim ?: return).latch)

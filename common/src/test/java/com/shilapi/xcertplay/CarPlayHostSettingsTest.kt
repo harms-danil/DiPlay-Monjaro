@@ -133,6 +133,25 @@ class CarPlayHostSettingsTest {
         assertEquals(0, field("gestureFingerCount"))
     }
 
+    /** With no fingers no gesture runs, so nothing could undo the dimming afterwards. */
+    @Test fun noFingersEndsTheDimmingAGestureStarted() {
+        ScreenGestureSettings.setEnabled(activity, true)
+        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
+        AirPlayPersistence.saveSettingsGestureFingers(activity, 3)
+        invoke("loadPersistedSettings")
+        val dim = View(activity).apply { visibility = View.VISIBLE }
+        setField("dimOverlay", dim)
+        invoke("openSettingsMenu")
+        val button = views(menu()).filterIsInstance<Button>()
+            .first { it.text == activity.getString(R.string.settings_gesture_fingers, 3) }
+        button.performClick()
+        assertEquals(4, field("gestureFingerCount"))
+        assertEquals(View.VISIBLE, dim.visibility)
+        button.performClick()
+        assertEquals(0, field("gestureFingerCount"))
+        assertEquals(View.GONE, dim.visibility)
+    }
+
     @Test fun menuStaysCenteredAndUsesAvailableWidthAcrossWindowSizes() {
         invoke("openSettingsMenu")
         val overlay = menu() as ViewGroup

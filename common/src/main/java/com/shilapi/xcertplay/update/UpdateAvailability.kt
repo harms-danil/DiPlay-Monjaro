@@ -45,7 +45,11 @@ internal object UpdateAvailability {
     }
 
     fun save(context: Context, release: UpdateRelease) {
-        preferences(context).edit()
+        val values = preferences(context)
+        // The rate-limit fallback finds a release without its notes; keep what an API check saved for the same tag.
+        if (release.notes.isEmpty() && values.getString(TAG, null) == release.tagName &&
+            !values.getString(NOTES, null).isNullOrEmpty()) return
+        values.edit()
             .putString(TAG, release.tagName)
             .putString(APK_NAME, release.apkName)
             .putString(APK_URL, release.apkUrl)
