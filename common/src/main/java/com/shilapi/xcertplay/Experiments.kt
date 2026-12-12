@@ -188,8 +188,77 @@ internal object ExperimentLog {
     }
 
     /** What the feature did while it ran: applied, refused, fallback or error. */
-    fun event(context: Context, key: String, event: String, nowMillis: Long = System.currentTimeMillis()) =
+    fun event(context: Context, key: String, event: String, nowMillis: Long = System.currentTimeMillis()) {
+        count(key, event)
         write(context, Key.line(key, event), nowMillis)
+    }
+
+    /**
+     * A step too frequent or too fine for every session log (each key press, each format the iPhone opened):
+     * written only while the detailed log is on ([DetailedLog]). Off, it costs one cached read.
+     */
+    fun detail(context: Context, key: String, event: String, nowMillis: Long = System.currentTimeMillis()) {
+        if (!DetailedLog.enabled(context)) return
+        event(context, key, event, nowMillis)
+    }
+
+    /** As [event], for a whole `exp <key>: …` line from code that cannot reach this object (the `shared` module). */
+    fun eventLine(context: Context, line: String) {
+        val match = EXP_LINE.matchEntire(line)
+        if (match == null) write(context, line, System.currentTimeMillis())
+        else event(context, match.groupValues[1], match.groupValues[2])
+    }
+
+    private val EXP_LINE = Regex("exp ([a-z_]+): (.*)", RegexOption.DOT_MATCHES_ALL)
+
+    /** Events of this CarPlay window, per experiment: all, applied, refused, fallback, error. */
+    private val sessionCounts = ConcurrentHashMap<String, IntArray>()
+    private val sessionOpen = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val OUTCOMES = listOf("applied", "refused", "fallback", "error")
+
+    private fun count(key: String, event: String) {
+        val counts = sessionCounts.getOrPut(key) { IntArray(5) }
+        synchronized(counts) {
+            counts[0]++
+            val kind = OUTCOMES.indexOfFirst { event.startsWith(it) }
+            if (kind >= 0) counts[kind + 1]++
+        }
+    }
+
+    /**
+     * A CarPlay window opened. With the detailed log on: each experiment that is on and since when, then the
+     * settings this session starts with, one line per key, from the backup's allow list (no pairing keys, no
+     * hotspot details; the redactor drops what slips through).
+     */
+    fun sessionStarted(context: Context, make: CarMake) {
+        sessionCounts.clear()
+        sessionOpen.set(true)
+        if (!DetailedLog.enabled(context)) return
+        val now = System.currentTimeMillis()
+        for (experiment in Experiments.enabled(context, make)) {
+            val since = changedAt(context, experiment.key)?.let { "on since ${reportTime(it)}" } ?: "on, never switched"
+            write(context, Key.line(experiment.key, since), now)
+        }
+        runCatching { com.shilapi.xcertplay.backup.SettingsBackupCodec.snapshot(context) }
+            .getOrElse { listOf("unavailable: ${errorName(it)}") }
+            .forEach { write(context, "settings $it", now) }
+    }
+
+    /**
+     * The window is closing: with the detailed log on, how each experiment fared in it. Once per window,
+     * whichever end of the session comes first.
+     */
+    fun sessionEnded(context: Context, make: CarMake) {
+        if (!sessionOpen.getAndSet(false)) return
+        if (!DetailedLog.enabled(context)) return
+        val now = System.currentTimeMillis()
+        val keys = (Experiments.enabled(context, make).map { it.key } + sessionCounts.keys).distinct()
+        for (key in keys) {
+            val counts = sessionCounts[key]?.let { synchronized(it) { it.copyOf() } } ?: IntArray(5)
+            write(context, Key.line(key, "session summary events=${counts[0]} applied=${counts[1]} " +
+                "refused=${counts[2]} fallback=${counts[3]} errors=${counts[4]}"), now)
+        }
+    }
 
     fun changedAt(context: Context, key: String): Long? =
         prefs(context).getLong(CHANGED + key, -1L).takeIf { it >= 0 }

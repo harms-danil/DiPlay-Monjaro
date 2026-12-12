@@ -141,7 +141,10 @@ class CarPlayMediaEngine(
             if (type == STREAM_TYPE_MAIN_SCREEN && streams[streamKey] === screen && it == "first frame rendered") {
                 session.videoFrameRendered()
             }
-            session.logDebug("Video: $it")
+            // An experiment's line keeps its own `exp <key>:` start, so a search for the feature finds it.
+            if (it.startsWith("exp ")) {
+                com.shilapi.xcertplay.ExperimentKeys.sink?.invoke(it) ?: session.logDebug(it)
+            } else session.logDebug("Video: $it")
         }
         sink.setVideoRecoveryHandler(type) {
             if (streams[streamKey] === screen) {

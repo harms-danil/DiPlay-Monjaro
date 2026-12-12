@@ -28,6 +28,7 @@ internal class VoipCallWatcher(context: Context, private val onChange: (Boolean)
     private val handler = Handler(Looper.getMainLooper())
     private var recordingSources = emptyList<Int>()
     private var playbackUsages = emptyList<Int>()
+    private var lastVoip: Boolean? = null
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) =
             update(recordings = configs)
@@ -57,6 +58,12 @@ internal class VoipCallWatcher(context: Context, private val onChange: (Boolean)
         playbacks?.let { list -> playbackUsages = list.mapNotNull { it.audioAttributes?.usage } }
         val voip = voipActive(recordingSources, playbackUsages) && !PhoneAudioRoute.ownCarPlayCallActive()
         Log.i(TAG, "recording sources=$recordingSources playback usages=$playbackUsages voip=$voip")
+        if (voip != lastVoip) {
+            lastVoip = voip
+            com.shilapi.xcertplay.ExperimentKeys.detail(com.shilapi.xcertplay.ExperimentKeys.PHONE_AUDIO_ROUTE_APPS,
+                "other app's call ${if (voip) "started" else "ended"} recordingSources=$recordingSources " +
+                    "playbackUsages=$playbackUsages")
+        }
         onChange(voip)
     }
 

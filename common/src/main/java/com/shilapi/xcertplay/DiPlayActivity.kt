@@ -238,6 +238,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var testToneTrack: AudioTrack? = null
     private var toneStop: Runnable? = null
     private var exportButton: Button? = null
+    private var wholeLogButton: Button? = null
+    private var detailedLogSummary: TextView? = null
+    /** Android 9 asks for storage first; then the export that asked goes on. */
+    private var pendingWholeLogExport = false
     private var rootScroll: ScrollView? = null
     private var settingsRailScroll: ScrollView? = null
     private var reconnectBar: View? = null
@@ -346,7 +350,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     // Android 9: storage access puts the report in the visible Downloads/DiPlay folder.
     // A denial still saves the report, only in DiPlay's own storage.
     private val reportStoragePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        exportDiagnostics()
+        exportDiagnostics(wholeLog = pendingWholeLogExport)
     }
 
     private var languagePreferenceAtCreate = AppLocale.SYSTEM
@@ -374,6 +378,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DetailedLog.init(this)
         // Back on the home page finishes this activity while the session runs on, so the icon lands here.
         if (savedInstanceState == null && isLauncherIntent(intent) && CarPlayBackgroundSession.hasSession()) {
             openProjection(); finish(); return
@@ -682,6 +687,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         phoneLinksCard = null
         attentionCard = null
         exportButton = null
+        wholeLogButton = null
+        detailedLogSummary = null
         adbSwitches.clear()
         val compact = isCompactLayout && when (page) {
             "settings" -> !SettingsLayoutPreferences.isActive(this)
@@ -2075,6 +2082,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             toggle(card, getString(R.string.settings_fps_counter), getString(R.string.settings_fps_counter_short),
                 AirPlayPersistence.loadFpsCounter(this),
                 details = getString(R.string.settings_fps_counter_description)) { AirPlayPersistence.saveFpsCounter(this, it) }
+            detailedLogControls(card)
         }
         filteredSection(content, SettingsSection.AUTOMATIC_CONNECTION,
             getString(R.string.automatic_connection), R.drawable.ic_dp_automation) { card ->
@@ -3920,7 +3928,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             render()
         }
         Thread({
-            val read = CarHotspotConfigRead.read(applicationContext, mayAsk = true, log = { Log.i("DiPlay-Hotspot", it) })
+            val read = CarHotspotConfigRead.read(applicationContext, mayAsk = true, log = ::hotspotImportStep)
             Log.i("DiPlay-Hotspot", "car hotspot config read: credentials=${read.credentials != null} reason=${read.reason}")
             ExperimentLog.action(applicationContext, ExperimentKeys.HOTSPOT_IMPORT, when {
                 read.credentials != null -> "read → imported"
@@ -4001,7 +4009,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     .getOrDefault(LocalAdb.Access.UNREACHABLE)
             }
             val outcome = if (access != LocalAdb.Access.READY) CarHotspotConfigWrite.WriteOutcome(CarHotspotConfigWrite.Result.ADB_UNAVAILABLE)
-            else CarHotspotConfigWrite.write(applicationContext, credentials, log = { Log.i("DiPlay-Hotspot", it) })
+            else CarHotspotConfigWrite.write(applicationContext, credentials, log = ::hotspotImportStep)
             Log.i("DiPlay-Hotspot", "car hotspot config write: ${outcome.result}")
             ExperimentLog.action(applicationContext, ExperimentKeys.HOTSPOT_IMPORT, "write → ${outcome.result}" +
                 if (outcome.result == CarHotspotConfigWrite.Result.ADB_UNAVAILABLE) " ($access)" else "")
@@ -4070,6 +4078,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             .setNegativeButton(getString(R.string.cancel), null).show()
     }
 
+    /**
+     * A step of the car hotspot import, in logcat and, with the detailed log on, as an `exp` line. A shell's
+     * reply stays out of the line: it may quote what the car saved.
+     */
+    private fun hotspotImportStep(line: String) {
+        Log.i("DiPlay-Hotspot", line)
+        val step = line.removePrefix("car hotspot config: ").let { text ->
+            if (text.contains("failed: ")) text.substringBefore("failed: ") + "failed" else text
+        }
+        ExperimentLog.detail(applicationContext, ExperimentKeys.HOTSPOT_IMPORT, "step $step")
+    }
+
     private fun repairBootStart() {
         val dialog = appDialogBuilder()
             .setTitle(getString(R.string.boot_start_repair))
@@ -4086,6 +4106,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 result.applied -> "applied steps=${result.lines.size}"
                 else -> "refused steps=${result.lines.size}"
             })
+            result?.lines?.forEach { ExperimentLog.detail(applicationContext, ExperimentKeys.BOOT_REPAIR, "step $it") }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 dialog.dismiss()
@@ -6045,14 +6066,57 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         refreshPhoneLinks()
         refreshAttention()
     }
-    private fun reportFileName() = "DiPlay-${SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())}.txt"
+    private fun reportFileName(wholeLog: Boolean = false) =
+        "DiPlay-${if (wholeLog) "full-log-" else ""}${SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())}.txt"
 
-    private fun saveReportToDownloads() {
+    /**
+     * The detailed log: its switch, since when it keeps lines and how much, and the export of all of it.
+     * Off, DiPlay logs as before: eight session files that the next sessions replace.
+     */
+    private fun detailedLogControls(card: LinearLayout) {
+        toggle(card, getString(R.string.settings_detailed_log_title), getString(R.string.settings_detailed_log_short),
+            DetailedLog.enabled(this), details = getString(R.string.settings_detailed_log_description,
+                DetailedLog.MIN_DAYS, DetailedLog.MAX_BYTES / (1024 * 1024))) { on ->
+            DetailedLog.setEnabled(this, on)
+            refreshDetailedLogSummary()
+        }
+        detailedLogSummary = label("", 14, MUTED).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) }
+        card.addView(detailedLogSummary)
+        wholeLogButton = button(getString(if (exportInProgress) R.string.saving_report else R.string.settings_detailed_log_save),
+            false) { saveReportToDownloads(wholeLog = true) }.apply { isEnabled = !exportInProgress }
+        card.addView(wholeLogButton, matchButton(10, 60))
+        refreshDetailedLogSummary()
+    }
+
+    private fun refreshDetailedLogSummary() {
+        val view = detailedLogSummary ?: return
+        val appContext = applicationContext
+        Thread({
+            val summary = runCatching { DetailedLog.summary(appContext) }.getOrNull()
+            runOnUiThread {
+                if (detailedLogSummary !== view) return@runOnUiThread
+                view.text = detailedLogSummaryText(summary, DetailedLog.enabled(appContext))
+            }
+        }, "diplay-detailed-summary").start()
+    }
+
+    private fun detailedLogSummaryText(summary: DetailedLog.Summary?, on: Boolean): String {
+        val since = summary?.since
+        if (summary == null || summary.files == 0 || since == null) {
+            return getString(if (on) R.string.settings_detailed_log_empty_on else R.string.settings_detailed_log_empty_off)
+        }
+        val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, resources.configuration.locales[0]).format(Date(since))
+        return getString(R.string.settings_detailed_log_summary, date, summary.files,
+            android.text.format.Formatter.formatShortFileSize(this, summary.bytes))
+    }
+
+    private fun saveReportToDownloads(wholeLog: Boolean = false) {
         if (exportInProgress) return
+        pendingWholeLogExport = wholeLog
         if (DiagnosticExportStore.needsStoragePermission(this)) {
             runCatching { reportStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
-                .onFailure { exportDiagnostics() }
-        } else exportDiagnostics()
+                .onFailure { exportDiagnostics(wholeLog = wholeLog) }
+        } else exportDiagnostics(wholeLog = wholeLog)
     }
 
     private fun chooseReportDestination() {
@@ -6062,25 +6126,38 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         runCatching { export.launch(reportFileName()) }.onFailure { exportDiagnostics() }
     }
 
-    private fun exportDiagnostics(uri: Uri? = null) {
+    /** [wholeLog]: the report, then every file of the detailed log, written as it is read. */
+    private fun exportDiagnostics(uri: Uri? = null, wholeLog: Boolean = false) {
         if (exportInProgress) return
         exportInProgress = true
-        exportButton?.apply { isEnabled = false; text = getString(R.string.saving_report) }
+        pendingWholeLogExport = false
+        exportButton?.apply { isEnabled = false; if (!wholeLog) text = getString(R.string.saving_report) }
+        wholeLogButton?.apply { isEnabled = false; if (wholeLog) text = getString(R.string.saving_report) }
         val appContext = applicationContext
-        val fileName = reportFileName()
+        val fileName = reportFileName(wholeLog)
         Thread({
             val result = runCatching {
                 val report = diagnosticReportText(appContext)
-                val savedReport = if (uri != null) {
-                    DiagnosticExportStore.write(appContext.contentResolver, uri, report)
-                    DiagnosticExportStore.SavedReport(uri)
-                } else DiagnosticExportStore.saveWithoutPicker(appContext, fileName, report)
+                val savedReport = when {
+                    uri != null -> {
+                        DiagnosticExportStore.write(appContext.contentResolver, uri, report)
+                        DiagnosticExportStore.SavedReport(uri)
+                    }
+                    wholeLog -> DiagnosticExportStore.saveWithoutPicker(appContext, fileName) { out ->
+                        out.write(report)
+                        out.write("\n--- Detailed log, every file (one per boot of the head unit) ---\n")
+                        DetailedLog.writeAll(appContext, out)
+                    }
+                    else -> DiagnosticExportStore.saveWithoutPicker(appContext, fileName, report)
+                }
                 savedReport to report
             }
             runOnUiThread {
                 exportInProgress = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 exportButton?.apply { isEnabled = true; text = getString(R.string.save_diagnostic_report) }
+                wholeLogButton?.apply { isEnabled = true; text = getString(R.string.settings_detailed_log_save) }
+                refreshDetailedLogSummary()
                 if (result.isSuccess) {
                     val (savedReport, report) = result.getOrThrow()
                     appDialogBuilder().setTitle(getString(R.string.diagnostic_report_saved))
@@ -6135,6 +6212,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         appendLine("Head-unit board: ${Build.BOARD}; hardware: ${Build.HARDWARE}; build: ${Build.DISPLAY}")
         appendLine()
         appendLine(BluetoothDiagnosticSnapshot.report(appContext))
+        appendLine()
+        appendLine(runCatching {
+            val summary = DetailedLog.summary(appContext)
+            "Detailed log: ${if (DetailedLog.enabled(appContext)) "on" else "off"}, ${summary.files} files, " +
+                "${summary.bytes / 1024} KB" + (summary.since?.let { ", since ${ExperimentLog.reportTime(it)}" } ?: "")
+        }.getOrElse { "Detailed log: unavailable" })
         appendLine()
         appendLine("--- Experimental features (each one's events: search the logs for \"exp <name>:\") ---")
         runCatching { Experiments.report(appContext, CarMake.current(appContext)) }

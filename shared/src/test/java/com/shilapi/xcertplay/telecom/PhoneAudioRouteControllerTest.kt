@@ -153,6 +153,30 @@ class PhoneAudioRouteControllerTest {
         assertEquals(2, backend.starts)
     }
 
+    @Test fun eachOutcomeIsReportedUnderTheReasonsThatAskedForIt() {
+        val events = mutableListOf<String>()
+        val details = mutableListOf<String>()
+        backend.accept = false
+        val route = PhoneAudioRouteController(backend, scheduler, enabled = { it in enabled }, now = { scheduler.time },
+            report = { reasons, event -> reasons.forEach { events += "$it $event" } },
+            detail = { reasons, event -> reasons.forEach { details += "$it $event" } })
+        route.setWanted(PhoneAudioReason.VOIP_APP, true)
+        assertEquals(listOf("VOIP_APP refused: Telecom refused the call; DiPlay's own echo canceller for 5 min"), events)
+        assertEquals(listOf("VOIP_APP wanted yes"), details)
+        events.clear()
+        scheduler.advance(PhoneAudioRouteController.FAILURE_BACKOFF_MILLIS)
+        backend.accept = true
+        route.setWanted(PhoneAudioReason.CARPLAY_CALL, true)
+        assertEquals(listOf("CARPLAY_CALL applied: the car's phone audio state is on",
+            "VOIP_APP applied: the car's phone audio state is on"), events)
+        events.clear()
+        route.setWanted(PhoneAudioReason.CARPLAY_CALL, false)
+        route.setWanted(PhoneAudioReason.VOIP_APP, false)
+        scheduler.advance(PhoneAudioRouteController.RELEASE_DELAY_MILLIS)
+        assertEquals(listOf("CARPLAY_CALL released: the car's phone audio state is off",
+            "VOIP_APP released: the car's phone audio state is off"), events)
+    }
+
     @Test fun aCallTheSystemEndedIsPlacedAgainWhileStillNeeded() {
         val route = controller()
         route.setWanted(PhoneAudioReason.CARPLAY_CALL, true)

@@ -32,4 +32,23 @@ object ExperimentKeys {
 
     /** The log line for [event] of the feature [key]: `exp <key>: <event>`. */
     fun line(key: String, event: String): String = "exp $key: $event"
+
+    /**
+     * Set by `common` when DiPlay starts: writes a whole `exp <key>: …` line into the session log and counts it
+     * for the session summary. Shared code without a diagnostic callback of its own reports through [event].
+     */
+    @Volatile var sink: ((String) -> Unit)? = null
+
+    /** Set by `common`: whether the detailed log is on, so [detail] lines are wanted. */
+    @Volatile var detailedLogOn: () -> Boolean = { false }
+
+    /** What the feature did: applied, refused, fallback or error. Dropped before `common` sets [sink]. */
+    fun event(key: String, event: String) {
+        runCatching { sink?.invoke(line(key, event)) }
+    }
+
+    /** A finer step, written only while the detailed log is on. */
+    fun detail(key: String, event: String) {
+        if (runCatching { detailedLogOn() }.getOrDefault(false)) event(key, event)
+    }
 }

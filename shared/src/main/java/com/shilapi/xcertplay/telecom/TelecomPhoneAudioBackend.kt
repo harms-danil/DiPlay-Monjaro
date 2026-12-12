@@ -24,10 +24,15 @@ private const val ADDRESS = "carplay@diplay"
 private const val START_TIMEOUT_MILLIS = 3_000L
 
 /** Places the self-managed call through Telecom and waits until the system has accepted it. */
-internal class TelecomPhoneAudioBackend(private val context: Context) : PhoneAudioBackend {
+internal class TelecomPhoneAudioBackend(
+    private val context: Context,
+    /** Each step for the detailed log: why a call was not placed, or how long Telecom took. */
+    private val detail: (String) -> Unit = {},
+) : PhoneAudioBackend {
     override fun start(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             Log.i(TAG, "self-managed calls need Android 8 or newer")
+            detail("refused: self-managed calls need Android 8 or newer")
             return false
         }
         return place()
@@ -35,7 +40,8 @@ internal class TelecomPhoneAudioBackend(private val context: Context) : PhoneAud
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun place(): Boolean {
-        val telecom = context.getSystemService(TelecomManager::class.java) ?: return false
+        val telecom = context.getSystemService(TelecomManager::class.java)
+            ?: return false.also { detail("refused: no Telecom service") }
         val handle = PhoneAccountHandle(ComponentName(context, PhoneAudioConnectionService::class.java), ACCOUNT_ID)
         return try {
             telecom.registerPhoneAccount(
@@ -49,17 +55,31 @@ internal class TelecomPhoneAudioBackend(private val context: Context) : PhoneAud
                 Uri.fromParts(PhoneAccount.SCHEME_SIP, ADDRESS, null),
                 Bundle().apply { putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle) },
             )
-            created.await(START_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS) && PhoneAudioCall.isActive()
+            val started = System.nanoTime()
+            val answered = created.await(START_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            val active = answered && PhoneAudioCall.isActive()
+            val millis = (System.nanoTime() - started) / 1_000_000
+            detail(when {
+                active -> "Telecom call active after $millis ms"
+                answered -> "Telecom answered without a call after $millis ms"
+                else -> "Telecom did not answer within $START_TIMEOUT_MILLIS ms"
+            })
+            active
         } catch (error: SecurityException) {
             Log.w(TAG, "Telecom call not allowed", error)
+            detail("error: Telecom call not allowed (${error.javaClass.simpleName})")
             false
         } catch (error: RuntimeException) {
             Log.w(TAG, "Telecom call failed", error)
+            detail("error: Telecom call failed (${error.javaClass.simpleName})")
             false
         }
     }
 
-    override fun stop() = PhoneAudioCall.end()
+    override fun stop() {
+        PhoneAudioCall.end()
+        detail("Telecom call ended")
+    }
 
     override fun isActive(): Boolean = PhoneAudioCall.isActive()
 }

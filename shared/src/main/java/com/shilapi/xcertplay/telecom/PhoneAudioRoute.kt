@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.telecom
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.shilapi.xcertplay.ExperimentKeys
 import com.shilapi.xcertplay.hud.CarOutputSettings
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -49,6 +50,10 @@ internal class PhoneAudioRouteController(
     private val now: () -> Long = System::currentTimeMillis,
     private val releaseDelayMillis: Long = RELEASE_DELAY_MILLIS,
     private val failureBackoffMillis: Long = FAILURE_BACKOFF_MILLIS,
+    /** An `exp` event for each reason that is on and wanted: the call held, refused or ended. */
+    private val report: (reasons: List<PhoneAudioReason>, event: String) -> Unit = { _, _ -> },
+    /** A finer step for the detailed log: a reason that wants the state, or stops wanting it. */
+    private val detail: (reasons: List<PhoneAudioReason>, event: String) -> Unit = { _, _ -> },
 ) {
     private val lock = Any()
     private val wanted = mutableSetOf<PhoneAudioReason>()
@@ -57,9 +62,15 @@ internal class PhoneAudioRouteController(
     @Volatile private var failedAt = NEVER
 
     fun setWanted(reason: PhoneAudioReason, value: Boolean) {
-        synchronized(lock) { if (value) wanted += reason else wanted -= reason }
+        val changed = synchronized(lock) { if (value) wanted.add(reason) else wanted.remove(reason) }
+        if (changed && runCatching { enabled(reason) }.getOrDefault(false)) {
+            detail(listOf(reason), "wanted ${if (value) "yes" else "no"}" +
+                if (failedRecently()) " (Telecom refused recently, not retried until the pause ends)" else "")
+        }
         evaluate()
     }
+
+    private fun activeReasons(): List<PhoneAudioReason> = synchronized(lock) { wanted.toList() }.filter(enabled)
 
     /** A setting changed: start or end the call to match. */
     fun settingsChanged() = evaluate()
@@ -82,9 +93,12 @@ internal class PhoneAudioRouteController(
                     if (backend.start()) {
                         held = true
                         Log.i(TAG, "car phone audio state on")
+                        report(activeReasons(), "applied: the car's phone audio state is on")
                     } else {
                         failedAt = now()
                         Log.w(TAG, "Telecom refused the call that selects the car's phone audio state")
+                        report(activeReasons(), "refused: Telecom refused the call; DiPlay's own echo canceller " +
+                            "for ${failureBackoffMillis / 60_000} min")
                     }
                 }
             } else if (held && cancelRelease == null) {
@@ -94,6 +108,7 @@ internal class PhoneAudioRouteController(
                         backend.stop()
                         held = false
                         Log.i(TAG, "car phone audio state off")
+                        report(PhoneAudioReason.values().filter(enabled), "released: the car's phone audio state is off")
                     }
                 }
             }
@@ -136,7 +151,10 @@ object PhoneAudioRoute {
         val app = context.applicationContext
         if (controller == null) {
             controller = PhoneAudioRouteController(
-                backend = TelecomPhoneAudioBackend(app),
+                backend = TelecomPhoneAudioBackend(app) { step ->
+                    PhoneAudioReason.values().filter { enabledFor(app, it) }
+                        .forEach { ExperimentKeys.detail(experimentKey(it), step) }
+                },
                 scheduler = object : RouteScheduler {
                     override fun execute(block: () -> Unit) {
                         executor.execute { runCatching(block).onFailure { Log.w(TAG, "phone audio step failed", it) } }
@@ -152,6 +170,8 @@ object PhoneAudioRoute {
                     }
                 },
                 enabled = { reason -> enabledFor(app, reason) },
+                report = { reasons, event -> reasons.forEach { ExperimentKeys.event(experimentKey(it), event) } },
+                detail = { reasons, event -> reasons.forEach { ExperimentKeys.detail(experimentKey(it), event) } },
             )
         }
         syncWatcher(app)
@@ -183,6 +203,12 @@ object PhoneAudioRoute {
     /** DiPlay's own call microphone shows up in the recording list; it is not another app's call. */
     internal fun ownCarPlayCallActive(): Boolean = carPlayCallActive
 
+    /** The experiment each reason belongs to. */
+    internal fun experimentKey(reason: PhoneAudioReason): String = when (reason) {
+        PhoneAudioReason.CARPLAY_CALL -> ExperimentKeys.PHONE_AUDIO_ROUTE
+        PhoneAudioReason.VOIP_APP -> ExperimentKeys.PHONE_AUDIO_ROUTE_APPS
+    }
+
     private fun enabledFor(context: Context, reason: PhoneAudioReason): Boolean = when (reason) {
         PhoneAudioReason.CARPLAY_CALL -> CarOutputSettings.phoneAudioRoute(context)
         PhoneAudioReason.VOIP_APP -> CarOutputSettings.phoneAudioRouteApps(context)
@@ -195,9 +221,11 @@ object PhoneAudioRoute {
         if (wantWatcher && watcher == null) {
             watcher = VoipCallWatcher(context) { active -> voipApp(active) }.also { it.start() }
             Log.i(TAG, "watching for voice-over-IP calls in other apps")
+            ExperimentKeys.detail(ExperimentKeys.PHONE_AUDIO_ROUTE_APPS, "watching other apps' calls")
         } else if (!wantWatcher && watcher != null) {
             watcher?.stop()
             watcher = null
+            ExperimentKeys.detail(ExperimentKeys.PHONE_AUDIO_ROUTE_APPS, "stopped watching other apps' calls")
             voipApp(false)
         }
     }

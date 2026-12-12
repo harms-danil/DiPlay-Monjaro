@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import java.io.Writer
 
 /** Saves an app-owned report without depending on an OEM's document-picker activity. */
 internal object DiagnosticExportStore {
@@ -36,7 +37,15 @@ internal object DiagnosticExportStore {
      *  3. App-specific external storage (Android/data/<package>, hidden on many head units).
      *  4. Internal app storage, shared through the report viewer.
      */
-    fun saveWithoutPicker(context: Context, fileName: String, report: String): SavedReport {
+    fun saveWithoutPicker(context: Context, fileName: String, report: String): SavedReport =
+        saveWithoutPicker(context, fileName, report.isNotEmpty()) { it.write(report) }
+
+    /**
+     * As above, for a report too large to hold as one string (the detailed log, up to 32 MB): [report] writes
+     * it piece by piece, and may run again when a destination fails part-way. [nonEmpty]: an empty file is a failure.
+     */
+    fun saveWithoutPicker(context: Context, fileName: String, nonEmpty: Boolean = true,
+        report: (Writer) -> Unit): SavedReport {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 return SavedReport(saveToDownloads(context.contentResolver, fileName, report))
@@ -47,7 +56,7 @@ internal object DiagnosticExportStore {
         }
         if (canWritePublicDownloads(context)) {
             try {
-                return saveToPublicDownloads(context, fileName, report)
+                return saveToPublicDownloads(context, fileName, nonEmpty, report)
             } catch (error: Exception) {
                 Log.w(TAG, "Public Downloads folder unavailable; saving in app storage", error)
             }
@@ -69,14 +78,14 @@ internal object DiagnosticExportStore {
         context: Context,
         directory: File,
         fileName: String,
-        report: String,
+        report: (Writer) -> Unit,
         savedInApp: Boolean = false,
     ): SavedReport {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Report storage is unavailable")
         // Each export has a new URI: an earlier share grant cannot read a later report.
         val file = File.createTempFile(fileName.removeSuffix(".txt") + "-", ".txt", directory)
         try {
-            file.writeText(report, Charsets.UTF_8)
+            file.bufferedWriter(Charsets.UTF_8).use(report)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostic-reports", file)
             // Retain only the newest eight reports; never prune the export being returned.
             directory.listFiles()?.filter { it != file && it.isFile }
@@ -104,7 +113,11 @@ internal object DiagnosticExportStore {
     fun publicDownloadsDirectory(): File =
         File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DiPlay")
 
-    internal fun saveToPublicDownloads(context: Context, fileName: String, report: String): SavedReport {
+    internal fun saveToPublicDownloads(context: Context, fileName: String, report: String): SavedReport =
+        saveToPublicDownloads(context, fileName, report.isNotEmpty()) { it.write(report) }
+
+    private fun saveToPublicDownloads(context: Context, fileName: String, nonEmpty: Boolean,
+        report: (Writer) -> Unit): SavedReport {
         val directory = publicDownloadsDirectory()
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Downloads/DiPlay is unavailable")
         val base = fileName.removeSuffix(".txt")
@@ -112,8 +125,8 @@ internal object DiagnosticExportStore {
         var copy = 1
         while (file.exists()) file = File(directory, "$base-${copy++}.txt")
         try {
-            file.writeText(report, Charsets.UTF_8)
-            if (file.length() == 0L && report.isNotEmpty()) throw IOException("Downloads/DiPlay did not keep the report")
+            file.bufferedWriter(Charsets.UTF_8).use(report)
+            if (file.length() == 0L && nonEmpty) throw IOException("Downloads/DiPlay did not keep the report")
         } catch (error: Exception) {
             file.delete()
             throw error
@@ -133,7 +146,7 @@ internal object DiagnosticExportStore {
         return SavedReport(uri, savedPath = file.absolutePath)
     }
 
-    private fun privateShareCopy(context: Context, fileName: String, report: String): Uri {
+    private fun privateShareCopy(context: Context, fileName: String, report: (Writer) -> Unit): Uri {
         val external = runCatching { context.getExternalFilesDir(null) }.getOrNull()
         if (external != null) {
             runCatching { return saveInDirectory(context, File(external, "diagnostic-reports"), fileName, report).uri }
@@ -142,7 +155,11 @@ internal object DiagnosticExportStore {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    fun saveToDownloads(resolver: ContentResolver, fileName: String, report: String): Uri {
+    fun saveToDownloads(resolver: ContentResolver, fileName: String, report: String): Uri =
+        saveToDownloads(resolver, fileName) { it.write(report) }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun saveToDownloads(resolver: ContentResolver, fileName: String, report: (Writer) -> Unit): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
             put(MediaStore.Downloads.MIME_TYPE, "text/plain")
@@ -165,9 +182,11 @@ internal object DiagnosticExportStore {
         }
     }
 
-    fun write(resolver: ContentResolver, uri: Uri, report: String) {
+    fun write(resolver: ContentResolver, uri: Uri, report: String) = write(resolver, uri) { it.write(report) }
+
+    fun write(resolver: ContentResolver, uri: Uri, report: (Writer) -> Unit) {
         val stream = resolver.openOutputStream(uri, "wt")
             ?: throw IOException("Report destination is unavailable")
-        stream.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+        stream.bufferedWriter(Charsets.UTF_8).use(report)
     }
 }

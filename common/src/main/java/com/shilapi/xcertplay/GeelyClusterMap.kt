@@ -357,6 +357,7 @@ internal object GeelyClusterMap {
         val mode = naviMode(app) ?: return@Runnable
         if (mode == EcarxDim.NAVI_MODE_FULL) return@Runnable
         Log.i(TAG, "the cluster left map mode (NaviMode $mode) without DiPlay; closing the map window")
+        experimentDetail("the cluster left map mode (naviMode $mode) on its own; closing the map window")
         wanted = false
         control(false)
         close(restoreCluster = false)
@@ -377,6 +378,7 @@ internal object GeelyClusterMap {
             }
             ClusterMapRequest.DISABLED -> {
                 Log.i(TAG, "cluster map asked for while the cluster map setting is off; ignored")
+                experimentDetail("show asked for while the setting is off; ignored")
                 return
             }
             ClusterMapRequest.ALLOWED -> Unit
@@ -417,12 +419,16 @@ internal object GeelyClusterMap {
             runCatching { manager.updateViewLayout(frame, windowParams(next.x, next.y, next.width, next.height)) }
         }
         Log.i(TAG, "cluster map window $old -> $next; the stream size follows at the next connection")
+        ExperimentLog.detail(app, ExperimentKeys.CLUSTER_MAP, "window $old → $next, applies at the next connection")
     }
 
     /** A process killed while it held the cluster leaves it on display 2's last frame or black. */
     private fun releaseStale(app: Context) {
         if (!app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HELD, false)) return
-        Log.i(TAG, "a previous run left the cluster in map mode (naviMode ${EcarxDim.naviMode(app)}); giving it back")
+        val mode = EcarxDim.naviMode(app)
+        Log.i(TAG, "a previous run left the cluster in map mode (naviMode $mode); giving it back")
+        ExperimentLog.detail(app, ExperimentKeys.CLUSTER_MAP, "a previous run left the cluster in map mode " +
+            "(naviMode $mode); giving it back")
         EcarxDim.switch(app, false)
         setHeld(app, false)
     }
@@ -523,6 +529,10 @@ internal object GeelyClusterMap {
 
     private fun experimentEvent(event: String) {
         context?.let { ExperimentLog.event(it, ExperimentKeys.CLUSTER_MAP, event) }
+    }
+
+    private fun experimentDetail(event: String) {
+        context?.let { ExperimentLog.detail(it, ExperimentKeys.CLUSTER_MAP, event) }
     }
 
     /** Tells MConfig+ the HUD map is open, then lays DiPlay's HUD windows over the one it adds again. */
@@ -653,7 +663,8 @@ internal object GeelyClusterMap {
      * SHOWN and END to clear the cluster area under the map.
      */
     private fun send(action: String) {
-        runCatching { context?.sendBroadcast(Intent(action)) }
+        val sent = runCatching { context?.sendBroadcast(Intent(action)) }.isSuccess
+        experimentDetail("sent $action ok=$sent")
     }
 
     private class MirrorSurface : TextureView.SurfaceTextureListener {

@@ -763,6 +763,20 @@ class AndroidMediaSink(
         mtkDecoderTuningEnabled = mtkDecoderTuningEnabled && type == MAIN_SCREEN_TYPE && statsLabel == null,
     ).also { if (startImmediately) it.start() }
 
+    /** With the detailed log on: the format the iPhone opened, under each audio experiment it concerns. */
+    private fun audioFormatDetail(format: AudioFormat) {
+        if (!runCatching { ExperimentKeys.detailedLogOn() }.getOrDefault(false)) return
+        val call = format.audioType == TELEPHONY_AUDIO_TYPE
+        val keys = listOfNotNull(
+            ExperimentKeys.BUFFERED_MUSIC.takeIf { !call },
+            ExperimentKeys.SPEECH_WITHOUT_LOW_RATES,
+            ExperimentKeys.CALL_AT_CALL_RATE.takeIf { call },
+        )
+        val line = "iPhone opened audioType=${format.audioType} codec=${format.codec} rate=${format.sampleRate} " +
+            "channels=${format.channels}"
+        keys.forEach { onAudioDiagnostic(ExperimentKeys.line(it, line)) }
+    }
+
     @Synchronized
     private fun audioRenderer(id: AudioStreamId, format: AudioFormat): AudioRenderer {
         val existing = audioRenderers[id]
@@ -786,8 +800,12 @@ class AndroidMediaSink(
             }))
         }
         if (callVoiceFilter && call) {
-            onAudioDiagnostic(ExperimentKeys.line(ExperimentKeys.VOICE_FILTER, "applied rate=${format.sampleRate}"))
+            // The renderer builds the filter only for a known rate; without one the call runs unfiltered.
+            onAudioDiagnostic(ExperimentKeys.line(ExperimentKeys.VOICE_FILTER,
+                if (format.sampleRate > 0) "applied rate=${format.sampleRate}"
+                else "refused: call format has no sample rate"))
         }
+        audioFormatDetail(format)
         return AudioRenderer(
             format,
             advancedAudioChannelMapping,
@@ -947,7 +965,7 @@ internal const val PICTURE_ORDER_PARAMETER = "vendor.qti-ext-dec-picture-order.e
 
 /** Serial MediaCodec video decoder: one worker owns configure and frame feeding. */
 private class VideoDecoder(
-    streamType: Int,
+    private val streamType: Int,
     surface: Surface?,
     private val width: Int,
     private val height: Int,
@@ -1049,7 +1067,15 @@ private class VideoDecoder(
 
     fun start() {
         thread.start()
-        outputThread?.start()
+        outputThread?.let {
+            it.start()
+            experimentDetail(ExperimentKeys.LOW_LATENCY_DECODER, "output thread started stream=$streamType")
+        }
+    }
+
+    /** An experiment's step, through [report], only while the detailed log is on. */
+    private fun experimentDetail(key: String, event: String) {
+        if (runCatching { ExperimentKeys.detailedLogOn() }.getOrDefault(false)) report(ExperimentKeys.line(key, event))
     }
 
     fun configure(codec: VideoCodec, codecData: ByteArray) {
@@ -1173,6 +1199,10 @@ private class VideoDecoder(
         if (error is IllegalStateException) {
             dropMtkTuning("codec failed during $stage")
             dropMtkCodec2LowLatency("codec failed during $stage")
+        }
+        if (vendorLowLatency && running) {
+            report(ExperimentKeys.line(ExperimentKeys.LOW_LATENCY_DECODER,
+                "error: codec failed during $stage (${error.javaClass.simpleName}); recreating the decoder"))
         }
         // A codec can accept the rate and still fail once it runs (start errors may surface on
         // later calls): one that failed before its first frame with it is not given it again.
@@ -1346,6 +1376,8 @@ private class VideoDecoder(
         if (fallback.ordinal < maximumMtkMode.ordinal) maximumMtkMode = fallback
         report("MTK decoder tuning ${previous.diagnosticName} dropped: $reason; " +
             "next=${fallback.diagnosticName}")
+        report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER,
+            "fallback ${previous.diagnosticName} → ${fallback.diagnosticName}: $reason"))
     }
 
     private fun dropMtkCodec2LowLatency(reason: String) {
@@ -1353,6 +1385,7 @@ private class VideoDecoder(
         configuredMtkCodec2LowLatency = false
         lowLatencyDecoderRefused = true
         report("MTK Codec2 low-latency decoder dropped: $reason; next=default")
+        report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER, "fallback codec2-low-latency → default: $reason"))
     }
 
     private fun buildFormat(
@@ -1678,6 +1711,7 @@ private class VideoDecoder(
                 val targetNs = if (paced && delay != null) {
                     if (!heldOverGap && !pauseHeld) delay.onFrame(now - localNs)
                     stats.onPacingDelay(delay.nanos)
+                    pacingDelayDetail(delay.nanos, now)
                     localNs + delay.nanos
                 } else 0L
                 if (targetNs - now in 1..MAX_PACING_AHEAD_NS) {
@@ -1720,6 +1754,19 @@ private class VideoDecoder(
                 "range=${format.intOrNull(MediaFormat.KEY_COLOR_RANGE)} " +
                 "transfer=${format.intOrNull(MediaFormat.KEY_COLOR_TRANSFER)}",
         )
+    }
+
+    private var loggedPacingMillis = -1L
+    private var loggedPacingAtNanos = 0L
+
+    /** Smooth video's delay, for the detailed log: a change of 5 ms or more, at most every 2 s. */
+    private fun pacingDelayDetail(delayNanos: Long, nowNanos: Long) {
+        val millis = delayNanos / 1_000_000
+        if (loggedPacingMillis >= 0 && (kotlin.math.abs(millis - loggedPacingMillis) < 5 ||
+                nowNanos - loggedPacingAtNanos < 2_000_000_000L)) return
+        loggedPacingMillis = millis
+        loggedPacingAtNanos = nowNanos
+        experimentDetail(ExperimentKeys.SMOOTH_VIDEO, "delay $millis ms")
     }
 
     private fun reportFailure(context: String, error: Throwable) {

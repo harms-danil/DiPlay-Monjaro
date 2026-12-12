@@ -42,6 +42,7 @@ class MapEmbedService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        DetailedLog.init(this)
         stopObservingSharing = AirPlayPersistence.observeLauncherMapSharing(this) { enabled ->
             if (!enabled) {
                 if (Looper.myLooper() == main.looper) revokeSharing()

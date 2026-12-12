@@ -66,12 +66,22 @@ internal object CallCardOutput {
             phase = card?.phase
         }
         val lines = card?.let { CallCardText.lines(context, it, nowMillis) }
-        deliver(lines)
+        deliver(lines, context)
         return lines
     }
 
-    private fun deliver(lines: CallCardLines?) {
-        host?.invoke(lines)
+    private fun deliver(lines: CallCardLines?, context: Context? = null) {
+        val target = host
+        target?.invoke(lines)
+        // A card with no CarPlay window to draw it: only the dashboard map shows it. Logged once per stretch.
+        val withoutHost = lines != null && target == null
+        if (withoutHost != deliveredWithoutHost) {
+            deliveredWithoutHost = withoutHost
+            if (withoutHost && context != null) ExperimentLog.detail(context, ExperimentKeys.CALL_CARD,
+                "no CarPlay window for the card; the dashboard map only")
+        }
         GeelyClusterMap.setCall(lines)
     }
+
+    private var deliveredWithoutHost = false
 }

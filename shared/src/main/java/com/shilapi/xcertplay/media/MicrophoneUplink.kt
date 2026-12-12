@@ -8,6 +8,7 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.NoiseSuppressor
 import android.util.Log
+import com.shilapi.xcertplay.ExperimentKeys
 import com.shilapi.xcertplay.airplay.AudioCodecKind
 import com.shilapi.xcertplay.airplay.MicrophoneConfig
 import com.shilapi.xcertplay.airplay.MicrophoneCounters
@@ -151,6 +152,10 @@ internal class MicrophoneUplink(
                 if (!speakerphoneCall) effects = voiceEffects(nextRecorder.audioSessionId)
                 if (echoReference != null) {
                     Log.i(TAG, "microphone echo canceller enabled=${echoCanceller != null} tail=${ECHO_TAIL_MILLIS}ms")
+                    echoDetail(if (echoCanceller != null) "microphone joined to the call's reference, " +
+                        "canceller on tail=${ECHO_TAIL_MILLIS}ms speakerphone=$speakerphoneCall"
+                    else "microphone not joined: rate=${config.sampleRate} channels=${config.channels} " +
+                        "reference rate=${echoReference.sampleRate}")
                 }
             }
             nextRecorder.startRecording()
@@ -195,6 +200,13 @@ internal class MicrophoneUplink(
         return recorder
     }
 
+    /** An echo cancellation step, through [onDiagnostic], only while the detailed log is on. */
+    private fun echoDetail(event: String) {
+        if (runCatching { ExperimentKeys.detailedLogOn() }.getOrDefault(false)) {
+            runCatching { onDiagnostic(ExperimentKeys.line(ExperimentKeys.ECHO_CANCELLATION, event)) }
+        }
+    }
+
     private fun createEchoCanceller(): CallEchoCanceller? {
         val reference = echoReference ?: return null
         if (config.channels != 1 || config.sampleRate != reference.sampleRate) {
@@ -222,6 +234,8 @@ internal class MicrophoneUplink(
                     echoCanceller?.close()
                     echoCanceller = null
                     Log.w(TAG, "microphone native echo canceller skipped: platform AEC could not be disabled")
+                    runCatching { onDiagnostic(ExperimentKeys.line(ExperimentKeys.ECHO_CANCELLATION,
+                        "fallback: the platform's echo canceller could not be turned off, DiPlay's stays off")) }
                 }
             }
         }

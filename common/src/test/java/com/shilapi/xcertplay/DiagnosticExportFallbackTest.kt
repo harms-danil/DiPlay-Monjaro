@@ -172,6 +172,18 @@ class DiagnosticExportFallbackTest {
 
     private fun read(uri: Uri) = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
 
+    @Test fun aWholeLogIsWrittenPieceByPieceNotHeldAsOneString() {
+        val pieces = (1..2_000).map { "line $it of the detailed log\n" }
+        var calls = 0
+        val saved = DiagnosticExportStore.saveWithoutPicker(context, "DiPlay-full-log-test.txt") { out ->
+            calls++
+            pieces.forEach(out::write)
+        }
+        assertEquals(1, calls)
+        assertEquals(pieces.joinToString(""), reports.listFiles()!!.single().readText(Charsets.UTF_8))
+        assertEquals(pieces.joinToString(""), read(saved.uri))
+    }
+
     private fun registerReportProvider() {
         val authority = "${context.packageName}.diagnostic-reports"
         val info = context.packageManager.resolveContentProvider(authority, PackageManager.GET_META_DATA)!!

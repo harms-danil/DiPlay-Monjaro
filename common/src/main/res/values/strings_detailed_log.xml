@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_detailed_log_title">Detailed log</string>
+    <string name="settings_detailed_log_short">Keeps every line, with its date, for days</string>
+    <string name="settings_detailed_log_description">Off, DiPlay keeps the log of the last eight CarPlay windows only. On, every line of that log is also kept, with its date, in one file per start of the head unit: a reconnect continues the same file. Files stay at least %1$d days while the whole log fits in %2$d MB; the oldest go first. Like the report, it keeps no network names, passwords or device names, and nothing is sent anywhere. Save the whole log with the button below.</string>
+    <string name="settings_detailed_log_summary">Kept since %1$s · files: %2$d · %3$s</string>
+    <string name="settings_detailed_log_empty_on">The detailed log is on; its first lines are on their way.</string>
+    <string name="settings_detailed_log_empty_off">The detailed log is empty.</string>
+    <string name="settings_detailed_log_save">Save the log for the whole time</string>
+</resources>

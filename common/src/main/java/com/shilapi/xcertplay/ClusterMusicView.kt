@@ -94,7 +94,12 @@ internal class ClusterMusicView(context: Context) : View(context) {
         val permanent = ClusterMusicSettings.permanent(context)
         val remaining = visibleUntil - SystemClock.elapsedRealtime()
         captionVisible = ClusterMusicSettings.enabled(context) && hasTrack && remaining > 0
+        val before = visibility
         visibility = if (ClusterMusicSettings.enabled(context) && hasTrack && (permanent || captionVisible)) VISIBLE else GONE
+        if (visibility != before) {
+            ExperimentLog.detail(context, ExperimentKeys.CLUSTER_MUSIC, "card ${if (visibility == VISIBLE) "shown" else "hidden"} " +
+                "track=$hasTrack permanent=$permanent caption=$captionVisible")
+        }
         // The caption expires even when permanent artwork keeps the view visible.
         if (visibility == VISIBLE && remaining > 0) {
             // Wake for the fade-out, then stop drawing after the deadline. No idle frame loop.

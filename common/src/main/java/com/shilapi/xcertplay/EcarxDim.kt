@@ -49,6 +49,8 @@ internal object EcarxDim {
             }.isSuccess
             main.postDelayed({ message(app) }, MESSAGE_DELAY_MILLIS)
             Log.i(TAG, "cluster ${if (show) "shows display 2" else "back to its stock view"}: naviMode $mode switched=$switched")
+            ExperimentLog.detail(app, ExperimentKeys.CLUSTER_MAP,
+                "dashboard ${if (show) "shows display 2" else "back to its stock view"}: naviMode $mode switched=$switched")
         }
     }
 

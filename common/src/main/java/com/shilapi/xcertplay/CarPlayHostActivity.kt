@@ -841,6 +841,7 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DetailedLog.init(this)
         // An old plug-in (Recents, a restored screen) goes on as a plain start of the CarPlay screen.
         val usbAttached = isNewUsbAttachment(intent, savedInstanceState)
         if (!usbAttached && isIphoneUsbAttachment(intent)) intent = withoutUsbAttachment(intent)
@@ -1316,9 +1317,11 @@ open class CarPlayHostActivity : ComponentActivity() {
             applyClusterTurnOverlay()
             Log.i(ClusterMapPresentation.TAG, "cluster presentation shown display=${display.displayId} name=${display.name}")
             appendLog("Cluster map: presentation shown display=${display.displayId} name=${display.name}")
+            experimentDetail(ExperimentKeys.CLUSTER_MAP, "presentation shown display=${display.displayId}")
         } catch (error: RuntimeException) {
             Log.w(ClusterMapPresentation.TAG, "cluster presentation failed", error)
             appendLog("Cluster map: presentation failed ${error.javaClass.simpleName}: ${error.message}")
+            experimentLog(ExperimentKeys.CLUSTER_MAP, "error: presentation failed ${ExperimentLog.errorName(error)}")
         }
     }
 
@@ -1488,9 +1491,20 @@ open class CarPlayHostActivity : ComponentActivity() {
         } else WheelZoomKeys.Action.PASS
         if (remappedMedia != WheelZoomKeys.Action.PASS) return true
         val knobPrimary = !menuOpen && AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this)
-        val externalController = !menuOpen && !knobPrimary &&
-            CarPlayRemoteKeys.fromExternalController(event, AirPlayPersistence.loadExternalController(this))
-        if ((knobPrimary || externalController) && CarPlayRemoteKeys.dispatch(event, controller)) {
+        val fromController = CarPlayRemoteKeys.fromExternalController(event, AirPlayPersistence.loadExternalController(this))
+        val externalController = !menuOpen && !knobPrimary && fromController
+        val dispatched = (knobPrimary || externalController) && CarPlayRemoteKeys.dispatch(event, controller)
+        if (fromController && event.repeatCount == 0) {
+            experimentDetail(ExperimentKeys.EXTERNAL_CONTROLLER, "key ${KeyEvent.keyCodeToString(event.keyCode)} " +
+                "action=${event.action} " + when {
+                    menuOpen -> "refused: DiPlay's menu is open"
+                    knobPrimary -> "sent as the knob, the primary input"
+                    dispatched -> "sent to CarPlay"
+                    controller == null -> "refused: no CarPlay session"
+                    else -> "refused: no CarPlay key for it"
+                })
+        }
+        if (dispatched) {
             if (event.repeatCount == 0) {
                 Log.d(
                     TAG,
@@ -1781,6 +1795,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         currentSurfaceTexture = null
         fallbackVideoView = null
         fallbackVideoBounds = null
+        runCatching { ExperimentLog.sessionEnded(this, CarMake.current(this)) }
         sessionLog?.append(formattedLogLine("Activity destroyed finishing=$isFinishing " +
             "changingConfigurations=$isChangingConfigurations", System.currentTimeMillis()))
         // Only this window's sink: a newer CarPlay window may already have set its own.
@@ -4808,7 +4823,19 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
     }
 
-    private fun experimentLog(key: String, event: String) = appendLog(ExperimentKeys.line(key, event))
+    /** Through [ExperimentLog], so the session summary of the detailed log counts it. */
+    private fun experimentLog(key: String, event: String) = ExperimentLog.event(this, key, event)
+
+    /** Only while the detailed log is on. */
+    private fun experimentDetail(key: String, event: String) = ExperimentLog.detail(this, key, event)
+
+    /** [event] for each of the two video output experiments that is on. */
+    private fun videoOutputExperiments(event: String, detailOnly: Boolean) {
+        for (key in listOfNotNull(ExperimentKeys.SMOOTH_VIDEO.takeIf { smoothVideo },
+                ExperimentKeys.DIRECT_VIDEO_OUTPUT.takeIf { directVideoOutput })) {
+            if (detailOnly) experimentDetail(key, event) else experimentLog(key, event)
+        }
+    }
 
     private fun loadAirPlayIcon(): AirPlayIcon {
         val customBytes = try {
@@ -4992,7 +5019,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             callBufferMillis = MediaAudioBuffer.callMillis(wireless = wirelessEnabled),
             onAudioDiagnostic = { message ->
                 if (message.startsWith("exp ")) {
-                    appendLog(message)
+                    ExperimentLog.eventLine(this, message)
                 } else if (message.startsWith("Microphone: ")) {
                     AsyncDiagnosticLog.append(diagnosticLog, message)
                 } else {
@@ -5719,6 +5746,10 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (controller == null && (AirPlayPersistence.loadSmoothVideo(this) != smoothVideo ||
                 AirPlayPersistence.loadDirectVideoOutput(this) != directVideoOutput)) {
             appendLog("Video output setting changed; rebuilding the video view")
+            experimentDetail(ExperimentKeys.SMOOTH_VIDEO, "rebuilding the video view: smooth video " +
+                "$smoothVideo → ${AirPlayPersistence.loadSmoothVideo(this)}, direct video output " +
+                "$directVideoOutput → ${AirPlayPersistence.loadDirectVideoOutput(this)}")
+            experimentDetail(ExperimentKeys.DIRECT_VIDEO_OUTPUT, "rebuilding the video view")
             // No session runs here, but a restart keeps this host as the session owner; the new instance
             // must be able to start its own.
             if (CarPlayBackgroundSession.isOwner(this)) CarPlayBackgroundSession.clear()
@@ -6054,6 +6085,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         Log.i(TAG, "shutdown reason=$reason terminateProcess=$terminateProcess")
         // Into the session log too: a window that is about to go may already have closed its own log.
         SessionLogLines.append(applicationContext, "Session shutdown reason=$reason terminateProcess=$terminateProcess")
+        runCatching { ExperimentLog.sessionEnded(applicationContext, CarMake.current(applicationContext)) }
         teardownExecutor.execute {
             oldController?.close()
             val clean = oldController?.awaitClosed(CONTROLLER_CLOSE_TIMEOUT_MILLIS) ?: true
@@ -6085,7 +6117,12 @@ open class CarPlayHostActivity : ComponentActivity() {
                     texture.isHardwareAccelerated, smoothVideo, directVideoOutput, textureUnsafeDecoder = unsafeDecoder != null)
                 appendLog("Video output mode=$mode windowHardwareAccelerated=${texture.isHardwareAccelerated} " +
                     "smoothVideo=$smoothVideo directVideoOutput=$directVideoOutput textureUnsafeDecoder=${unsafeDecoder ?: "none"}")
-                if (mode == CarPlayVideoSurfaceMode.TEXTURE) return true
+                videoOutputExperiments("decision mode=$mode windowHardwareAccelerated=${texture.isHardwareAccelerated}",
+                    detailOnly = true)
+                if (mode == CarPlayVideoSurfaceMode.TEXTURE) {
+                    videoOutputExperiments("refused: the video stays on TextureView", detailOnly = false)
+                    return true
+                }
                 useFallbackVideoSurface(texture, unsafeDecoder)
                 return false // Measure the replacement before drawing the software window.
             }
@@ -6113,7 +6150,11 @@ open class CarPlayHostActivity : ComponentActivity() {
     }
 
     private fun useFallbackVideoSurface(texture: TextureView, unsafeDecoder: String?) {
-        val root = texture.parent as? FrameLayout ?: return
+        val root = texture.parent as? FrameLayout ?: run {
+            videoOutputExperiments("refused: the video view has no FrameLayout parent, it stays on TextureView",
+                detailOnly = false)
+            return
+        }
         val index = root.indexOfChild(texture)
         val viewport = FrameLayout(this).apply { clipChildren = true }
         val surfaceView = SurfaceView(this)
@@ -6420,9 +6461,14 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     /** The dimming and a day or night chosen by gesture last only for the session. */
     private fun endScreenGestureEffects() {
+        val dimmed = dimOverlay?.visibility == View.VISIBLE
+        val night = sessionNightOverride
         mainHandler.removeCallbacks(gestureLongPress)
         clearDim()
         clearSessionNight()
+        if (dimmed || night) {
+            experimentDetail(ExperimentKeys.SCREEN_GESTURES, "effects reset at the session end dim=$dimmed night=$night")
+        }
     }
 
     private fun clearDim() {
@@ -6650,6 +6696,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         sessionLinesSink = sink
         SessionLogLines.sink = sink
         while (true) appendFileLog(early.poll() ?: break)
+        // The detailed log only: the experiments that are on since when, and the settings this window starts with.
+        runCatching { ExperimentLog.sessionStarted(this, CarMake.current(this)) }
     }
 
     private fun refreshLogView(nowMillis: Long) {

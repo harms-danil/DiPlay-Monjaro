@@ -42,6 +42,8 @@ internal class SessionLogFile(val file: File) : Closeable {
 
     private fun write(line: String) {
         val safe = DiagnosticRedactor.redact(line) ?: return
+        // The detailed log, when its switch is on, keeps the same line for days ([DetailedLog]).
+        DetailedLog.append(safe)
         runCatching {
             val bytes = (safe + "\n").toByteArray()
             if (size == UNKNOWN_SIZE) size = file.length()

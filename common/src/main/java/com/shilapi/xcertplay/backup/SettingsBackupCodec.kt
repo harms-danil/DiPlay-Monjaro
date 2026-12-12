@@ -84,6 +84,18 @@ object SettingsBackupCodec {
         }
     }
 
+    /**
+     * One `<file>.<key>=<value>` line per stored setting that travels, by file and key: what the detailed log
+     * records when a CarPlay session starts. The allow list keeps pairing keys and the hotspot's details out.
+     */
+    fun snapshot(context: Context): List<String> = FILES.flatMap { (name, policy) ->
+        context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+            .filterKeys { policy.includes(it) }
+            .filterValues { it != null && it !is ByteArray }
+            .toSortedMap()
+            .map { (key, value) -> "$name.$key=$value" }
+    }
+
     fun export(context: Context, appVersion: String): ByteArray {
         val root = JSONObject()
         root.put("format", FORMAT)

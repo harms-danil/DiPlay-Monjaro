@@ -77,6 +77,7 @@ object EarlyStart {
 /** Bound by Android once DiPlay has notification access; see [EarlyStart]. Reads no notifications. */
 class EarlyStartListener : NotificationListenerService() {
     override fun onListenerConnected() {
+        DetailedLog.init(this)
         EarlyStart.onListenerConnected(applicationContext)
     }
 }

@@ -18,17 +18,33 @@ internal object CarPlayCallKeys {
     /** Returns true when the key belongs to a CarPlay call and must not reach the car. */
     fun onKey(context: Context, keyCode: Int, down: Boolean, controller: CarPlayController? = currentController()): Boolean {
         if (!CarOutputSettings.carPlayCallControls(context)) return false
-        val action = CarPlayCallKeyPolicy.onKey(keyCode, down, NavigationOutputs.carPlayCall(), controller.hasSession())
+        val call = NavigationOutputs.carPlayCall()
+        val session = controller.hasSession()
+        val action = CarPlayCallKeyPolicy.onKey(keyCode, down, call, session)
+        val half = if (down) "down" else "up"
         when (action) {
-            CarPlayCallKeyPolicy.Action.PASS -> return false
-            CarPlayCallKeyPolicy.Action.CONSUME -> Unit
+            CarPlayCallKeyPolicy.Action.PASS -> {
+                // Only the keys this feature could take: a call key, or any key while the iPhone has a call.
+                if (call != null || CarPlayCallKeyPolicy.isAnswerKey(keyCode) || CarPlayCallKeyPolicy.isEndKey(keyCode)) {
+                    // Not the word for it: the redactor drops any line that contains "pass".
+                    ExperimentLog.detail(context, ExperimentKeys.CALL_KEYS, "key $keyCode $half left to the car " +
+                        "call=${call?.phase ?: "none"} session=$session")
+                }
+                return false
+            }
+            CarPlayCallKeyPolicy.Action.CONSUME ->
+                ExperimentLog.detail(context, ExperimentKeys.CALL_KEYS, "key $keyCode $half kept from the car call=${call?.phase}")
             CarPlayCallKeyPolicy.Action.ANSWER -> {
                 val sent = controller?.answerCall() == true
                 Log.i(TAG, "call key $keyCode: answer CarPlay call sent=$sent")
+                ExperimentLog.event(context, ExperimentKeys.CALL_KEYS,
+                    (if (sent) "applied" else "refused") + ": key $keyCode answer sent=$sent")
             }
             CarPlayCallKeyPolicy.Action.END -> {
                 val sent = controller?.endCall() == true
                 Log.i(TAG, "key $keyCode: end CarPlay call sent=$sent")
+                ExperimentLog.event(context, ExperimentKeys.CALL_KEYS,
+                    (if (sent) "applied" else "refused") + ": key $keyCode end call sent=$sent")
             }
         }
         return true

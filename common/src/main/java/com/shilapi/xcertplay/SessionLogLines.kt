@@ -21,6 +21,7 @@ internal object SessionLogLines {
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "diplay-session-lines").apply { isDaemon = true } }
 
     fun append(context: Context, line: String, nowMillis: Long = System.currentTimeMillis()) {
+        DetailedLog.init(context)
         val current = sink
         if (current != null) {
             runCatching { current(line) }
@@ -29,6 +30,8 @@ internal object SessionLogLines {
         val file = File(File(context.applicationContext.filesDir, "logs"), "diplay.log")
         val stamped = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(nowMillis)) + "  " + line
         val safe = DiagnosticRedactor.redact(stamped) ?: return
+        // Into the detailed log even when diplay.log has stopped growing.
+        DetailedLog.append(safe, nowMillis)
         runCatching {
             writer.execute {
                 runCatching {
