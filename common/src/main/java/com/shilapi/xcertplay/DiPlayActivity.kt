@@ -2451,9 +2451,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (!CarHotspotRootSync.enabled(this)) return
         val status = if (hotspotRootReadBusy) getString(R.string.adb_checking_may_ask) else {
             CarHotspotRootSync.lastResult(this)?.let { last ->
-                // A relative time ("5 minutes ago") comes in the system's language, not DiPlay's.
-                val time = android.text.format.DateUtils.formatSameDayTime(last.millis, System.currentTimeMillis(),
-                    java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).toString()
+                val time = com.shilapi.xcertplay.settings.SettingsTime.moment(last.millis, System.currentTimeMillis(),
+                    resources.configuration.locales[0])
                 when (last.result) {
                     CarHotspotRootSync.Result.SAME -> getString(R.string.settings_hotspot_root_read_same, time)
                     CarHotspotRootSync.Result.UPDATED -> getString(R.string.settings_hotspot_root_read_updated, time)
