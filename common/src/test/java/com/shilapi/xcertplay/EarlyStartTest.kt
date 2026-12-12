@@ -70,13 +70,30 @@ class EarlyStartTest {
         assertTrue(bootLaunches())
     }
 
-    private fun bootLaunches(): Boolean {
+    // BOOT_COMPLETED can come first, and the listener can connect later in the window: after access is granted,
+    // or when Android restarts DiPlay's process after Exit. DiPlay must not open a second time.
+    @Test fun theListenerDoesNotReopenDiPlayAfterTheBootLaunch() {
+        AirPlayPersistence.saveAutoStartOnBoot(app, true)
+        EarlyStart.setEnabled(app, true)
+        assertTrue(bootLaunches())
+        assertFalse(launches { EarlyStart.onListenerConnected(it, sinceBootMillis = 20_000) })
+    }
+
+    @Test fun theListenerLaunchesWhenNothingOpenedDiPlayThisBoot() {
+        AirPlayPersistence.saveAutoStartOnBoot(app, true)
+        EarlyStart.setEnabled(app, true)
+        assertTrue(launches { EarlyStart.onListenerConnected(it, sinceBootMillis = 20_000) })
+    }
+
+    private fun bootLaunches(): Boolean = launches { BootReceiver().onReceive(it, Intent(Intent.ACTION_BOOT_COMPLETED)) }
+
+    private fun launches(action: (Context) -> Unit): Boolean {
         var launched = false
         val context = object : ContextWrapper(app) {
             override fun startActivity(intent: Intent) { launched = true }
             override fun getApplicationContext(): Context = this
         }
-        BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        action(context)
         return launched
     }
 

@@ -22,7 +22,9 @@ class BootReceiver : BroadcastReceiver() {
             }
             ExperimentLog.event(context, ExperimentKeys.EARLY_START, "fallback boot_completed")
         }
-        launchDiPlayAtBoot(context)
+        // Early start's listener can connect later in this boot (access granted, process restarted after Exit):
+        // it must not open DiPlay again.
+        if (launchDiPlayAtBoot(context)) EarlyStart.markLaunched(context)
     }
 }
 
