@@ -47,12 +47,13 @@ internal object CarPlayMediaKeys {
             Thread(task, "diplay-now-playing-artwork").apply { isDaemon = true }
         },
         main = Executor { mainHandler.post(it) },
-        decode = ::decodeAmbientArtwork,
+        decode = ::decodeArtwork,
         publish = ::onArtworkDecoded,
-        discard = { it.bitmap.recycle() },
+        discard = { it.recycle() },
     )
     private var artworkOwner: Any? = null
-    private val ambientColorCache = LinkedHashMap<Int, Int?>()
+    // Covers decoded for their track: a track change forgets its reference, even when the next track reuses it.
+    private val decodedAlbumIds = LinkedHashSet<Int>()
     private var initialAlbumRecovery = InitialAlbumRecovery()
     private var initialAlbumRetry: Runnable? = null
     private var controller: CarPlayController? = null
@@ -82,11 +83,7 @@ internal object CarPlayMediaKeys {
         GeelyWheelKeys.start(context)
         GeelyVolumeKnob.start(context, next)
         CarPhoneAudioWatch.start(context, next)
-        com.shilapi.xcertplay.media.AmbientMusicController.claimPlaybackOwner(next)
-        next.playbackListener = { playing ->
-            com.shilapi.xcertplay.media.AmbientMusicController.phonePlaybackChanged(next, playing)
-            onIphonePlaying(next, playing)
-        }
+        next.playbackListener = { playing -> onIphonePlaying(next, playing) }
         next.nowPlayingListener = { _ -> onNowPlayingChanged(next) }
         next.artworkListener = { id, bytes -> onArtworkChanged(next, id, bytes) }
         val retained = next.nowPlayingSnapshot()
@@ -98,7 +95,6 @@ internal object CarPlayMediaKeys {
     @Synchronized
     fun detach(expected: CarPlayController?) {
         if (expected == null || controller !== expected) return
-        com.shilapi.xcertplay.media.AmbientMusicController.releasePlaybackOwner(expected)
         expected.playbackListener = null
         expected.nowPlayingListener = null
         expected.artworkListener = null
@@ -134,7 +130,7 @@ internal object CarPlayMediaKeys {
                 if (albumTrackChanged(nowPlaying, update)) {
                     val previousId = nowPlaying.artworkTransferId
                     if (previousId != null) {
-                        ambientColorCache.remove(previousId)
+                        decodedAlbumIds.remove(previousId)
                         if (previousId != update.artworkTransferId) artworkCache.remove(previousId)
                     }
                     if (previousId == update.artworkTransferId) {
@@ -142,8 +138,6 @@ internal object CarPlayMediaKeys {
                         // cancelling it here loses a valid in-flight cover for a reused reference.
                         initialAlbumRecovery = InitialAlbumRecovery()
                     }
-                    com.shilapi.xcertplay.media.AmbientMusicController.albumColorChanged(expected,
-                        update.artworkTransferId?.let { ambientColorCache[it] })
                     artwork = nextArtwork(update.artworkTransferId, artworkCache, artwork)
                 }
                 if (nowPlaying.elapsedMillis != update.elapsedMillis) elapsedUpdatedAt = SystemClock.elapsedRealtime()
@@ -168,8 +162,7 @@ internal object CarPlayMediaKeys {
     }
 
     @Synchronized
-    private fun onArtworkDecoded(expected: Any, id: Int, result: AmbientArtwork?) {
-        val decoded = result?.bitmap
+    private fun onArtworkDecoded(expected: Any, id: Int, decoded: Bitmap?) {
         if (artworkOwner !== expected) {
             decoded?.recycle()
             return
@@ -183,28 +176,22 @@ internal object CarPlayMediaKeys {
         }
         artworkCache.remove(id)
         artworkCache[id] = decoded
-        ambientColorCache.remove(id)
-        ambientColorCache[id] = result?.color
-        while (ambientColorCache.size > MAX_CACHED_ARTWORK) ambientColorCache.remove(ambientColorCache.keys.first())
+        decodedAlbumIds.remove(id)
+        decodedAlbumIds.add(id)
+        while (decodedAlbumIds.size > MAX_CACHED_ARTWORK) decodedAlbumIds.remove(decodedAlbumIds.first())
         while (artworkCache.size > MAX_CACHED_ARTWORK) artworkCache.remove(artworkCache.keys.first())
         if (nowPlaying.artworkTransferId == id) {
             artwork = decoded
             ClusterMusicState.publish(nowPlaying, artwork)
-            controller?.let { com.shilapi.xcertplay.media.AmbientMusicController.albumColorChanged(it, result?.color) }
             controller?.let(::updateInitialAlbumRecovery)
             session?.setMetadata(androidMetadata(nowPlaying, shownArtworkLocked()))
         }
     }
 
-    private fun hasCurrentAlbumColor(): Boolean =
-        nowPlaying.artworkTransferId?.let { ambientColorCache.containsKey(it) } == true
+    private fun hasCurrentAlbum(): Boolean =
+        nowPlaying.artworkTransferId?.let { it in decodedAlbumIds } == true
 
-    private fun albumRecoveryEnabled(): Boolean {
-        val context = appContext ?: return false
-        if (ClusterMusicSettings.enabled(context)) return true
-        val settings = com.shilapi.xcertplay.media.AmbientMusicSettings.load(context)
-        return settings.enabled && settings.colorSource == com.shilapi.xcertplay.media.AmbientColorSource.ALBUM
-    }
+    private fun albumRecoveryEnabled(): Boolean = appContext?.let(ClusterMusicSettings::enabled) == true
 
     private fun logAlbumRecoveryEvents(recovery: InitialAlbumRecovery) {
         recovery.takeEvents().forEach { Log.i(TAG, "album recovery=$it") }
@@ -216,7 +203,7 @@ internal object CarPlayMediaKeys {
 
     private fun updateInitialAlbumRecovery(expected: CarPlayController) {
         val recovery = initialAlbumRecovery
-        val schedule = recovery.observe(nowPlaying, hasCurrentAlbumColor(), ::albumRecoveryEnabled)
+        val schedule = recovery.observe(nowPlaying, hasCurrentAlbum(), ::albumRecoveryEnabled)
         logAlbumRecoveryEvents(recovery)
         if (!schedule) return
         initialAlbumRetry?.let(mainHandler::removeCallbacks)
@@ -226,14 +213,14 @@ internal object CarPlayMediaKeys {
         val retry = Runnable {
             synchronized(this) {
                 if (controller !== expected || initialAlbumRecovery !== recovery) return@Runnable
-                val begin = recovery.beginRequest(token, nowPlaying, hasCurrentAlbumColor(), ::albumRecoveryEnabled)
+                val begin = recovery.beginRequest(token, nowPlaying, hasCurrentAlbum(), ::albumRecoveryEnabled)
                 logAlbumRecoveryEvents(recovery)
                 if (!begin) return@Runnable
                 artworkQueue.execute(Runnable { expected.refreshInitialNowPlaying(
                     stillNeeded = {
                         synchronized(this) {
                             val needed = controller === expected && initialAlbumRecovery === recovery &&
-                                recovery.stillNeeded(token, nowPlaying, hasCurrentAlbumColor(), ::albumRecoveryEnabled)
+                                recovery.stillNeeded(token, nowPlaying, hasCurrentAlbum(), ::albumRecoveryEnabled)
                             if (initialAlbumRecovery === recovery) logAlbumRecoveryEvents(recovery)
                             needed
                         }
@@ -241,7 +228,7 @@ internal object CarPlayMediaKeys {
                     beforeSend = {
                         synchronized(this) {
                             val claimed = controller === expected && initialAlbumRecovery === recovery &&
-                                recovery.claimSend(token, nowPlaying, hasCurrentAlbumColor(), ::albumRecoveryEnabled)
+                                recovery.claimSend(token, nowPlaying, hasCurrentAlbum(), ::albumRecoveryEnabled)
                             if (initialAlbumRecovery === recovery) logAlbumRecoveryEvents(recovery)
                             if (claimed) Log.i(TAG, "album recovery=requested reference=${nowPlaying.artworkTransferId}")
                             claimed
@@ -381,12 +368,11 @@ internal object CarPlayMediaKeys {
 
     private fun releaseLocked() {
         focusOwner = null
-        controller?.let(com.shilapi.xcertplay.media.AmbientMusicController::releasePlaybackOwner)
         artworkOwner = null
         initialAlbumRetry?.let(mainHandler::removeCallbacks)
         initialAlbumRetry = null
         initialAlbumRecovery = InitialAlbumRecovery()
-        ambientColorCache.clear()
+        decodedAlbumIds.clear()
         artworkQueue.clear()
         session?.let {
             it.isActive = false
@@ -504,20 +490,6 @@ internal object CarPlayMediaKeys {
         id == null -> null
         cache.containsKey(id) -> cache[id]
         else -> current
-    }
-
-    private data class AmbientArtwork(val bitmap: Bitmap, val color: Int?)
-
-    private fun decodeAmbientArtwork(bytes: ByteArray): AmbientArtwork? {
-        val bitmap = decodeArtwork(bytes) ?: return null
-        // Runs once per decoded cover on the existing bounded artwork worker (576 pixels).
-        val small = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
-        val pixels = IntArray(24 * 24)
-        val color = try {
-            small.getPixels(pixels, 0, 24, 0, 0, 24, 24)
-            com.shilapi.xcertplay.media.AmbientAlbumPalette.albumColor(pixels)
-        } finally { if (small !== bitmap) small.recycle() }
-        return AmbientArtwork(bitmap, color)
     }
 
     private fun decodeArtwork(bytes: ByteArray): Bitmap? {

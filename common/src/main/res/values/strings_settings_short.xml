@@ -2,11 +2,6 @@
 <!-- One-line descriptions under Settings switches and notes; the full text opens from the "i" button. -->
 <resources>
     <string name="settings_adapt_pip_resolution_short">Fits the resolution to a window or picture-in-picture. Reconnects CarPlay.</string>
-    <string name="settings_ambient_album_short">The light colour comes from the album cover.</string>
-    <string name="settings_ambient_car_rhythm_feed_short">The lights follow CarPlay music when the car\'s rhythm stays dark.</string>
-    <string name="settings_ambient_car_rhythm_short">The car\'s own ambient music rhythm while CarPlay music plays.</string>
-    <string name="settings_ambient_enable_short">Needs ADB. Turned off, it restores the original colours and brightness.</string>
-    <string name="settings_ambient_music_short">The lights follow the music. Applies after saving.</string>
     <string name="settings_app_appearance_short">How DiPlay\'s screens look; Auto follows CarPlay.</string>
     <string name="settings_audio_focus_auto_yield_short">Mutes music while Android plays sound, such as a call. From the next connection.</string>
     <string name="settings_background_update_checks_short">Looks for a new version every hour. Downloads only when you tap.</string>

@@ -2,11 +2,6 @@
 <!-- Однострочные описания под переключателями и пояснения настроек; полный текст открывает кнопка «i». -->
 <resources>
     <string name="settings_adapt_pip_resolution_short">Подгоняет разрешение под окно или «картинку в картинке». Переподключает CarPlay.</string>
-    <string name="settings_ambient_album_short">Цвет подсветки по обложке песни.</string>
-    <string name="settings_ambient_car_rhythm_feed_short">Подсветка следует за музыкой CarPlay, когда ритм машины остаётся тёмным.</string>
-    <string name="settings_ambient_car_rhythm_short">Штатный музыкальный ритм подсветки во время музыки CarPlay.</string>
-    <string name="settings_ambient_enable_short">Нужен ADB. При выключении вернёт прежние цвета и яркость.</string>
-    <string name="settings_ambient_music_short">Подсветка следует за музыкой. Применяется после сохранения.</string>
     <string name="settings_app_appearance_short">Оформление экранов DiPlay; «Авто» следует за CarPlay.</string>
     <string name="settings_audio_focus_auto_yield_short">Глушит музыку, пока звучит Android, например звонок. Со следующего подключения.</string>
     <string name="settings_background_update_checks_short">Раз в час ищет новую версию. Скачивает только по вашему нажатию.</string>

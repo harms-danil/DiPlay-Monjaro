@@ -6,7 +6,6 @@ import android.os.Build
 import com.shilapi.xcertplay.ExperimentKeys as Key
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.hud.BydOutputSettings
-import com.shilapi.xcertplay.media.AmbientMusicSettings
 import com.shilapi.xcertplay.media.MtkDecoderTuning
 import com.shilapi.xcertplay.network.CarHotspotSettings
 import com.shilapi.xcertplay.setup.CarMake
@@ -109,9 +108,6 @@ internal object Experiments {
             BydOutputSettings::phoneAudioRouteApps, BydOutputSettings::setPhoneAudioRouteApps),
         switch(Key.MEDIA_KEY_FOCUS_OFF, R.string.settings_disable_media_key_audio_focus, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadDisableMediaKeyAudioFocus, AirPlayPersistence::saveDisableMediaKeyAudioFocus),
-        switch(Key.AMBIENT_LIGHTING, R.string.settings_ambient_title, ExperimentGroup.AUDIO,
-            { AmbientMusicSettings.load(it).enabled },
-            { context, on -> AmbientMusicSettings.save(context, AmbientMusicSettings.load(context).copy(enabled = on)) }),
 
         switch(Key.CLUSTER_MAP, R.string.carplay_map_on_instrument_cluster_experimental, ExperimentGroup.DASHBOARD,
             AirPlayPersistence::loadClusterMapEnabled, AirPlayPersistence::saveClusterMapEnabled),

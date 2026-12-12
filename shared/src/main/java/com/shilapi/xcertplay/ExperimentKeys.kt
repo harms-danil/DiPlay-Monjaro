@@ -28,7 +28,6 @@ object ExperimentKeys {
     const val PHONE_AUDIO_ROUTE = "phone_audio_route"
     const val PHONE_AUDIO_ROUTE_APPS = "phone_audio_route_apps"
     const val MEDIA_KEY_FOCUS_OFF = "media_key_focus_off"
-    const val AMBIENT_LIGHTING = "ambient_lighting"
     const val CLUSTER_MAP = "cluster_map"
     const val CLUSTER_MUSIC = "cluster_music"
     const val NAVIGATION_WHEEL_VOLUME = "navigation_wheel_volume"
