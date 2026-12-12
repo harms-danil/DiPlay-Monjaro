@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay.update
 
+import java.io.File
 import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +13,8 @@ internal data class UpdateRelease(
     val checksumsUrl: String,
     /** What is new, from the release description; empty when it has none. */
     val notes: String = "",
+    /** This release's APK kept on the head unit by [PreviousApk]: it installs without a download. */
+    val saved: File? = null,
 )
 
 internal object UpdateCatalog {
