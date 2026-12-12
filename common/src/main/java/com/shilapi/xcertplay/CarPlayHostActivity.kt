@@ -1916,6 +1916,7 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     override fun onPause() {
         cancelTemporarySystemBars()
+        cancelGestureLongPress()
         hostAppearanceResumed = false
         updateCallPopupGuard()
         AppAppearanceRuntime.clearHost(this)
@@ -2030,6 +2031,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         CarPlayScreen.destroyed(this)
         runCatching { unregisterReceiver(bluetoothOnReceiver) }
         mainHandler.removeCallbacks(hideTemporarySystemBars)
+        mainHandler.removeCallbacks(gestureLongPress)
         dropHeldTouch()
         discardLastPicture()
         if (pictureCopyThreadStarted) pictureCopyThread.quitSafely()
@@ -6679,6 +6681,12 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
 
         if (gestureSequenceActive) {
+            // A call or Home took the touch: nothing of this sequence may run later, the hold included.
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                cancelGestureLongPress()
+                gestureSequenceActive = false
+                return true
+            }
             if (event.actionMasked == MotionEvent.ACTION_POINTER_UP || event.pointerCount != gestureFingerCount) {
                 gestureTracking = false
             }
@@ -6750,6 +6758,14 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun loadScreenGestures() {
         gestureCustom = ScreenGestureSettings.enabled(this)
         gestureActions = ScreenGestureSettings.actions(this)
+        // Switched off, turned off with the rest or given another action: nothing could undo these any more.
+        if (ScreenGestureAction.DIM !in gestureActions.values) clearDim()
+        if (ScreenGestureAction.DAY_NIGHT !in gestureActions.values) clearSessionNight()
+    }
+
+    private fun cancelGestureLongPress() {
+        mainHandler.removeCallbacks(gestureLongPress)
+        gestureTracking = false
     }
 
     /** The fingers stayed still for [ScreenGestureDetector.LONG_PRESS_MILLIS]. */
@@ -6825,12 +6841,19 @@ open class CarPlayHostActivity : ComponentActivity() {
     /** The dimming and a day or night chosen by gesture last only for the session. */
     private fun endScreenGestureEffects() {
         mainHandler.removeCallbacks(gestureLongPress)
+        clearDim()
+        clearSessionNight()
+    }
+
+    private fun clearDim() {
         dimOverlay?.visibility = View.GONE
-        if (sessionNightOverride) {
-            sessionNightOverride = false
-            nightModeController.configure(carPlayNightMode, nightModeOrNull(resources.configuration.uiMode) ?: false,
-                ambientLightThreshold, ambientDelaySeconds, nightSchedule)
-        }
+    }
+
+    private fun clearSessionNight() {
+        if (!sessionNightOverride) return
+        sessionNightOverride = false
+        nightModeController.configure(carPlayNightMode, nightModeOrNull(resources.configuration.uiMode) ?: false,
+            ambientLightThreshold, ambientDelaySeconds, nightSchedule)
     }
 
     /** Releases every finger on the iPhone, and drops a touch that has not reached it yet. */

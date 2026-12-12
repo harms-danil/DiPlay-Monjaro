@@ -57,6 +57,36 @@ internal object UpdateClient {
         }
     }
 
+    /**
+     * Where [url] redirects, without following it, or null when it answers without a redirect. GitHub's web pages
+     * answer `releases/latest` with a redirect to the newest release's tag.
+     */
+    internal fun redirectLocation(
+        url: String,
+        userAgent: String,
+        openConnection: (URL) -> URLConnection = { it.openConnection() },
+    ): String? {
+        val connection = openConnection(URL(url)) as? HttpURLConnection
+            ?: throw IOException("Request to $url did not open an HTTP connection")
+        try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "GET"
+            connection.connectTimeout = CONNECT_TIMEOUT_MILLIS
+            connection.readTimeout = READ_TIMEOUT_MILLIS
+            connection.useCaches = false
+            connection.setRequestProperty("User-Agent", userAgent)
+            val statusCode = connection.responseCode
+            if (statusCode in 300..399) {
+                val location = connection.getHeaderField("Location") ?: return null
+                return URL(URL(url), location).toString()
+            }
+            if (statusCode in 200..299 || statusCode == 404) return null
+            throw httpFailure(url, connection, statusCode)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     internal fun download(
         url: String,
         destination: File,

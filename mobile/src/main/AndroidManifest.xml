@@ -25,6 +25,10 @@
         <meta-data
             android:name="com.shilapi.xcertplay.UPSTREAM_BASE"
             android:value="${diplayUpstreamBase}" />
+        <!-- The commit a car build is made from; scripts/publish-release.sh compares it with the release commit. -->
+        <meta-data
+            android:name="com.shilapi.xcertplay.BUILD_COMMIT"
+            android:value="${diplayBuildCommit}" />
 
         <!-- Based on the split-screen metadata declared by DiLink system apps. -->
         <meta-data

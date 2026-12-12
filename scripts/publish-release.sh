@@ -51,7 +51,8 @@ TOOLS="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)"
 [[ -x "$TOOLS/aapt2" && -x "$TOOLS/apksigner" ]] || { echo "Не нашёл aapt2 и apksigner в $SDK/build-tools" >&2; exit 1; }
 
 # sed читает вывод целиком: с pipefail обрыв канала (head) остановил бы скрипт без сообщения.
-badging="$("$TOOLS/aapt2" dump badging "$APK" | sed -n 1p)"
+badging="$("$TOOLS/aapt2" dump badging "$APK" | sed -n 1p)" \
+  || { echo "aapt2 не смог прочитать $APK: это не APK или файл повреждён" >&2; exit 1; }
 apk_package="$(sed -nE "s/.*package: name='([^']+)'.*/\1/p" <<<"$badging")"
 apk_code="$(sed -nE "s/.*versionCode='([^']+)'.*/\1/p" <<<"$badging")"
 apk_name="$(sed -nE "s/.*versionName='([^']+)'.*/\1/p" <<<"$badging")"
@@ -70,18 +71,24 @@ done
 
 # Машины ставят обновление поверх, только если ключ тот же. Копия ключа лежит рядом с репозиторием.
 KEYSTORE="${KEYSTORE:-$HERE/../DiPlay-Monjaro-signing/debug.keystore}"
-apk_signer="$("$TOOLS/apksigner" verify --print-certs "$APK" | sed -nE 's/^Signer #1 certificate SHA-256 digest: ([0-9a-f]+)$/\1/p')"
+[[ -f "$KEYSTORE" ]] || { echo "Нет $KEYSTORE: без него ключ подписи не сверить. Укажите KEYSTORE=/путь" >&2; exit 1; }
+apk_signer="$("$TOOLS/apksigner" verify --print-certs "$APK" 2>/dev/null \
+  | sed -nE 's/^Signer #1 certificate SHA-256 digest: ([0-9a-f]+)$/\1/p')" \
+  || { echo "apksigner не принял подпись $APK" >&2; exit 1; }
 [[ -n "$apk_signer" ]] || { echo "APK не подписан или подпись не читается" >&2; exit 1; }
-if [[ -f "$KEYSTORE" ]]; then
-  key_signer="$(keytool -exportcert -alias androiddebugkey -keystore "$KEYSTORE" -storepass android 2>/dev/null \
-    | shasum -a 256 | cut -d' ' -f1)"
-  [[ "$apk_signer" == "$key_signer" ]] \
-    || { echo "APK подписан другим ключом, чем $KEYSTORE: машины не смогут обновиться" >&2; exit 1; }
-else
-  echo "Внимание: нет $KEYSTORE, ключ подписи не сверен" >&2
-fi
+key_certificate="$(keytool -exportcert -alias androiddebugkey -keystore "$KEYSTORE" -storepass android 2>/dev/null | base64)" \
+  || { echo "keytool не прочитал ключ androiddebugkey из $KEYSTORE" >&2; exit 1; }
+key_signer="$(base64 -d <<<"$key_certificate" | shasum -a 256 | cut -d' ' -f1)"
+[[ "$apk_signer" == "$key_signer" ]] \
+  || { echo "APK подписан другим ключом, чем $KEYSTORE: машины не смогут обновиться" >&2; exit 1; }
 
 COMMIT="$(git -C "$HERE" rev-parse HEAD)"
+# Сборка той же версии с другого коммита прошла бы все проверки выше.
+apk_commit="$("$TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$APK" \
+  | { grep -A2 'com.shilapi.xcertplay.BUILD_COMMIT' || true; } | sed -nE 's/.*android:value[^=]*="([^"]*)".*/\1/p' | sed -n 1p)" \
+  || { echo "aapt2 не прочитал манифест $APK" >&2; exit 1; }
+[[ "$apk_commit" == "$COMMIT" ]] || {
+  echo "APK собран с коммита ${apk_commit:-(не указан)}, а релиз на ${COMMIT}. Соберите APK заново после коммита" >&2; exit 1; }
 git -C "$HERE" fetch -q origin main 2>/dev/null || true
 git -C "$HERE" merge-base --is-ancestor "$COMMIT" origin/main 2>/dev/null \
   || { echo "Коммит ${COMMIT:0:7} ещё не на GitHub. Сначала: git push" >&2; exit 1; }

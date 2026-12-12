@@ -14,6 +14,9 @@ internal class UpdateNoSpaceException(val needed: Long, val free: Long) :
 
 internal class UpdateChecksumException(name: String) : IOException("Checksum mismatch for $name")
 
+/** The release's SHA256SUMS.txt has no line for its APK: no download could ever be checked. */
+internal class UpdateUnlistedException(name: String) : IOException("SHA256SUMS.txt does not list $name")
+
 /** Why a check or download failed, in the words the driver sees. */
 internal enum class UpdateProblem(val diagnostic: String) {
     NO_INTERNET("no internet"),
@@ -31,7 +34,7 @@ internal enum class UpdateProblem(val diagnostic: String) {
             failure is UpdateChecksumException -> CORRUPT
             failure is UpdateHttpException && failure.rateLimited -> RATE_LIMIT
             failure is UpdateHttpException && failure.status >= 500 -> GITHUB_UNREACHABLE
-            failure is UpdateHttpException || failure is UpdateTooLargeException -> OTHER
+            failure is UpdateHttpException || failure is UpdateTooLargeException || failure is UpdateUnlistedException -> OTHER
             !internet || failure is UnknownHostException -> NO_INTERNET
             failure is IOException -> GITHUB_UNREACHABLE
             else -> OTHER
@@ -52,7 +55,7 @@ internal object UpdateRetry {
 
     fun retryable(failure: Throwable): Boolean = when (failure) {
         is UpdateHttpException -> failure.status >= 500 || failure.status == 408
-        is UpdateTooLargeException, is UpdateNoSpaceException, is UpdateChecksumException -> false
+        is UpdateTooLargeException, is UpdateNoSpaceException, is UpdateChecksumException, is UpdateUnlistedException -> false
         is IOException -> failure.message?.let { "ENOSPC" in it || "No space left" in it } != true
         else -> false
     }

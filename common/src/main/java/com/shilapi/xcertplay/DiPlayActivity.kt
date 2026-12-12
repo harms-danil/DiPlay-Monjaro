@@ -2437,10 +2437,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
             }
         } ?: return
-        card.addView(label(status, 15, MUTED).apply { setPadding(0, dp(10), 0, 0) })
+        card.addView(label(status, 15, MUTED).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
     }
 
     private var hotspotRootReadBusy = false
+    private var hotspotRootConnectPending = false
 
     /** The switch was turned on: read now, and the car may ask to approve DiPlay's ADB key. */
     private fun readCarHotspotWithRoot() {
@@ -2452,7 +2453,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             runOnUiThread {
                 hotspotRootReadBusy = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                if (result == CarHotspotRootSync.Result.UPDATED) toast(getString(R.string.settings_car_hotspot_config_imported))
+                if (result == CarHotspotRootSync.Result.UPDATED) {
+                    toast(getString(R.string.settings_car_hotspot_config_imported))
+                    // A running session keeps the old details until it reconnects.
+                    markReconnectNeeded()
+                }
                 render()
             }
         }, "diplay-hotspot-root-read").start()
@@ -2460,10 +2465,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** exp hotspot_root_read: once per launch without a session, the car's details replace DiPlay's when they differ. */
     private fun syncCarHotspotWithRootOnLaunch() {
-        if (CarPlayBackgroundSession.hasSession() || !CarHotspotRootSync.enabled(this) || !CarHotspotRootSync.available(this)) return
+        if (CarPlayBackgroundSession.hasSession()) return
         val app = applicationContext
+        // Reserved here, so a Bluetooth auto-connect posted right after waits for this read.
+        val claim = CarHotspotRootSync.claimLaunchRead(app) ?: return
         Thread({
-            CarHotspotRootSync.syncAtLaunch(app)
+            CarHotspotRootSync.syncAtLaunch(app, claim)
             runOnUiThread {
                 if (!isFinishing && !isDestroyed && (page == "settings" || page == "connection")) render()
             }
@@ -2479,7 +2486,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (!ScreenGestureSettings.enabled(this)) return
         if (AirPlayPersistence.loadSettingsGestureFingers(this) == 0) {
             card.addView(label(getString(R.string.settings_screen_gestures_no_fingers), 14, MUTED).apply {
-                setPadding(0, dp(10), 0, 0)
+                setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
             })
         }
         ScreenGestureSlot.entries.forEach { slot ->
@@ -2631,8 +2638,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             MConfigCommands.MUTE to R.string.settings_mconfig_command_mute,
             MConfigCommands.MAP to R.string.settings_mconfig_command_map,
         ).joinToString("\n") { (action, title) -> "$action — ${getString(title)}" }
-        card.addView(label(getString(R.string.settings_mconfig_commands_hint), 14, MUTED).apply { setPadding(0, dp(10), 0, 0) })
-        card.addView(label(lines, 15, TEXT).apply { setPadding(0, dp(6), 0, 0); setTextIsSelectable(true) })
+        card.addView(label(getString(R.string.settings_mconfig_commands_hint), 14, MUTED).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
+        card.addView(label(lines, 15, TEXT).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0); setTextIsSelectable(true) })
     }
 
     /** The dashboard experiments: the CarPlay map on the cluster with its own settings, and BYD's cluster routes. */
@@ -3127,7 +3134,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun updateNotes(container: LinearLayout) {
         val release = updateRelease ?: return
         if (release.notes.isBlank()) return
-        container.addView(label(getString(R.string.update_whats_new, release.tagName), 15, TEXT).apply { setPadding(0, dp(10), 0, 0) })
+        container.addView(label(getString(R.string.update_whats_new, release.tagName), 15, TEXT).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
         val text = release.notes.lines().joinToString("\n") { line ->
             val trimmed = line.trimStart()
             when {
@@ -3136,7 +3143,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 else -> line
             }.replace("**", "").replace("`", "")
         }
-        container.addView(label(text, 14, MUTED).apply { setPadding(0, dp(6), 0, 0) })
+        container.addView(label(text, 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
     }
 
     /** The driver's words for a failed check or download. */
@@ -6586,10 +6593,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (wireless && !afterRootRead && AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL &&
             CarHotspotRootSync.enabled(this) && CarHotspotRootSync.available(this) &&
             (CarHotspotRootSync.reading || hotspotError(storedSsid(), storedPassword()) != null)) {
+            // A second press while the read runs would connect twice.
+            if (hotspotRootConnectPending) return
+            hotspotRootConnectPending = true
+            toast(getString(R.string.settings_hotspot_root_read_before_connect))
             val app = applicationContext
             Thread({
                 val usable = CarHotspotRootSync.fillBeforeConnect(app)
                 runOnUiThread {
+                    hotspotRootConnectPending = false
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (usable) pendingCarHotspotSetup = false
                     connect(wireless, afterRootRead = true)

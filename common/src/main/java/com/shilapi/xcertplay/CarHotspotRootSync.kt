@@ -57,11 +57,25 @@ internal object CarHotspotRootSync {
     /** A read is running; a connection started now waits for it. */
     val reading: Boolean get() = synchronized(lock) { inFlight != null }
 
+    /** A read reserved on the caller's thread: from then on [reading] is true and a connection waits for it. */
+    class Claim internal constructor(internal val latch: CountDownLatch)
+
+    /**
+     * Reserves the one launch read of this process, or null when there is none to run. Call it on the thread that
+     * may connect right after (the Bluetooth auto-connect does), so that connection waits for this read.
+     */
+    fun claimLaunchRead(context: Context): Claim? {
+        if (!enabled(context) || !available(context)) return null
+        synchronized(lock) {
+            if (launchRead || inFlight != null) return null
+            launchRead = true
+            return Claim(CountDownLatch(1).also { inFlight = it })
+        }
+    }
+
     /** At DiPlay's launch without a session: one read per process. Blocking: run it off the main thread. */
-    fun syncAtLaunch(context: Context) {
-        if (launchRead || !enabled(context) || !available(context)) return
-        launchRead = true
-        sync(context, "read at launch", mayAsk = false)
+    fun syncAtLaunch(context: Context, claim: Claim? = claimLaunchRead(context)) {
+        run(context, "read at launch", mayAsk = false, latch = (claim ?: return).latch)
     }
 
     /**
@@ -90,6 +104,10 @@ internal object CarHotspotRootSync {
             if (inFlight != null) return Result.SKIPPED
             CountDownLatch(1).also { inFlight = it }
         }
+        return run(context, what, mayAsk, latch)
+    }
+
+    private fun run(context: Context, what: String, mayAsk: Boolean, latch: CountDownLatch): Result {
         try {
             val outcome = CarHotspotRootRead.read(context.applicationContext, mayAsk = mayAsk)
             val saved = outcome.credentials

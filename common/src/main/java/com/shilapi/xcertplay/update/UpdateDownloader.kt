@@ -32,6 +32,12 @@ internal class UpdateDownloader(
         retrying(listener) { UpdateClient.download(release.checksumsUrl, checksumsFile, openConnection) { _, _ -> } }
         val expected = UpdateChecksums.parse(checksumsFile.readText())
         val apk = File(directory, release.apkName)
+        // Before any APK byte: a release that lists no checksum for it could never pass.
+        if (release.apkName !in expected) {
+            apk.delete()
+            File(apk.path + UpdateClient.PART_SUFFIX).delete()
+            throw UpdateUnlistedException(release.apkName)
+        }
         // A download that finished earlier, but was never installed.
         if (apk.isFile) {
             listener.verifying()

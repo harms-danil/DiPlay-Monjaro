@@ -70,6 +70,19 @@ class CarHotspotRootSyncTest {
         assertFalse(CarHotspotRootSync.available(app, sdk = 25))
     }
 
+    /** The Bluetooth auto-connect is posted right after the launch read starts: it must already see the read. */
+    @Test fun theLaunchReadIsReservedBeforeItsThreadStarts() {
+        AirPlayPersistence.saveWirelessHotspotMode(app, WirelessHotspotMode.MANUAL)
+        CarHotspotRootSync.setEnabled(app, true)
+        assertFalse(CarHotspotRootSync.reading)
+        assertNotNull(CarHotspotRootSync.claimLaunchRead(app))
+        assertTrue(CarHotspotRootSync.reading)
+        // One launch read per process.
+        assertEquals(null, CarHotspotRootSync.claimLaunchRead(app))
+        CarHotspotRootSync.resetForTest()
+        CarHotspotRootSync.setEnabled(app, false)
+    }
+
     @Test fun nothingRunsWhileTheSwitchIsOff() {
         CarHotspotRootSync.setEnabled(app, false)
         // Off, the connection only learns whether DiPlay's own details are usable; nothing is read.

@@ -1,5 +1,8 @@
 package com.shilapi.xcertplay.update
 
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import java.io.File
 import org.json.JSONObject
 import org.junit.After
@@ -117,8 +120,26 @@ class GeelyUpdatesTest {
         assertEquals(GeelyUpdates.ApkProblem.NOT_APK, GeelyUpdates.apkProblem(pkg, 1_000_014, key, null, null, emptySet()))
         assertEquals(GeelyUpdates.ApkProblem.OTHER_SIGNER,
             GeelyUpdates.apkProblem(pkg, 1_000_014, key, pkg, 1_000_015, setOf("cd".repeat(32))))
-        // Signers that could not be read never match.
-        assertEquals(GeelyUpdates.ApkProblem.OTHER_SIGNER,
-            GeelyUpdates.apkProblem(pkg, 1_000_014, emptySet(), pkg, 1_000_015, emptySet()))
+        // Unreadable signers leave the decision to pm, which refuses another key itself.
+        assertNull(GeelyUpdates.apkProblem(pkg, 1_000_014, emptySet(), pkg, 1_000_015, emptySet()))
+        assertNull(GeelyUpdates.apkProblem(pkg, 1_000_014, key, pkg, 1_000_015, emptySet()))
+    }
+
+    /** Android 9 fills an archive's `signatures` only for GET_SIGNATURES and leaves `signingInfo` null. */
+    @Suppress("DEPRECATION")
+    @Test fun anAndroid9ArchiveIsReadFromItsSignatures() {
+        for (sdk in listOf(26, 28, 29, 33)) {
+            assertTrue("sdk $sdk", GeelyUpdates.signatureFlags(sdk) and PackageManager.GET_SIGNATURES != 0)
+        }
+        assertTrue(GeelyUpdates.signatureFlags(28) and PackageManager.GET_SIGNING_CERTIFICATES != 0)
+        val certificate = ByteArray(64) { it.toByte() }
+        val archive = PackageInfo().apply { signatures = arrayOf(Signature(certificate)) }
+        val expected = setOf(UpdateChecksums.sha256Hex(certificate.inputStream()))
+        assertEquals(expected, GeelyUpdates.signers(archive, sdk = 28))
+        assertEquals(expected, GeelyUpdates.signers(archive, sdk = 26))
+        assertTrue(GeelyUpdates.signers(PackageInfo(), sdk = 28).isEmpty())
+        // So a newer build with the same key passes on the car.
+        assertNull(GeelyUpdates.apkProblem("com.shihab.diplay", 1_000_014, expected, "com.shihab.diplay", 1_000_015,
+            GeelyUpdates.signers(archive, sdk = 28)))
     }
 }

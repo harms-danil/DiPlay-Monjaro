@@ -112,6 +112,20 @@ class UpdateDownloaderTest {
         assertFalse(old.exists())
     }
 
+    /** A release whose SHA256SUMS.txt lists another file is refused before a single APK byte. */
+    @Test
+    fun anApkMissingFromTheChecksumsIsRefusedBeforeDownloading() {
+        val other = UpdateRelease("v1.0.14", "DiPlay-1.0.14-other.apk", "$root/apk", "$root/sums")
+        try {
+            downloader().fetch(other, Recorder())
+            throw AssertionError("expected UpdateUnlistedException")
+        } catch (expected: UpdateUnlistedException) {
+            assertEquals(0, apkRequests.get())
+        }
+        assertFalse(UpdateRetry.retryable(UpdateUnlistedException("x")))
+        assertEquals(UpdateProblem.OTHER, UpdateProblem.of(UpdateUnlistedException("x"), internet = true))
+    }
+
     @Test
     fun theTagBecomesASafeFolderName() {
         assertEquals("v1.0.14", UpdateDownloader.folder("v1.0.14"))

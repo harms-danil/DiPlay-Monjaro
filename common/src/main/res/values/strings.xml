@@ -666,7 +666,8 @@
     <string name="settings_car_hotspot_config_title">Import the car hotspot details (experimental)</string>
     <string name="settings_car_hotspot_config_description">Nothing to type: the car hotspot settings are imported; when the car has none, DiPlay writes its own details there after your confirmation, and devices using this hotspot may have to reconnect. Needs ADB on Android 11 and newer; not available on Android 8 to 10.</string>
     <string name="settings_hotspot_root_read_title">Read the car hotspot details with root (experimental)</string>
-    <string name="settings_hotspot_root_read_description">On Android 8–10, DiPlay reads the car hotspot\'s name and password from the system file through ADB and root (su). It reads when DiPlay opens and before connecting, and saves the car\'s details when they differ from DiPlay\'s. Nothing is written to the car.</string>
+    <string name="settings_hotspot_root_read_description">On Android 8–10, DiPlay reads the car hotspot\'s name and password from the system file through ADB and root (su). It reads when DiPlay opens and before connecting, and saves the car\'s details when they differ from DiPlay\'s. New details apply at the next connection. Nothing is written to the car.</string>
+    <string name="settings_hotspot_root_read_before_connect">Reading the car hotspot details before connecting…</string>
     <string name="settings_hotspot_root_read_same">Last read %1$s: same as DiPlay\'s details</string>
     <string name="settings_hotspot_root_read_updated">Last read %1$s: DiPlay\'s details updated from the car</string>
     <string name="settings_hotspot_root_read_failed">Last read %1$s: not read (%2$s)</string>

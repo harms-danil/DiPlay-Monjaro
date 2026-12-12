@@ -31,6 +31,18 @@ val upstreamBase = providers.gradleProperty("diplayUpstreamBase").get().trim()
 // The car build updates from the fork's public releases, without a token. Other builds keep the upstream source.
 val updateRepo = (providers.environmentVariable("DIPLAY_UPDATE_REPO").orNull
     ?: providers.gradleProperty("diplayUpdateRepo").get()).trim().takeIf { carPackage }.orEmpty()
+// The commit a car build is made from, with "-dirty" for uncommitted tracked changes. scripts/publish-release.sh
+// refuses an APK of another commit: an older build of the same version would pass every other check.
+val buildCommit = if (!carPackage) "" else run {
+    fun git(vararg args: String) = providers.exec {
+        workingDir = rootDir
+        commandLine("git", *args)
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+    val head = git("rev-parse", "HEAD")
+    if (!Regex("[0-9a-f]{40}").matches(head)) "unknown"
+    else head + if (git("status", "--porcelain", "--untracked-files=no").isNotEmpty()) "-dirty" else ""
+}
 
 android {
     namespace = "com.shilapi.xcertplay"
@@ -47,6 +59,7 @@ android {
     }
     defaultConfig.manifestPlaceholders["diplayUpdateRepo"] = updateRepo
     defaultConfig.manifestPlaceholders["diplayUpstreamBase"] = upstreamBase
+    defaultConfig.manifestPlaceholders["diplayBuildCommit"] = buildCommit
 
 
     localAuthenticationAssets?.let { sourceSets.getByName("main").assets.srcDir(it) }

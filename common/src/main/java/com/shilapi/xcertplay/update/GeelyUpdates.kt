@@ -30,6 +30,7 @@ internal object GeelyUpdates {
     private const val REPO_KEY = "com.shilapi.xcertplay.UPDATE_REPO"
     private const val UPSTREAM_BASE_KEY = "com.shilapi.xcertplay.UPSTREAM_BASE"
     private val REPO = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+    private val RELEASE_TAG = Regex("v\\d{1,2}\\.\\d{1,2}\\.\\d{1,4}")
     private val BUILD = Regex("(\\d+)\\.(\\d+)\\.(\\d+)(?:-geely(?:\\.(\\d+))?)?")
     private const val INSTALL_DIRECTORY = "update"
     private const val CAR_BUILD = "-geely"
@@ -66,6 +67,26 @@ internal object GeelyUpdates {
     /** Ten releases, so a few drafts and pre-releases on top do not hide the newest published one. */
     fun releasesUrl(): String =
         repo?.let { "https://api.github.com/repos/$it/releases?per_page=10" } ?: UpdateClient.RELEASES_URL
+
+    /** GitHub's web page that redirects to the newest published release that is not a pre-release. */
+    fun latestPageUrl(): String? = repo?.let { "https://github.com/$it/releases/latest" }
+
+    /**
+     * The release that [latestPageUrl] redirected to, found without the API: GitHub's web pages do not count against
+     * the API's 60 checks an hour, which a mobile network's shared address often has used up. The files are named
+     * as scripts/publish-release.sh names them; the release notes need the API, so this release has none. Null when
+     * the redirect names no tag of this repository, as when it has no release yet.
+     */
+    internal fun releaseFromLatestRedirect(location: String?): UpdateRelease? {
+        val own = repo ?: return null
+        val prefix = "https://github.com/$own/releases/tag/"
+        if (location == null || !location.startsWith(prefix, ignoreCase = true)) return null
+        val tag = runCatching { URLDecoder.decode(location.substring(prefix.length), "UTF-8") }.getOrNull() ?: return null
+        if (!RELEASE_TAG.matches(tag)) return null
+        val apkName = "DiPlay-${tag.removePrefix("v")}$CAR_BUILD.apk"
+        val download = "https://github.com/$own/releases/download/$tag/"
+        return UpdateRelease(tag, apkName, download + apkName, download + UpdateCatalog.CHECKSUMS_FILE)
+    }
 
     /** Only the API version header; the public repository needs no token. */
     fun headers(url: String): Map<String, String> =
@@ -119,7 +140,8 @@ internal object GeelyUpdates {
      * Why [apkPackage] must not be installed over this one, or null when it may. A tag that names another build than
      * the APK holds would otherwise be reinstalled at every check: `pm install -r` accepts the same versionCode, and the
      * installed version name never reaches the tag. Android refuses another signer anyway; checking first names it.
-     * Signers are SHA-256 hashes of the signing certificates; an empty set could not be read and never matches.
+     * Signers are SHA-256 hashes of the current signing certificates. An empty set could not be read: then `pm`
+     * decides, and it refuses another signer itself.
      */
     internal fun apkProblem(
         installedPackage: String, installedCode: Long, installedSigners: Set<String>,
@@ -128,7 +150,7 @@ internal object GeelyUpdates {
         apkPackage == null || apkCode == null -> ApkProblem.NOT_APK
         apkPackage != installedPackage -> ApkProblem.OTHER_PACKAGE
         apkCode <= installedCode -> ApkProblem.NOT_NEWER
-        installedSigners.isEmpty() || apkSigners != installedSigners -> ApkProblem.OTHER_SIGNER
+        installedSigners.isNotEmpty() && apkSigners.isNotEmpty() && apkSigners != installedSigners -> ApkProblem.OTHER_SIGNER
         else -> null
     }
 
@@ -142,19 +164,20 @@ internal object GeelyUpdates {
             archive?.packageName, archive?.let { PackageInfoCompat.getLongVersionCode(it) }, archive?.let(::signers).orEmpty())
     }
 
+    /**
+     * Android 9 collects an archive's certificates only for GET_SIGNATURES, so GET_SIGNING_CERTIFICATES alone leaves
+     * `signingInfo` null there. Both flags read an archive on every version and an installed app alike.
+     */
     @Suppress("DEPRECATION")
-    private fun signatureFlags(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
+    internal fun signatureFlags(sdk: Int = Build.VERSION.SDK_INT): Int =
+        if (sdk >= Build.VERSION_CODES.P) PackageManager.GET_SIGNATURES or PackageManager.GET_SIGNING_CERTIFICATES
         else PackageManager.GET_SIGNATURES
 
+    /** The current signers: a rotated key's history would never equal an archive's single signer. */
     @Suppress("DEPRECATION")
-    private fun signers(info: PackageInfo): Set<String> {
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }
-        } else {
-            info.signatures
-        }
-        return signatures.orEmpty().map { UpdateChecksums.sha256Hex(it.toByteArray().inputStream()) }.toSet()
+    internal fun signers(info: PackageInfo, sdk: Int = Build.VERSION.SDK_INT): Set<String> {
+        val current = if (sdk >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners else null
+        return (current ?: info.signatures).orEmpty().map { UpdateChecksums.sha256Hex(it.toByteArray().inputStream()) }.toSet()
     }
 
     private fun build(value: String): List<Int>? = BUILD.find(value)?.groupValues?.let { groups ->

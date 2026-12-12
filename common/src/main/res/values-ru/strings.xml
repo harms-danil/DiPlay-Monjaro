@@ -585,7 +585,8 @@
     <string name="settings_car_hotspot_config_title">Импорт данных точки доступа автомобиля (экспериментально)</string>
     <string name="settings_car_hotspot_config_description">Вводить данные точки доступа вручную не нужно: данные автомобиля сначала импортируются. Если в автомобиле их нет, после подтверждения туда записываются данные DiPlay, и устройствам, использующим эту точку доступа, может потребоваться повторное подключение. На Android 11 и новее нужен ADB; на Android 8–10 недоступно.</string>
     <string name="settings_hotspot_root_read_title">Чтение данных точки доступа машины через root (экспериментально)</string>
-    <string name="settings_hotspot_root_read_description">На Android 8–10 DiPlay читает имя и пароль точки доступа машины из системного файла через ADB и root (su). Чтение идёт при открытии DiPlay и перед подключением; если данные машины отличаются, DiPlay сохраняет их. В машину ничего не записывается.</string>
+    <string name="settings_hotspot_root_read_description">На Android 8–10 DiPlay читает имя и пароль точки доступа машины из системного файла через ADB и root (su). Чтение идёт при открытии DiPlay и перед подключением; если данные машины отличаются, DiPlay сохраняет их. Новые данные применяются при следующем подключении. В машину ничего не записывается.</string>
+    <string name="settings_hotspot_root_read_before_connect">Читаю данные точки доступа машины перед подключением…</string>
     <string name="settings_hotspot_root_read_same">Последнее чтение %1$s: совпадает с данными DiPlay</string>
     <string name="settings_hotspot_root_read_updated">Последнее чтение %1$s: данные DiPlay обновлены из машины</string>
     <string name="settings_hotspot_root_read_failed">Последнее чтение %1$s: не удалось (%2$s)</string>
