@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationManagerCompat
+import com.shilapi.xcertplay.host.R
 
 /**
  * Experiment early_start: DiPlay opens right after the head unit boots, before `BOOT_COMPLETED` reaches it.
@@ -53,6 +54,10 @@ object EarlyStart {
         context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
     fun listener(context: Context): ComponentName = ComponentName(context, EarlyStartListener::class.java)
+
+    /** The switch's long description; it names the boot setting it works with as Settings shows it. */
+    fun description(context: Context): String =
+        context.getString(R.string.settings_early_start_description, context.getString(R.string.open_after_the_car_starts))
 
     /** The listener is bound: open DiPlay if this is a boot that should start it. */
     internal fun onListenerConnected(context: Context, sinceBootMillis: Long = SystemClock.elapsedRealtime()) {

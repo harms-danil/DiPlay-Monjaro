@@ -2446,7 +2446,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     /** exp early_start: the switch and, while it is on without notification access, how to give that access. */
     private fun earlyStartControls(card: LinearLayout) {
         experimentToggle(card, ExperimentKeys.EARLY_START, getString(R.string.settings_early_start_short),
-            details = getString(R.string.settings_early_start_description)) { on ->
+            details = EarlyStart.description(this)) { on ->
             EarlyStart.setEnabled(this, on)
             if (on && !EarlyStart.hasAccess(this)) openNotificationAccess()
             render()

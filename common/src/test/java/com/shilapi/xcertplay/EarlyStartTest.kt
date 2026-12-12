@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.provider.Settings
+import com.shilapi.xcertplay.host.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -77,5 +78,19 @@ class EarlyStartTest {
         }
         BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         return launched
+    }
+
+    // The description sends the driver to the boot setting by the name Settings shows it under.
+    @Config(qualifiers = "en")
+    @Test fun theDescriptionNamesTheBootSettingAsSettingsShowsItInEnglish() = assertNamesTheBootSetting()
+
+    @Config(qualifiers = "ru")
+    @Test fun theDescriptionNamesTheBootSettingAsSettingsShowsItInRussian() = assertNamesTheBootSetting()
+
+    private fun assertNamesTheBootSetting() {
+        val context = RuntimeEnvironment.getApplication()
+        val label = context.getString(R.string.open_after_the_car_starts)
+        val text = EarlyStart.description(context)
+        assertTrue(text, text.contains(label))
     }
 }

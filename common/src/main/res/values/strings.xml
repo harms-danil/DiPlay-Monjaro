@@ -1134,7 +1134,7 @@
     <string name="settings_car_phone_calls_only_details">The head unit is also the iPhone\'s Bluetooth hands-free kit. During a call the iPhone can send the ringtone and the call to both CarPlay and the car\'s phone, and they overlap. With this on, DiPlay plays CarPlay\'s ringtone and call sound as silence for as long as the car\'s phone has the call; the car\'s Bluetooth, the microphone and the rest of CarPlay stay as they are. Takes effect at once. If a call goes silent, turn this off.</string>
     <string name="settings_early_start_title">Early start (experimental)</string>
     <string name="settings_early_start_short">DiPlay starts right after the head unit boots</string>
-    <string name="settings_early_start_description">Android starts an app with notification access sooner than it sends the usual signal that the head unit has booted, so CarPlay is ready earlier. Give DiPlay notification access: it does not read notifications, it only starts. Works together with \"Auto-start on boot\".</string>
+    <string name="settings_early_start_description">Android starts an app with notification access sooner than it sends the usual signal that the head unit has booted, so CarPlay is ready earlier. Give DiPlay notification access: it does not read notifications, it only starts. Works together with \"%1$s\".</string>
     <string name="settings_early_start_open_access">Allow notification access</string>
     <string name="settings_early_start_adb">This head unit has no screen for notification access. Give it over ADB: adb shell cmd notification allow_listener %1$s</string>
     <string name="settings_early_start_listener_label">DiPlay early start</string>
