@@ -11,10 +11,33 @@ import java.lang.reflect.Method
  * Whether the car lets a third-party app change its climate is what experiment climate finds out: a
  * refusal arrives as [SecurityException].
  */
-class EcarxClimatePort(private val context: Context, private val rightHandDrive: Boolean) : ClimatePort {
-    private val sdk: Sdk? by lazy { runCatching { Sdk(context.applicationContext) }.getOrNull() }
+class EcarxClimatePort internal constructor(
+    private val context: Context,
+    private val rightHandDrive: Boolean,
+    private val names: SdkNames,
+) : ClimatePort {
+    constructor(context: Context, rightHandDrive: Boolean) : this(context, rightHandDrive, SdkNames.ECARX)
+
+    /** Where the SDK's classes are; tests point it at a stand-in. */
+    internal data class SdkNames(val car: String, val iCarFunction: String, val hvac: String, val zone: String) {
+        companion object {
+            val ECARX = SdkNames(CAR, ICAR_FUNCTION, HVAC, ZONE)
+        }
+    }
+
+    private val sdkResult: Result<Sdk> by lazy { runCatching { Sdk(context.applicationContext, names) } }
+    private val sdk: Sdk? get() = sdkResult.getOrNull()
 
     override fun available(): Boolean = sdk != null
+
+    /** Why the SDK could not be reached (the missing class or member), or null when it was. */
+    internal fun unavailableReason(): String? = sdkResult.exceptionOrNull()?.let { error ->
+        val cause = (error as? InvocationTargetException)?.cause ?: error
+        listOfNotNull(cause.javaClass.simpleName, cause.message).joinToString(": ")
+    }
+
+    /** The SDK's optional methods this firmware lacks; the controls that need them do nothing. */
+    internal fun missingMethods(): List<String> = sdk?.missing.orEmpty()
 
     override fun supported(f: ClimateFunction, z: ClimateZone): Boolean =
         status(f, z) in SUPPORTED
@@ -72,7 +95,7 @@ class EcarxClimatePort(private val context: Context, private val rightHandDrive:
 
     private fun custom(name: String): Double? {
         val sdk = sdk ?: return null
-        val id = sdk.constant(HVAC, name) ?: return null
+        val id = sdk.constant(names.hvac, name) ?: return null
         return runCatching { (sdk.call(sdk.getCustom, id, zone(sdk, ClimateZone.DRIVER)) as? Float)?.toDouble() }.getOrNull()
     }
 
@@ -82,44 +105,51 @@ class EcarxClimatePort(private val context: Context, private val rightHandDrive:
         ClimateZone.ALL -> sdk.all
     }
 
-    /** The SDK's `ICarFunction` and the numbers DiPlay needs from it; construction fails without the SDK. */
-    private class Sdk(context: Context) {
+    /**
+     * The SDK's `ICarFunction` and the numbers DiPlay needs from it. Construction fails, naming the class or
+     * member, without the car, `isFunctionSupported` or a zone; a missing value method only disables its controls.
+     */
+    private class Sdk(context: Context, private val names: SdkNames) {
         private val functions: Any
         val isSupported: Method
-        val getValue: Method
-        val setValue: Method
-        val getCustom: Method
-        val setCustom: Method
-        val getLevels: Method
+        val getValue: Method?
+        val setValue: Method?
+        val getCustom: Method?
+        val setCustom: Method?
+        val getLevels: Method?
         val left: Int
         val right: Int
         val all: Int
+        val missing = mutableListOf<String>()
 
         init {
-            val car = Class.forName(CAR).getMethod("create", Context::class.java).invoke(null, context)
+            val car = Class.forName(names.car).getMethod("create", Context::class.java).invoke(null, context)
                 ?: throw IllegalStateException("no car")
             functions = car.javaClass.getMethod("getICarFunction").invoke(car) ?: throw IllegalStateException("no functions")
-            val type = Class.forName(ICAR_FUNCTION)
+            val type = Class.forName(names.iCarFunction)
             val int = Integer.TYPE
+            fun optional(name: String, vararg parameters: Class<*>): Method? =
+                runCatching { type.getMethod(name, *parameters) }.getOrNull().also { if (it == null) missing += name }
             isSupported = type.getMethod("isFunctionSupported", int, int)
-            getValue = type.getMethod("getFunctionValue", int, int)
-            setValue = type.getMethod("setFunctionValue", int, int, int)
-            getCustom = type.getMethod("getCustomizeFunctionValue", int, int)
-            setCustom = type.getMethod("setCustomizeFunctionValue", int, int, java.lang.Float.TYPE)
-            getLevels = type.getMethod("getSupportedFunctionValue", int, int)
-            left = constant(ZONE, "ZONE_ROW_1_LEFT") ?: throw IllegalStateException("no zone")
-            right = constant(ZONE, "ZONE_ROW_1_RIGHT") ?: throw IllegalStateException("no zone")
-            all = constant(ZONE, "ZONE_ROW_1_ALL") ?: throw IllegalStateException("no zone")
+            getValue = optional("getFunctionValue", int, int)
+            setValue = optional("setFunctionValue", int, int, int)
+            getCustom = optional("getCustomizeFunctionValue", int, int)
+            setCustom = optional("setCustomizeFunctionValue", int, int, java.lang.Float.TYPE)
+            getLevels = optional("getSupportedFunctionValue", int, int)
+            fun zone(name: String) = constant(names.zone, name) ?: throw IllegalStateException("no $name")
+            left = zone("ZONE_ROW_1_LEFT")
+            right = zone("ZONE_ROW_1_RIGHT")
+            all = zone("ZONE_ROW_1_ALL")
         }
 
-        fun function(f: ClimateFunction): Int? = constant(HVAC, NAMES.getValue(f))
+        fun function(f: ClimateFunction): Int? = constant(names.hvac, NAMES.getValue(f))
 
         fun constant(className: String, name: String): Int? =
             runCatching { Class.forName(className).getField(name).getInt(null) }.getOrNull()
 
         /** Calls [method]; the car's own exception (a refusal is [SecurityException]) comes out unwrapped. */
-        fun call(method: Method, vararg args: Any): Any? = try {
-            method.invoke(functions, *args)
+        fun call(method: Method?, vararg args: Any): Any? = try {
+            (method ?: throw UnsupportedOperationException("not in this SDK")).invoke(functions, *args)
         } catch (wrapped: InvocationTargetException) {
             throw (wrapped.cause as? RuntimeException) ?: IllegalStateException(wrapped.cause)
         }
@@ -148,10 +178,12 @@ class EcarxClimatePort(private val context: Context, private val rightHandDrive:
 
 /** The diagnostic report's evidence for experiment climate: what the car offers and answers. Writes nothing. */
 object ClimateProbe {
-    fun report(context: Context): List<String> {
-        val port = EcarxClimatePort(context, rightHandDrive = false)
-        if (!port.available()) return listOf("sdk present=false")
+    fun report(context: Context): List<String> = report(EcarxClimatePort(context, rightHandDrive = false))
+
+    internal fun report(port: EcarxClimatePort): List<String> {
+        if (!port.available()) return listOf("sdk present=false (${port.unavailableReason()})")
         val lines = mutableListOf("sdk present=true (zones as for left-hand drive)")
+        port.missingMethods().takeIf { it.isNotEmpty() }?.let { lines += "missing methods=${it.joinToString(",")}" }
         lines += "temp range=${runCatching { port.tempRange() }.getOrNull() ?: "none"} " +
             "step=${runCatching { port.tempStep() }.getOrNull() ?: "none"}"
         for (f in ClimateFunction.entries) for (z in ClimateZone.entries) {

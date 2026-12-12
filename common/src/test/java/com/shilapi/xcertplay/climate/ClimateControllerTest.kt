@@ -133,7 +133,34 @@ class ClimateControllerTest {
         assertEquals(21.0, controller.shown(TEMP, DRIVER)!!, 0.0)
     }
 
-    @Test fun withoutTheSdkTheProbeSaysSoAndNothingElse() {
-        assertEquals(listOf("sdk present=false"), ClimateProbe.report(RuntimeEnvironment.getApplication()))
+    // The probe decides whether climate is built, so a refusal names its reason: a missing SDK and an SDK
+    // that differs in one member must not read alike.
+    @Test fun withoutTheSdkTheProbeSaysWhichClassIsMissing() {
+        assertEquals(listOf("sdk present=false (ClassNotFoundException: com.ecarx.xui.adaptapi.car.Car)"),
+            ClimateProbe.report(RuntimeEnvironment.getApplication()))
     }
+
+    @Test fun anSdkWithoutAZoneSaysWhichOne() {
+        val names = fakeNames.copy(zone = FakeZoneWithoutAll::class.java.name)
+        assertEquals(listOf("sdk present=false (IllegalStateException: no ZONE_ROW_1_ALL)"), probe(names))
+    }
+
+    @Test fun oneMissingOptionalMethodDoesNotHideTheRest() {
+        val lines = probe(fakeNames)
+        assertEquals("sdk present=true (zones as for left-hand drive)", lines[0])
+        assertTrue(lines.toString(), "missing methods=getSupportedFunctionValue" in lines)
+        assertTrue(lines.toString(), "temp range=16.0..28.0 step=0.5" in lines)
+        assertTrue(lines.toString(), "TEMP DRIVER supported=active value=21.0" in lines)
+        assertTrue(lines.toString(), "SEAT_HEAT PASSENGER supported=active value=1.0" in lines)
+    }
+
+    private val fakeNames = EcarxClimatePort.SdkNames(
+        car = FakeCar::class.java.name,
+        iCarFunction = FakeCarFunctions::class.java.name,
+        hvac = FakeHvac::class.java.name,
+        zone = FakeZone::class.java.name,
+    )
+
+    private fun probe(names: EcarxClimatePort.SdkNames) =
+        ClimateProbe.report(EcarxClimatePort(RuntimeEnvironment.getApplication(), rightHandDrive = false, names))
 }
