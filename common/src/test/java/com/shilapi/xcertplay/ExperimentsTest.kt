@@ -73,7 +73,10 @@ class ExperimentsTest {
             ExperimentKeys.PLATFORM21_CLUSTER).forEach { assertTrue(it, it in geely) }
         assertFalse(ExperimentKeys.WIFI_SINGLE_CHANNEL in geely)
         assertFalse(ExperimentKeys.CLUSTER_MAP in geely)
-        assertEquals(setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL), SettingsInformationArchitecture.hiddenExperiments(CarMake.BYD))
+        assertFalse(ExperimentKeys.MCONFIG_COMMANDS in geely)
+        // MConfig+ runs only on Geely head units.
+        assertEquals(setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL, ExperimentKeys.MCONFIG_COMMANDS),
+            SettingsInformationArchitecture.hiddenExperiments(CarMake.BYD))
         assertTrue(SettingsInformationArchitecture.hiddenExperiments(CarMake.OTHER).isEmpty())
         val keys = Experiments.all.map { it.key }.toSet()
         CarMake.entries.forEach { assertTrue(keys.containsAll(SettingsInformationArchitecture.hiddenExperiments(it))) }

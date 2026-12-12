@@ -56,7 +56,14 @@ internal class BackgroundUpdateWorker(context: Context, parameters: WorkerParame
             Result.success()
         } catch (failure: Exception) {
             Log.i(TAG, "background update check failed", failure)
-            retryOrGiveUp("fetch failed: ${failure.javaClass.simpleName}")
+            val problem = UpdateProblem.of(failure, internet = true)
+            // A rate limit or a refused request does not pass in minutes; the next hourly run tries again.
+            if (problem == UpdateProblem.RATE_LIMIT || (failure is UpdateHttpException && failure.status < 500)) {
+                UpdateAvailability.recordResult(applicationContext, now, "fetch failed: ${problem.diagnostic}")
+                Result.success()
+            } else {
+                retryOrGiveUp("fetch failed: ${problem.diagnostic} (${failure.javaClass.simpleName})")
+            }
         }
     }
 
@@ -67,7 +74,7 @@ internal class BackgroundUpdateWorker(context: Context, parameters: WorkerParame
 
     private companion object {
         const val TAG = "DiPlay-Update"
-        const val MAX_ATTEMPTS = 5
+        const val MAX_ATTEMPTS = 3
     }
 }
 
@@ -80,12 +87,14 @@ internal object BackgroundUpdateScheduler {
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val manager = WorkManager.getInstance(context.applicationContext)
-        val periodic = PeriodicWorkRequestBuilder<BackgroundUpdateWorker>(24, TimeUnit.HOURS, 6, TimeUnit.HOURS)
+        // Every hour. An unauthenticated GitHub client may ask 60 times an hour, so this leaves room for the button.
+        val periodic = PeriodicWorkRequestBuilder<BackgroundUpdateWorker>(60, TimeUnit.MINUTES, 15, TimeUnit.MINUTES)
             .setConstraints(constraints)
             .setInitialDelay(10, TimeUnit.MINUTES)
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.MINUTES)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.MINUTES)
             .build()
-        manager.enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, periodic)
+        // UPDATE replaces the daily schedule of an older build, and keeps the timing of an hourly one.
+        manager.enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.UPDATE, periodic)
 
         val afterOpen = OneTimeWorkRequestBuilder<BackgroundUpdateWorker>()
             .setConstraints(constraints)

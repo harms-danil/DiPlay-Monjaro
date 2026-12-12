@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_mconfig_commands_title">Commands from MConfig+ (experimental)</string>
+    <string name="settings_mconfig_commands_description">During CarPlay, DiPlay accepts the commands MConfig+ sends with its action «Отправить намерение (broadcast)»: Siri, play/pause, mute and the cluster map. Bind them to a wheel key or a gesture in MConfig+.</string>
+    <string name="settings_mconfig_commands_hint">In MConfig+, choose «Отправить намерение (broadcast)» and enter one of these actions. The package com.shihab.diplay is optional.</string>
+    <string name="settings_mconfig_command_siri">Siri</string>
+    <string name="settings_mconfig_command_play_pause">play or pause</string>
+    <string name="settings_mconfig_command_mute">mute or unmute the music</string>
+    <string name="settings_mconfig_command_map">show or hide the map on the cluster</string>
+</resources>

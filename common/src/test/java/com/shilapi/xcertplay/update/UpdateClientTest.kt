@@ -127,4 +127,99 @@ class UpdateClientTest {
 
     @Test
     fun downloadRefusesABodyBeyondTheLimitWhenItsLengthIsNotKnown() = assertRefusedAsTooLarge("/chunked", 0L)
+
+    @Test
+    fun anInterruptedDownloadContinuesWhereItStopped() {
+        val payload = ByteArray(300 * 1024) { (it % 239).toByte() }
+        val ranges = mutableListOf<String?>()
+        var first = true
+        server.createContext("/apk") { exchange ->
+            val range = exchange.requestHeaders.getFirst("Range")
+            ranges.add(range)
+            if (first) {
+                // The connection drops after a third of the file.
+                first = false
+                exchange.sendResponseHeaders(200, payload.size.toLong())
+                exchange.responseBody.write(payload, 0, 100 * 1024)
+                exchange.close()
+                return@createContext
+            }
+            val start = range!!.removePrefix("bytes=").removeSuffix("-").toInt()
+            exchange.responseHeaders.add("Content-Range", "bytes $start-${payload.size - 1}/${payload.size}")
+            exchange.sendResponseHeaders(206, (payload.size - start).toLong())
+            exchange.responseBody.use { it.write(payload, start, payload.size - start) }
+        }
+        val destination = File(temporaryFolder.root, "update/DiPlay.apk")
+        val part = File(destination.path + UpdateClient.PART_SUFFIX)
+        try {
+            UpdateClient.downloadResumable("$root/apk", destination) { _, _ -> }
+            throw AssertionError("expected an IOException")
+        } catch (expected: java.io.IOException) {
+            assertTrue(!destination.exists())
+            assertTrue(part.length() > 0)
+        }
+        val reports = mutableListOf<Pair<Long, Long?>>()
+        UpdateClient.downloadResumable("$root/apk", destination) { written, total -> reports.add(written to total) }
+        assertEquals(payload.toList(), destination.readBytes().toList())
+        assertTrue(!part.exists())
+        assertEquals(null, ranges[0])
+        assertEquals("bytes=${reports.first().first}-", ranges[1])
+        assertEquals(payload.size.toLong() to payload.size.toLong(), reports.last())
+    }
+
+    @Test
+    fun aServerThatIgnoresTheRangeSendsTheWholeFileAgain() {
+        val payload = ByteArray(64 * 1024) { (it % 13).toByte() }
+        server.createContext("/apk") { exchange ->
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        val destination = File(temporaryFolder.root, "update/DiPlay.apk")
+        destination.parentFile!!.mkdirs()
+        File(destination.path + UpdateClient.PART_SUFFIX).writeBytes(ByteArray(1000) { 7 })
+        UpdateClient.downloadResumable("$root/apk", destination) { _, _ -> }
+        assertEquals(payload.toList(), destination.readBytes().toList())
+    }
+
+    @Test
+    fun aFullDiskIsNamedBeforeTheDownload() {
+        val payload = ByteArray(64 * 1024)
+        server.createContext("/apk") { exchange ->
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            runCatching { exchange.responseBody.use { it.write(payload) } }
+        }
+        val destination = File(temporaryFolder.root, "update/DiPlay.apk")
+        try {
+            // 64 KB plus the 8 MB kept free do not fit into 1 MB.
+            UpdateClient.downloadResumable("$root/apk", destination, freeSpace = { 1024L * 1024 }) { _, _ -> }
+            throw AssertionError("expected UpdateNoSpaceException")
+        } catch (expected: UpdateNoSpaceException) {
+            assertTrue(!File(destination.path + UpdateClient.PART_SUFFIX).exists())
+        }
+    }
+
+    @Test
+    fun githubsRateLimitIsRecognised() {
+        server.createContext("/releases") { exchange ->
+            exchange.responseHeaders.add("X-RateLimit-Remaining", "0")
+            val body = "{\"message\":\"API rate limit exceeded\"}".toByteArray()
+            exchange.sendResponseHeaders(403, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        try {
+            UpdateClient.fetchText("$root/releases", null, "DiPlay/test")
+            throw AssertionError("expected UpdateHttpException")
+        } catch (expected: UpdateHttpException) {
+            assertEquals(403, expected.status)
+            assertTrue(expected.rateLimited)
+            assertEquals(UpdateProblem.RATE_LIMIT, UpdateProblem.of(expected, internet = true))
+        }
+    }
+
+    @Test
+    fun theFullSizeIsReadFromContentRange() {
+        assertEquals(200L, UpdateClient.contentRangeTotal("bytes 100-199/200"))
+        assertEquals(null, UpdateClient.contentRangeTotal("bytes 100-199/*"))
+        assertEquals(null, UpdateClient.contentRangeTotal(null))
+    }
 }

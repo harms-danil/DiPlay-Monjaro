@@ -7,6 +7,9 @@ package com.shilapi.xcertplay
 object ExperimentKeys {
     const val HOTSPOT_JOIN = "hotspot_join"
     const val HOTSPOT_IMPORT = "hotspot_import"
+    const val HOTSPOT_ROOT_READ = "hotspot_root_read"
+    const val SCREEN_GESTURES = "screen_gestures"
+    const val MCONFIG_COMMANDS = "mconfig_commands"
     const val WIFI_SINGLE_CHANNEL = "wifi_single_channel"
     const val BOOT_REPAIR = "boot_repair"
     const val HARMAN_FULLSCREEN = "harman_fullscreen"

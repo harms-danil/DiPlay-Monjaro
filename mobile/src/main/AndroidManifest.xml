@@ -23,8 +23,8 @@
             android:name="com.shilapi.xcertplay.UPDATE_REPO"
             android:value="${diplayUpdateRepo}" />
         <meta-data
-            android:name="com.shilapi.xcertplay.UPDATE_TOKEN"
-            android:value="${diplayUpdateToken}" />
+            android:name="com.shilapi.xcertplay.UPSTREAM_BASE"
+            android:value="${diplayUpstreamBase}" />
 
         <!-- Based on the split-screen metadata declared by DiLink system apps. -->
         <meta-data

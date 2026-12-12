@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -662,6 +663,13 @@ open class CarPlayHostActivity : ComponentActivity() {
     private var sessionLinesSink: ((String) -> Unit)? = null
     private var externalControllerLogged = false
     private var gestureFingerCount = 3
+    // exp screen_gestures: what each gesture does; off, down opens the menu and up shows the system bars.
+    private var gestureActions: Map<ScreenGestureSlot, ScreenGestureAction> =
+        ScreenGestureSlot.entries.associateWith(ScreenGestureSettings::defaultAction)
+    private var gestureCustom = false
+    private val gestureLongPress = Runnable { onGestureLongPress() }
+    private var dimOverlay: View? = null
+    private var sessionNightOverride = false
     private var settingsGestureHint: TextView? = null
     private var gestureSequenceActive = false
     private var gestureTracking = false
@@ -945,6 +953,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             nightSchedule,
         )
         gestureFingerCount = AirPlayPersistence.loadSettingsGestureFingers(this)
+        loadScreenGestures()
         displayScalePercent = AirPlayPersistence.loadDisplayScalePercent(this)
         displayScaleTenths = CarPlayDisplayScale.sanitize((displayScalePercent + 5) / 10)
         // Size is now chosen only through CarPlaySize; ignore the canvas scale older builds stored.
@@ -1276,6 +1285,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             adbNaviMode = null
         }
         if (!menuOpen) gestureFingerCount = AirPlayPersistence.loadSettingsGestureFingers(this)
+        loadScreenGestures()
         if (!menuOpen) temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
         settingsGestureHint?.text = settingsGestureHintText()
         ensureClusterPresentation()
@@ -2088,6 +2098,14 @@ open class CarPlayHostActivity : ComponentActivity() {
             overlay.radiusDp = localCornerRadius()
             root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         }
+        // exp screen_gestures: dims the picture; below the gesture layer, so every touch still reaches CarPlay.
+        dimOverlay = View(this).apply {
+            setBackgroundColor(Color.argb(150, 0, 0, 0))
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+        }
+        root.addView(dimOverlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(gestureLayer, FrameLayout.LayoutParams(-1, -1))
         // Measure the preparation content naturally, then fit it inside the safe viewport.
         val viewport = object : FrameLayout(this) {
@@ -5822,6 +5840,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         resetSidePanel() // a new session starts without the side panel
         updateClusterMapShown()
         CarPlayMediaKeys.attach(this, next)
+        MConfigCommands.sessionStarted(this)
         if (airPlayConfig.videoInCar) CarPlayVideo.attach(this, next)
         val display = CarPlaySessionDisplay(
             airPlayConfig.main.widthPixels, airPlayConfig.main.heightPixels,
@@ -6244,6 +6263,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         val oldController = controller
         val oldSink = sink
         CarPlayMediaKeys.detach(oldController)
+        MConfigCommands.sessionEnded()
+        endScreenGestureEffects()
         CarPlayBackgroundSession.clear(oldController, keepOwner = true)
         controller = null
         oldSink?.let(retiringSinks::add)
@@ -6453,6 +6474,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         val oldController = controller
         val oldSink = sink
         CarPlayMediaKeys.detach(oldController)
+        MConfigCommands.sessionEnded()
+        endScreenGestureEffects()
         CarPlayBackgroundSession.clear(oldController)
         controller = null
         oldSink?.let(retiringSinks::add)
@@ -6645,6 +6668,10 @@ open class CarPlayHostActivity : ComponentActivity() {
                     gestureStartX = pointerCentroid(event, horizontal = true)
                     gestureStartY = pointerCentroid(event, horizontal = false)
                     releaseCarPlayTouches()
+                    mainHandler.removeCallbacks(gestureLongPress)
+                    if (gestureActions[ScreenGestureSlot.LONG_PRESS] != ScreenGestureAction.OFF) {
+                        mainHandler.postDelayed(gestureLongPress, ScreenGestureDetector.LONG_PRESS_MILLIS)
+                    }
                     appendLog("Settings swipe tracking started; fingers=$gestureFingerCount")
                     return true
                 }
@@ -6656,6 +6683,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 gestureTracking = false
             }
             if (!gestureTracking || event.pointerCount != gestureFingerCount) {
+                mainHandler.removeCallbacks(gestureLongPress)
                 if (event.actionMasked == MotionEvent.ACTION_UP ||
                     event.actionMasked == MotionEvent.ACTION_CANCEL
                 ) {
@@ -6667,21 +6695,22 @@ open class CarPlayHostActivity : ComponentActivity() {
                 return true
             }
             if (event.actionMasked == MotionEvent.ACTION_MOVE) {
-                val deltaX = Math.abs(pointerCentroid(event, horizontal = true) - gestureStartX)
-                val deltaY = pointerCentroid(event, horizontal = false) - gestureStartY
-                if (
-                    Math.abs(deltaY) >= dp(SETTINGS_SWIPE_DISTANCE_DP) &&
-                    Math.abs(deltaY) >= deltaX * SETTINGS_SWIPE_DIRECTION_RATIO
-                ) {
+                val x = pointerCentroid(event, horizontal = true)
+                val y = pointerCentroid(event, horizontal = false)
+                val density = resources.displayMetrics.density
+                if (ScreenGestureDetector.moved(gestureStartX, gestureStartY, x, y, density)) {
+                    mainHandler.removeCallbacks(gestureLongPress)
+                }
+                val slot = ScreenGestureDetector.swipe(gestureStartX, gestureStartY, x, y, view.width.toFloat(), density,
+                    edges = gestureCustom)
+                if (slot != null) {
+                    mainHandler.removeCallbacks(gestureLongPress)
                     gestureTracking = false
-                    if (deltaY > 0) {
-                        gestureSequenceActive = false
-                        openSettingsMenu()
-                    } else {
-                        // Keep swallowing remaining finger-up events. Forwarding a release
-                        // without its matching press creates phantom taps inside CarPlay.
-                        showTemporarySystemBars()
-                    }
+                    val action = gestureActions[slot] ?: ScreenGestureAction.OFF
+                    // The menu takes the screen; other actions keep swallowing the remaining finger-up events.
+                    // Forwarding a release without its matching press creates phantom taps inside CarPlay.
+                    if (action == ScreenGestureAction.MENU) gestureSequenceActive = false
+                    runScreenGesture(slot, action)
                     return true
                 }
             }
@@ -6716,6 +6745,92 @@ open class CarPlayHostActivity : ComponentActivity() {
             )
         }
         return true
+    }
+
+    private fun loadScreenGestures() {
+        gestureCustom = ScreenGestureSettings.enabled(this)
+        gestureActions = ScreenGestureSettings.actions(this)
+    }
+
+    /** The fingers stayed still for [ScreenGestureDetector.LONG_PRESS_MILLIS]. */
+    private fun onGestureLongPress() {
+        if (!gestureSequenceActive || !gestureTracking || menuOpen) return
+        gestureTracking = false
+        val action = gestureActions[ScreenGestureSlot.LONG_PRESS] ?: ScreenGestureAction.OFF
+        if (action == ScreenGestureAction.MENU) gestureSequenceActive = false
+        runScreenGesture(ScreenGestureSlot.LONG_PRESS, action)
+    }
+
+    /** Runs what [slot] does; with the experiment on, each run is in the session log. */
+    private fun runScreenGesture(slot: ScreenGestureSlot, action: ScreenGestureAction) {
+        val result = when (action) {
+            ScreenGestureAction.OFF -> "nothing chosen"
+            ScreenGestureAction.MENU -> { openSettingsMenu(); "applied" }
+            ScreenGestureAction.DIPLAY_SETTINGS -> { showDiPlayHome("settings"); "applied" }
+            ScreenGestureAction.CLUSTER_MAP -> { GeelyClusterMap.toggle(); "applied" }
+            ScreenGestureAction.SYSTEM_BARS ->
+                if (showTemporarySystemBars()) "applied" else "refused: the system bars are shown or temporary bars are off"
+            ScreenGestureAction.FULL_SCREEN -> {
+                val full = !(hideTopBar && hideBottomBar)
+                hideTopBar = full
+                hideBottomBar = full
+                AirPlayPersistence.saveHideTopBar(this, full)
+                AirPlayPersistence.saveHideBottomBar(this, full)
+                applyFullscreenMode()
+                refreshDisplaySizeAfterLayout()
+                if (full) "applied: full screen" else "applied: system bars shown"
+            }
+            ScreenGestureAction.DIM -> dimOverlay?.let { overlay ->
+                val dim = overlay.visibility != View.VISIBLE
+                overlay.visibility = if (dim) View.VISIBLE else View.GONE
+                if (dim) "applied: dimmed" else "applied: brightness back"
+            } ?: "error: no overlay"
+            ScreenGestureAction.DAY_NIGHT -> {
+                val night = !nightModeController.night
+                sessionNightOverride = true
+                nightModeController.configure(if (night) CarPlayNightMode.NIGHT else CarPlayNightMode.DAY,
+                    nightModeOrNull(resources.configuration.uiMode) ?: false, ambientLightThreshold, ambientDelaySeconds,
+                    nightSchedule)
+                if (night) "applied: night until the session ends" else "applied: day until the session ends"
+            }
+            ScreenGestureAction.SIRI ->
+                if (CarPlayMediaKeys.onExternalSiriKey()) "applied" else "refused: no CarPlay session"
+            ScreenGestureAction.PLAY_PAUSE ->
+                if (CarPlayMediaKeys.onCommandMediaKey(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PLAY_PAUSE, "gesture")) {
+                    "applied"
+                } else "refused: no CarPlay session"
+            ScreenGestureAction.MUTE -> getSystemService(AudioManager::class.java)?.let { audio ->
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
+                "applied: music " + if (audio.isStreamMute(AudioManager.STREAM_MUSIC)) "muted" else "unmuted"
+            } ?: "error: no audio service"
+            ScreenGestureAction.RECONNECT -> { restartCarPlay("Reconnect from a screen gesture"); "applied" }
+            ScreenGestureAction.CAR_HOME -> runCatching {
+                releaseCarPlayTouches()
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.fold({ "applied" }, { "error: ${ExperimentLog.errorName(it)}" })
+            ScreenGestureAction.EXIT -> {
+                releaseCarPlayTouches()
+                AlertDialog.Builder(this, if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
+                    .setTitle(getString(R.string.settings_screen_gesture_exit_confirm))
+                    .setPositiveButton(getString(R.string.home_exit)) { _, _ -> exitApplication() }
+                    .setNegativeButton(getString(R.string.cancel), null)
+                    .show()
+                "asked to confirm"
+            }
+        }
+        appendLog("Screen gesture ${slot.key} -> ${action.key}: $result")
+        if (gestureCustom) ExperimentLog.event(this, ExperimentKeys.SCREEN_GESTURES, "${slot.key} → ${action.key}: $result")
+    }
+
+    /** The dimming and a day or night chosen by gesture last only for the session. */
+    private fun endScreenGestureEffects() {
+        mainHandler.removeCallbacks(gestureLongPress)
+        dimOverlay?.visibility = View.GONE
+        if (sessionNightOverride) {
+            sessionNightOverride = false
+            nightModeController.configure(carPlayNightMode, nightModeOrNull(resources.configuration.uiMode) ?: false,
+                ambientLightThreshold, ambientDelaySeconds, nightSchedule)
+        }
     }
 
     /** Releases every finger on the iPhone, and drops a touch that has not reached it yet. */
@@ -7097,8 +7212,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         const val AUDIO_CAPTURE_MARKER = "audio-capture.enabled"
         const val AUDIO_CAPTURE_DIRECTORY = "audio-captures"
         const val PROTOCOL_TRACE_PREFIX = "TRACE "
-        const val SETTINGS_SWIPE_DISTANCE_DP = 72
-        const val SETTINGS_SWIPE_DIRECTION_RATIO = 1.15f
         /** A Galaxy Note20 reported the third finger of a swipe 42 ms after the first. */
         const val SETTINGS_SWIPE_HOLD_MILLIS = 80L
         const val MAX_SETTINGS_MENU_WIDTH_DP = 720

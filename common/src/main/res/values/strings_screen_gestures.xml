@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_screen_gestures_title">Custom gestures on the CarPlay screen (experimental)</string>
+    <string name="settings_screen_gestures_description">Choose what each gesture of the fingers set in Vehicle → CarPlay controls does: swipe down, swipe up, swipe in from the left or right edge, and hold. Off, swipe down opens the menu and swipe up shows the system bars. Applies when you return to CarPlay.</string>
+    <string name="settings_screen_gestures_no_fingers">Gestures are off: choose the number of fingers in Vehicle → CarPlay controls.</string>
+    <string name="settings_screen_gesture_down">Swipe down</string>
+    <string name="settings_screen_gesture_up">Swipe up</string>
+    <string name="settings_screen_gesture_edge_left">Swipe from the left edge</string>
+    <string name="settings_screen_gesture_edge_right">Swipe from the right edge</string>
+    <string name="settings_screen_gesture_long_press">Hold</string>
+    <string name="settings_screen_gesture_action_off">Nothing</string>
+    <string name="settings_screen_gesture_action_menu">CarPlay menu</string>
+    <string name="settings_screen_gesture_action_diplay_settings">DiPlay settings</string>
+    <string name="settings_screen_gesture_action_cluster_map">Map on the cluster</string>
+    <string name="settings_screen_gesture_action_system_bars">System bars for a while</string>
+    <string name="settings_screen_gesture_action_full_screen">Full screen on or off</string>
+    <string name="settings_screen_gesture_action_dim">Dim the screen</string>
+    <string name="settings_screen_gesture_action_day_night">Day or night until the session ends</string>
+    <string name="settings_screen_gesture_action_siri">Siri</string>
+    <string name="settings_screen_gesture_action_play_pause">Play or pause</string>
+    <string name="settings_screen_gesture_action_mute">Mute the music</string>
+    <string name="settings_screen_gesture_action_reconnect">Reconnect CarPlay</string>
+    <string name="settings_screen_gesture_action_car_home">The car\'s home screen</string>
+    <string name="settings_screen_gesture_action_exit">Exit DiPlay</string>
+    <string name="settings_screen_gesture_exit_confirm">Exit DiPlay and end CarPlay?</string>
+</resources>

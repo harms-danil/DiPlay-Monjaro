@@ -15,73 +15,77 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class GeelyUpdatesTest {
-    @After fun upstreamAgain() = GeelyUpdates.configure(null, null)
+    @After fun upstreamAgain() = GeelyUpdates.configure(null)
 
-    @Test fun withoutRepositoryAndTokenTheUpstreamSourceStays() {
-        GeelyUpdates.configure("owner/builds", "")
+    @Test fun withoutARepositoryTheUpstreamSourceStays() {
+        GeelyUpdates.configure("")
         assertFalse(GeelyUpdates.active)
         assertEquals(UpdateClient.RELEASES_URL, GeelyUpdates.releasesUrl())
         assertNull(GeelyUpdates.isNewer("v0.2.23", "0.2.22"))
         // A car build signs with another key: an upstream release would only fail to install.
         assertFalse(GeelyUpdates.isNewer("v0.2.23", "0.2.22-geely.1")!!)
-        assertFalse(GeelyUpdates.isNewer("v0.2.23", "0.2.22-geely")!!)
+        assertFalse(GeelyUpdates.isNewer("v0.2.23", "1.0.14-geely")!!)
         assertFalse(UpdateVersion.isNewer("v0.2.23", "0.2.22-geely.1"))
         assertTrue(GeelyUpdates.headers("https://api.github.com/repos/owner/builds/releases").isEmpty())
-        GeelyUpdates.configure("not a repo", "token")
+        GeelyUpdates.configure("not a repo")
         assertFalse(GeelyUpdates.active)
     }
 
-    @Test fun onlyTheOwnRepositorysAssetUrlsPassUpstreamsHostCheck() {
-        GeelyUpdates.configure("owner/builds", "token")
-        assertTrue(GeelyUpdates.isOwnAssetUrl("https://api.github.com/repos/owner/builds/releases/assets/7"))
+    @Test fun thePublicRepositoryIsAskedWithoutAToken() {
+        GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
+        assertEquals("https://api.github.com/repos/harms-danil/DiPlay-Monjaro/releases?per_page=10", GeelyUpdates.releasesUrl())
+        val headers = GeelyUpdates.headers(GeelyUpdates.releasesUrl())
+        assertNull(headers["Authorization"])
+        assertEquals("2022-11-28", headers["X-GitHub-Api-Version"])
+        assertTrue(GeelyUpdates.headers("https://github.com/harms-danil/DiPlay-Monjaro/releases/download/v1.0.14/a.apk").isEmpty())
+    }
+
+    @Test fun filesComeOnlyFromTheOwnRepositorysReleaseDownloads() {
+        GeelyUpdates.configure("owner/builds")
+        assertTrue(GeelyUpdates.isOwnAssetUrl("https://github.com/owner/builds/releases/download/v1.0.14/DiPlay.apk"))
         // GitHub may spell the repository in its own case.
-        assertTrue(GeelyUpdates.isOwnAssetUrl("https://api.github.com/repos/Owner/Builds/releases/assets/7"))
-        assertFalse(GeelyUpdates.isOwnAssetUrl("https://api.github.com/repos/other/builds/releases/assets/7"))
-        assertFalse(GeelyUpdates.isOwnAssetUrl("https://api.github.com/repos/owner/builds/releases"))
-        assertFalse(GeelyUpdates.isOwnAssetUrl("https://evil.example/repos/owner/builds/releases/assets/7"))
-        GeelyUpdates.configure(null, null)
+        assertTrue(GeelyUpdates.isOwnAssetUrl("https://github.com/Owner/Builds/releases/download/v1.0.14/DiPlay.apk"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://github.com/other/builds/releases/download/v1.0.14/DiPlay.apk"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("http://github.com/owner/builds/releases/download/v1.0.14/DiPlay.apk"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://evil.example/owner/builds/releases/download/v1.0.14/DiPlay.apk"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://github.com:8443/owner/builds/releases/download/v1/DiPlay.apk"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://user@github.com/owner/builds/releases/download/v1/DiPlay.apk"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://github.com/owner/builds/releases/download/v1/DiPlay.apk?x=1"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://github.com/owner/builds/releases/download/../../other/x.apk"))
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://github.com/owner/builds/releases/download/%2e%2e/x.apk"))
         assertFalse(GeelyUpdates.isOwnAssetUrl("https://api.github.com/repos/owner/builds/releases/assets/7"))
+        GeelyUpdates.configure(null)
+        assertFalse(GeelyUpdates.isOwnAssetUrl("https://github.com/owner/builds/releases/download/v1.0.14/DiPlay.apk"))
     }
 
-    @Test fun theBuildNumberOrdersBuildsOfOneVersion() {
-        GeelyUpdates.configure("owner/builds", "token")
+    @Test fun theForkVersionOrdersBuilds() {
+        GeelyUpdates.configure("owner/builds")
+        assertTrue(GeelyUpdates.isNewer("v1.0.15", "1.0.14-geely")!!)
+        assertTrue(GeelyUpdates.isNewer("v1.1.0", "1.0.99-geely")!!)
+        assertFalse(GeelyUpdates.isNewer("v1.0.14", "1.0.14-geely")!!)
+        assertFalse(GeelyUpdates.isNewer("v1.0.13", "1.0.14-geely")!!)
+        // The builds before the fork's own version: 0.2.22-geely.13 was build 013.
+        assertTrue(GeelyUpdates.isNewer("v1.0.14", "0.2.22-geely.13")!!)
         assertTrue(GeelyUpdates.isNewer("v0.2.21-geely.2", "0.2.21-geely.1")!!)
-        assertTrue(GeelyUpdates.isNewer("v0.2.21-geely.1", "0.2.21-geely")!!)
-        assertTrue(GeelyUpdates.isNewer("v0.2.22-geely.1", "0.2.21-geely.9")!!)
-        assertFalse(GeelyUpdates.isNewer("v0.2.21-geely.3", "0.2.21-geely.3")!!)
-        assertFalse(GeelyUpdates.isNewer("v0.2.21-geely.10", "0.2.22-geely.1")!!)
         // Through the shared check too, so the cached banner and the background check agree.
-        assertTrue(UpdateVersion.isNewer("v0.2.21-geely.2", "0.2.21-geely.1"))
+        assertTrue(UpdateVersion.isNewer("v1.0.15", "1.0.14-geely"))
     }
 
-    @Test fun theTokenGoesOnlyToTheOwnRepository() {
-        GeelyUpdates.configure("owner/builds", "secret")
-        assertEquals("https://api.github.com/repos/owner/builds/releases?per_page=3", GeelyUpdates.releasesUrl())
-        val list = GeelyUpdates.headers("https://api.github.com/repos/owner/builds/releases?per_page=3")
-        assertEquals("Bearer secret", list["Authorization"])
-        assertNull(list["Accept"])
-        val asset = GeelyUpdates.headers("https://api.github.com/repos/owner/builds/releases/assets/7")
-        assertEquals("application/octet-stream", asset["Accept"])
-        assertTrue(GeelyUpdates.headers("https://api.github.com/repos/other/builds/releases").isEmpty())
-        assertTrue(GeelyUpdates.headers("https://api.github.com/repos/Owner/Builds/releases/assets/7").isNotEmpty())
-        assertTrue(GeelyUpdates.headers("https://objects.githubusercontent.com/x").isEmpty())
-    }
-
-    @Test fun aReleaseCachedFromUpstreamIsNotOffered() {
+    @Test fun aReleaseCachedFromAnotherSourceIsNotOffered() {
         assertTrue(GeelyUpdates.ownRelease("https://github.com/shihabal3amri/DiPlay/releases/download/v0.2.22/a.apk"))
-        GeelyUpdates.configure("owner/builds", "secret")
+        GeelyUpdates.configure("owner/builds")
         assertFalse(GeelyUpdates.ownRelease("https://github.com/shihabal3amri/DiPlay/releases/download/v0.2.22/a.apk"))
-        assertTrue(GeelyUpdates.ownRelease("https://api.github.com/repos/owner/builds/releases/assets/7"))
-        assertTrue(GeelyUpdates.ownRelease("https://api.github.com/repos/Owner/Builds/releases/assets/7"))
+        // An older car build kept an API asset address of the private repository.
+        assertFalse(GeelyUpdates.ownRelease("https://api.github.com/repos/owner/builds/releases/assets/7"))
+        assertTrue(GeelyUpdates.ownRelease("https://github.com/owner/builds/releases/download/v1.0.15/a.apk"))
     }
 
-    @Test fun privateFilesDownloadThroughTheApi() {
+    @Test fun filesDownloadFromTheBrowserAddress() {
         val asset = JSONObject()
             .put("url", "https://api.github.com/repos/owner/builds/releases/assets/7")
             .put("browser_download_url", "https://github.com/owner/builds/releases/download/v1/a.apk")
+        GeelyUpdates.configure("owner/builds")
         assertEquals("https://github.com/owner/builds/releases/download/v1/a.apk", GeelyUpdates.assetUrl(asset))
-        GeelyUpdates.configure("owner/builds", "secret")
-        assertEquals("https://api.github.com/repos/owner/builds/releases/assets/7", GeelyUpdates.assetUrl(asset))
     }
 
     @Test fun theScriptInstallsRestoresTheServiceAndReopensDiPlay() {
@@ -101,13 +105,20 @@ class GeelyUpdatesTest {
         assertTrue(install >= 0 && service > install && reopen > service)
     }
 
-    @Test fun onlyANewerBuildOfThisPackageIsInstalled() {
+    @Test fun onlyANewerBuildOfThisPackageWithTheSameKeyIsInstalled() {
         val pkg = "com.shihab.diplay"
-        assertNull(GeelyUpdates.apkProblem(pkg, 41_005, pkg, 41_006))
-        // A tag that says geely.6 on an APK built as geely.5 would be reinstalled at every check.
-        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, pkg, 41_005)!!.contains("not newer"))
-        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, pkg, 41_004)!!.contains("not newer"))
-        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, "$pkg.hudtest", 41_006)!!.contains("$pkg.hudtest"))
-        assertTrue(GeelyUpdates.apkProblem(pkg, 41_005, null, null)!!.contains("not a readable APK"))
+        val key = setOf("ab".repeat(32))
+        assertNull(GeelyUpdates.apkProblem(pkg, 41_013, key, pkg, 1_000_014, key))
+        // A tag that names another build than the APK holds would be reinstalled at every check.
+        assertEquals(GeelyUpdates.ApkProblem.NOT_NEWER, GeelyUpdates.apkProblem(pkg, 1_000_014, key, pkg, 1_000_014, key))
+        assertEquals(GeelyUpdates.ApkProblem.NOT_NEWER, GeelyUpdates.apkProblem(pkg, 1_000_014, key, pkg, 1_000_013, key))
+        assertEquals(GeelyUpdates.ApkProblem.OTHER_PACKAGE,
+            GeelyUpdates.apkProblem(pkg, 1_000_014, key, "$pkg.hudtest", 1_000_015, key))
+        assertEquals(GeelyUpdates.ApkProblem.NOT_APK, GeelyUpdates.apkProblem(pkg, 1_000_014, key, null, null, emptySet()))
+        assertEquals(GeelyUpdates.ApkProblem.OTHER_SIGNER,
+            GeelyUpdates.apkProblem(pkg, 1_000_014, key, pkg, 1_000_015, setOf("cd".repeat(32))))
+        // Signers that could not be read never match.
+        assertEquals(GeelyUpdates.ApkProblem.OTHER_SIGNER,
+            GeelyUpdates.apkProblem(pkg, 1_000_014, emptySet(), pkg, 1_000_015, emptySet()))
     }
 }

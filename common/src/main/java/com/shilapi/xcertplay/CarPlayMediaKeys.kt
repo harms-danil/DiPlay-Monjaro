@@ -425,6 +425,13 @@ internal object CarPlayMediaKeys {
         )
     }
 
+    /** A media key from another app's command, such as MConfig+; false without a CarPlay session. */
+    internal fun onCommandMediaKey(index: Int, source: String): Boolean {
+        if (synchronized(this) { controller } == null) return false
+        send(index, source)
+        return true
+    }
+
     private fun send(index: Int, source: String) {
         // While the car's video player is on screen the wheel drives it: a CarPlay play/pause would
         // make the iPhone end the video session.

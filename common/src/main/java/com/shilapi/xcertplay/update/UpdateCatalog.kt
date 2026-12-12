@@ -9,10 +9,15 @@ internal data class UpdateRelease(
     val apkName: String,
     val apkUrl: String,
     val checksumsUrl: String,
+    /** What is new, from the release description; empty when it has none. */
+    val notes: String = "",
 )
 
 internal object UpdateCatalog {
     internal const val CHECKSUMS_FILE = "SHA256SUMS.txt"
+    /** The release notes DiPlay shows stop at this line; scripts/publish-release.sh puts the install details below it. */
+    internal const val NOTES_END = "---"
+    private const val MAXIMUM_NOTES = 1_200
     private const val DOWNLOAD_HOST = "github.com"
     // The name becomes a file in the cache folder, so it can hold no path.
     private val APK_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]*\\.apk")
@@ -23,12 +28,29 @@ internal object UpdateCatalog {
             uri.rawUserInfo == null && uri.port == -1
     }
 
-    /** Returns the first published release that carries an APK and its checksums, or null. */
+    /**
+     * What is new in a release: its description up to the [NOTES_END] line, without a leading title line (`# …`),
+     * at most [MAXIMUM_NOTES] characters.
+     */
+    internal fun notes(body: String): String {
+        val lines = body.replace("\r", "").lines()
+            .takeWhile { it.trim() != NOTES_END }
+            .dropWhile { it.isBlank() }
+        val text = lines.drop(if (lines.firstOrNull()?.startsWith("# ") == true) 1 else 0)
+            .joinToString("\n").trim()
+        return if (text.length <= MAXIMUM_NOTES) text else text.take(MAXIMUM_NOTES - 1).trimEnd() + "…"
+    }
+
+    /**
+     * Returns the first published release that carries an APK and its checksums, or null. Upstream publishes its
+     * public previews as pre-releases; the fork marks a test build as a pre-release, and its car build skips those.
+     */
     internal fun parse(json: String): UpdateRelease? {
         val releases = JSONArray(json)
         for (index in 0 until releases.length()) {
             val release = releases.optJSONObject(index) ?: continue
             if (release.optBoolean("draft")) continue
+            if (GeelyUpdates.active && release.optBoolean("prerelease")) continue
             val assets = release.optJSONArray("assets") ?: return null
             var apkName = ""
             var apkUrl = ""
@@ -37,7 +59,8 @@ internal object UpdateCatalog {
                 val asset = assets.optJSONObject(assetIndex) ?: continue
                 val name = asset.optString("name")
                 val url = GeelyUpdates.assetUrl(asset)
-                if (!isDownloadUrl(url) && !GeelyUpdates.isOwnAssetUrl(url)) continue
+                // The fork's car build takes files only from its own repository's releases.
+                if (if (GeelyUpdates.active) !GeelyUpdates.isOwnAssetUrl(url) else !isDownloadUrl(url)) continue
                 if (APK_NAME.matches(name)) {
                     apkName = name
                     apkUrl = url
@@ -45,7 +68,8 @@ internal object UpdateCatalog {
                 if (name.equals(CHECKSUMS_FILE, ignoreCase = true)) checksumsUrl = url
             }
             if (apkUrl.isEmpty() || checksumsUrl.isEmpty()) return null
-            return UpdateRelease(release.optString("tag_name"), apkName, apkUrl, checksumsUrl)
+            return UpdateRelease(release.optString("tag_name"), apkName, apkUrl, checksumsUrl,
+                notes(release.optString("body")))
         }
         return null
     }

@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay.update
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -111,7 +112,47 @@ class UpdateCatalogTest {
         }
     }
 
+    @After fun upstreamAgain() = GeelyUpdates.configure(null)
+
+    private val forkJson = """
+        [
+          {"tag_name": "v1.0.15", "draft": false, "prerelease": true, "body": "test", "assets": [
+            {"name": "DiPlay-1.0.15-geely.apk", "browser_download_url": "$FORK/v1.0.15/DiPlay-1.0.15-geely.apk"},
+            {"name": "SHA256SUMS.txt", "browser_download_url": "$FORK/v1.0.15/SHA256SUMS.txt"}
+          ]},
+          {"tag_name": "v1.0.14", "draft": false, "prerelease": false,
+           "body": "# DiPlay 1.0.14\r\n\r\n- Gestures on the CarPlay screen\r\n- MConfig+ commands\r\n\r\n---\r\nSHA-256: ab", "assets": [
+            {"name": "DiPlay-1.0.14-geely.apk", "browser_download_url": "$FORK/v1.0.14/DiPlay-1.0.14-geely.apk"},
+            {"name": "SHA256SUMS.txt", "browser_download_url": "$FORK/v1.0.14/SHA256SUMS.txt"}
+          ]}
+        ]
+    """.trimIndent()
+
+    @Test
+    fun theForkSkipsPreReleasesAndKeepsTheNotesAboveTheLine() {
+        GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
+        val release = UpdateCatalog.parse(forkJson)
+        assertEquals("v1.0.14", release?.tagName)
+        assertEquals("$FORK/v1.0.14/DiPlay-1.0.14-geely.apk", release?.apkUrl)
+        assertEquals("- Gestures on the CarPlay screen\n- MConfig+ commands", release?.notes)
+    }
+
+    @Test
+    fun theForkTakesNoFilesFromAnotherRepository() {
+        GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
+        assertNull(UpdateCatalog.parse(releaseWith(apkUrl = GITHUB + "DiPlay-0.2.22.apk")))
+    }
+
+    @Test
+    fun longNotesAreCut() {
+        val notes = UpdateCatalog.notes("x".repeat(5_000))
+        assertEquals(1_200, notes.length)
+        assertEquals("", UpdateCatalog.notes(""))
+        assertEquals("one", UpdateCatalog.notes("\n\none\n---\ntwo"))
+    }
+
     private companion object {
         const val GITHUB = "https://github.com/shihabal3amri/DiPlay/releases/download/v0.2.22/"
+        const val FORK = "https://github.com/harms-danil/DiPlay-Monjaro/releases/download"
     }
 }

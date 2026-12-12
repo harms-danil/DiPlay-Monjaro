@@ -67,10 +67,14 @@ internal object Experiments {
         switch(Key.HOTSPOT_IMPORT, R.string.settings_car_hotspot_config_title, ExperimentGroup.CONNECTION,
             CarHotspotSettings::configWrite, CarHotspotSettings::setConfigWrite,
             available = { carHotspot(it) && com.shilapi.xcertplay.network.CarHotspotConfigWrite.supported() }),
+        switch(Key.HOTSPOT_ROOT_READ, R.string.settings_hotspot_root_read_title, ExperimentGroup.CONNECTION,
+            CarHotspotRootSync::enabled, CarHotspotRootSync::setEnabled, available = { CarHotspotRootSync.available(it) }),
         Experiment(Key.WIFI_SINGLE_CHANNEL, R.string.settings_wifi_single_channel_title, ExperimentGroup.CONNECTION,
             state = null),
         Experiment(Key.BOOT_REPAIR, R.string.boot_start_repair, ExperimentGroup.CONNECTION, state = null),
 
+        switch(Key.SCREEN_GESTURES, R.string.settings_screen_gestures_title, ExperimentGroup.DISPLAY,
+            ScreenGestureSettings::enabled, ScreenGestureSettings::setEnabled),
         switch(Key.HARMAN_FULLSCREEN, R.string.settings_harman_fullscreen_experimental, ExperimentGroup.DISPLAY,
             AirPlayPersistence::loadHarmanFullscreen, AirPlayPersistence::saveHarmanFullscreen),
         switch(Key.SAME_TASK, R.string.settings_carplay_same_task, ExperimentGroup.DISPLAY,
@@ -132,6 +136,8 @@ internal object Experiments {
             BydOutputSettings::fceCluster, BydOutputSettings::setFceCluster,
             available = { BydOutputSettings.fceClusterAvailable() }),
 
+        switch(Key.MCONFIG_COMMANDS, R.string.settings_mconfig_commands_title, ExperimentGroup.WHEEL,
+            MConfigCommands::enabled, MConfigCommands::setEnabled),
         switch(Key.NAVIGATION_WHEEL_VOLUME, R.string.settings_navigation_wheel_volume, ExperimentGroup.WHEEL,
             NavigationWheelSettings::enabled, NavigationWheelSettings::setEnabled),
         switch(Key.EXTERNAL_CONTROLLER, R.string.settings_external_controller, ExperimentGroup.WHEEL,

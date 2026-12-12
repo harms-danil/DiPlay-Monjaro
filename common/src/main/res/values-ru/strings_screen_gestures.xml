@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_screen_gestures_title">Свои жесты на экране CarPlay (экспериментально)</string>
+    <string name="settings_screen_gestures_description">Выберите, что делает каждый жест пальцами, число которых задано в разделе «Автомобиль → Управление CarPlay»: свайп вниз, свайп вверх, свайп от левого или правого края и удержание. Когда выключено, свайп вниз открывает меню, а свайп вверх показывает системные панели. Применяется при возврате в CarPlay.</string>
+    <string name="settings_screen_gestures_no_fingers">Жесты выключены: выберите число пальцев в разделе «Автомобиль → Управление CarPlay».</string>
+    <string name="settings_screen_gesture_down">Свайп вниз</string>
+    <string name="settings_screen_gesture_up">Свайп вверх</string>
+    <string name="settings_screen_gesture_edge_left">Свайп от левого края</string>
+    <string name="settings_screen_gesture_edge_right">Свайп от правого края</string>
+    <string name="settings_screen_gesture_long_press">Удержание</string>
+    <string name="settings_screen_gesture_action_off">Ничего</string>
+    <string name="settings_screen_gesture_action_menu">Меню CarPlay</string>
+    <string name="settings_screen_gesture_action_diplay_settings">Настройки DiPlay</string>
+    <string name="settings_screen_gesture_action_cluster_map">Карта на приборке</string>
+    <string name="settings_screen_gesture_action_system_bars">Системные панели на время</string>
+    <string name="settings_screen_gesture_action_full_screen">Полный экран вкл. или выкл.</string>
+    <string name="settings_screen_gesture_action_dim">Затемнение</string>
+    <string name="settings_screen_gesture_action_day_night">День или ночь до конца сеанса</string>
+    <string name="settings_screen_gesture_action_siri">Siri</string>
+    <string name="settings_screen_gesture_action_play_pause">Пауза или воспроизведение</string>
+    <string name="settings_screen_gesture_action_mute">Выключить звук музыки</string>
+    <string name="settings_screen_gesture_action_reconnect">Переподключить CarPlay</string>
+    <string name="settings_screen_gesture_action_car_home">Главный экран машины</string>
+    <string name="settings_screen_gesture_action_exit">Выйти из DiPlay</string>
+    <string name="settings_screen_gesture_exit_confirm">Выйти из DiPlay и завершить CarPlay?</string>
+</resources>

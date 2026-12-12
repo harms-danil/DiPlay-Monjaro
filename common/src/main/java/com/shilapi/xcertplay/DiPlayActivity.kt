@@ -80,6 +80,7 @@ import com.shilapi.xcertplay.media.AmbientMusicSettings
 import com.shilapi.xcertplay.media.MtkDecoderTuning
 import com.shilapi.xcertplay.network.CarHotspotConfigRead
 import com.shilapi.xcertplay.network.CarHotspotConfigWrite
+import com.shilapi.xcertplay.network.CarHotspotRootRead
 import com.shilapi.xcertplay.network.CarHotspotSavedCredentials
 import com.shilapi.xcertplay.network.CarHotspotSettings
 import com.shilapi.xcertplay.network.CarHotspotTethering
@@ -100,9 +101,10 @@ import com.shilapi.xcertplay.transport.EvChargingConnectors
 import com.shilapi.xcertplay.update.BackgroundUpdateScheduler
 import com.shilapi.xcertplay.update.UpdateApkExport
 import com.shilapi.xcertplay.update.UpdateAvailability
-import com.shilapi.xcertplay.update.UpdateCatalog
 import com.shilapi.xcertplay.update.UpdateChecksums
-import com.shilapi.xcertplay.update.UpdateClient
+import com.shilapi.xcertplay.update.UpdateDownloader
+import com.shilapi.xcertplay.update.UpdateHttpException
+import com.shilapi.xcertplay.update.UpdateProblem
 import com.shilapi.xcertplay.update.UpdateRelease
 import com.shilapi.xcertplay.update.GeelyUpdates
 import com.shilapi.xcertplay.update.InternetNetworkSelector
@@ -202,8 +204,8 @@ internal object SettingsInformationArchitecture {
         // BYD's ambient lights, its FCE cluster and its DiLink 4 cluster routes; Geely's map opens through ECARX.
         CarMake.GEELY -> setOf(ExperimentKeys.AMBIENT_LIGHTING, ExperimentKeys.FCE_CLUSTER_GUIDANCE,
             ExperimentKeys.ADB_CLUSTER, ExperimentKeys.PLATFORM21_CLUSTER)
-        // BYD's Wi-Fi is not the Qualcomm QCA6174 the single channel changes.
-        CarMake.BYD -> setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL)
+        // BYD's Wi-Fi is not the Qualcomm QCA6174 the single channel changes; MConfig+ runs only on Geely.
+        CarMake.BYD -> setOf(ExperimentKeys.WIFI_SINGLE_CHANNEL, ExperimentKeys.MCONFIG_COMMANDS)
         CarMake.OTHER -> emptySet()
     }
 }
@@ -2398,6 +2400,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     card.addView(label(getString(status), 15, MUTED).apply { setPadding(0, dp(10), 0, 0) })
                 }
             }
+            if (CarHotspotRootRead.supported()) carHotspotRootReadControls(card)
             searchIndexSink?.add(getString(R.string.hotspot_join_title))
             val join = hotspotJoinControls ?: HotspotJoinControls(this,
                 { CarPlayBackgroundSession.hasSession() }, beforeAction = { startupHotspotCancelled = true },
@@ -2417,7 +2420,96 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         card.addView(button(getString(R.string.boot_start_repair), false) { repairBootStart() }, matchButton(6, 56))
     }
 
+    /** exp hotspot_root_read: the switch, and what the last read found. */
+    private fun carHotspotRootReadControls(card: LinearLayout) {
+        experimentToggle(card, ExperimentKeys.HOTSPOT_ROOT_READ, getString(R.string.settings_hotspot_root_read_description)) { on ->
+            CarHotspotRootSync.setEnabled(this, on)
+            if (on) readCarHotspotWithRoot() else render()
+        }
+        if (!CarHotspotRootSync.enabled(this)) return
+        val status = if (hotspotRootReadBusy) getString(R.string.adb_checking_may_ask) else {
+            CarHotspotRootSync.lastResult(this)?.let { last ->
+                val time = android.text.format.DateUtils.getRelativeTimeSpanString(last.millis).toString()
+                when (last.result) {
+                    CarHotspotRootSync.Result.SAME -> getString(R.string.settings_hotspot_root_read_same, time)
+                    CarHotspotRootSync.Result.UPDATED -> getString(R.string.settings_hotspot_root_read_updated, time)
+                    else -> getString(R.string.settings_hotspot_root_read_failed, time, last.text)
+                }
+            }
+        } ?: return
+        card.addView(label(status, 15, MUTED).apply { setPadding(0, dp(10), 0, 0) })
+    }
+
+    private var hotspotRootReadBusy = false
+
+    /** The switch was turned on: read now, and the car may ask to approve DiPlay's ADB key. */
+    private fun readCarHotspotWithRoot() {
+        hotspotRootReadBusy = true
+        render()
+        val app = applicationContext
+        Thread({
+            val result = CarHotspotRootSync.readNow(app)
+            runOnUiThread {
+                hotspotRootReadBusy = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (result == CarHotspotRootSync.Result.UPDATED) toast(getString(R.string.settings_car_hotspot_config_imported))
+                render()
+            }
+        }, "diplay-hotspot-root-read").start()
+    }
+
+    /** exp hotspot_root_read: once per launch without a session, the car's details replace DiPlay's when they differ. */
+    private fun syncCarHotspotWithRootOnLaunch() {
+        if (CarPlayBackgroundSession.hasSession() || !CarHotspotRootSync.enabled(this) || !CarHotspotRootSync.available(this)) return
+        val app = applicationContext
+        Thread({
+            CarHotspotRootSync.syncAtLaunch(app)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && (page == "settings" || page == "connection")) render()
+            }
+        }, "diplay-hotspot-root-sync").start()
+    }
+
+    /** exp screen_gestures: the switch and, while on, one choice row per gesture. */
+    private fun screenGestureControls(card: LinearLayout) {
+        experimentToggle(card, ExperimentKeys.SCREEN_GESTURES, getString(R.string.settings_screen_gestures_description)) {
+            ScreenGestureSettings.setEnabled(this, it)
+            render()
+        } ?: return
+        if (!ScreenGestureSettings.enabled(this)) return
+        if (AirPlayPersistence.loadSettingsGestureFingers(this) == 0) {
+            card.addView(label(getString(R.string.settings_screen_gestures_no_fingers), 14, MUTED).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
+        ScreenGestureSlot.entries.forEach { slot ->
+            val title = getString(slot.title)
+            searchIndexSink?.add(title)
+            card.addView(button("$title · ${getString(ScreenGestureSettings.action(this, slot).title)}", false) {
+                chooseScreenGestureAction(slot)
+            }, matchButton(8, 56))
+        }
+    }
+
+    private fun chooseScreenGestureAction(slot: ScreenGestureSlot) {
+        val actions = ScreenGestureAction.entries
+        val current = ScreenGestureSettings.action(this, slot)
+        appDialogBuilder().setTitle(getString(slot.title))
+            .setSingleChoiceItems(actions.map { getString(it.title) }.toTypedArray(), actions.indexOf(current)) { dialog, which ->
+                val chosen = actions[which]
+                if (chosen != current) {
+                    ScreenGestureSettings.setAction(this, slot, chosen)
+                    ExperimentLog.event(this, ExperimentKeys.SCREEN_GESTURES, "${slot.key}: ${current.key} → ${chosen.key}")
+                }
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
     private fun displayExperiments(card: LinearLayout) {
+        screenGestureControls(card)
         experimentToggle(card, ExperimentKeys.HARMAN_FULLSCREEN,
             getString(R.string.settings_harman_fullscreen_experimental_description)) { enabled ->
             AirPlayPersistence.saveHarmanFullscreen(this, enabled)
@@ -2515,6 +2607,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun wheelExperiments(card: LinearLayout) {
+        mconfigCommandControls(card)
         navigationWheelControls(card)
         // Any head unit: a paired keyboard, remote or rotary controller works alongside touch.
         experimentToggle(card, ExperimentKeys.EXTERNAL_CONTROLLER, getString(R.string.settings_external_controller_description)) {
@@ -2523,6 +2616,23 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         experimentToggle(card, ExperimentKeys.CALL_KEYS, getString(R.string.carplay_call_controls_experimental_description)) {
             applyCallKeys(it)
         }
+    }
+
+    /** exp mconfig_commands: the switch and, while on, the commands to enter in MConfig+. */
+    private fun mconfigCommandControls(card: LinearLayout) {
+        experimentToggle(card, ExperimentKeys.MCONFIG_COMMANDS, getString(R.string.settings_mconfig_commands_description)) {
+            MConfigCommands.setEnabled(this, it)
+            render()
+        } ?: return
+        if (!MConfigCommands.enabled(this)) return
+        val lines = listOf(
+            MConfigCommands.SIRI to R.string.settings_mconfig_command_siri,
+            MConfigCommands.PLAY_PAUSE to R.string.settings_mconfig_command_play_pause,
+            MConfigCommands.MUTE to R.string.settings_mconfig_command_mute,
+            MConfigCommands.MAP to R.string.settings_mconfig_command_map,
+        ).joinToString("\n") { (action, title) -> "$action — ${getString(title)}" }
+        card.addView(label(getString(R.string.settings_mconfig_commands_hint), 14, MUTED).apply { setPadding(0, dp(10), 0, 0) })
+        card.addView(label(lines, 15, TEXT).apply { setPadding(0, dp(6), 0, 0); setTextIsSelectable(true) })
     }
 
     /** The dashboard experiments: the CarPlay map on the cluster with its own settings, and BYD's cluster routes. */
@@ -2858,6 +2968,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         settingsPageTitle(content, getString(R.string.about_diplay), getString(R.string.carplay_at_home_in_your_car))
         section(content, getString(R.string.about_public_preview_prefix, version())) { card ->
             card.addView(label(getString(R.string.an_independent_carplay_receiver_for_android_head_units_wir), 17, TEXT))
+            GeelyUpdates.upstreamBase?.let { base ->
+                card.addView(label(getString(R.string.about_based_on, base), 14, MUTED).apply { setPadding(0, dp(6), 0, 0) })
+            }
             card.addView(updateRow())
             toggle(card, getString(R.string.settings_background_update_checks),
                 getString(R.string.settings_background_update_checks_description),
@@ -2993,12 +3106,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 container.addView(button(getString(R.string.update_check), false) { checkForUpdates() },
                     matchButton(if (updateMessage == null) 0 else 10, 60))
             UpdateStage.CHECKING -> container.addView(label(getString(R.string.update_checking), 14, MUTED))
-            UpdateStage.AVAILABLE -> container.addView(
-                button(getString(R.string.update_download), true) { downloadUpdate() },
-                matchButton(10, 60))
+            UpdateStage.AVAILABLE -> {
+                updateNotes(container)
+                container.addView(button(getString(R.string.update_download), true) { downloadUpdate() }, matchButton(10, 60))
+            }
             UpdateStage.DOWNLOADING -> container.addView(label(getString(R.string.update_downloading, updateProgress ?: 0), 14, MUTED))
             UpdateStage.VERIFYING -> container.addView(label(getString(R.string.update_verifying), 14, MUTED))
             UpdateStage.READY -> {
+                updateNotes(container)
                 container.addView(
                     button(getString(R.string.update_install, updateRelease?.tagName.orEmpty()), true) { installUpdate() },
                     matchButton(10, 60))
@@ -3006,6 +3121,38 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
         }
         return container
+    }
+
+    /** What is new in the release, from its GitHub description, as plain lines with bullets. */
+    private fun updateNotes(container: LinearLayout) {
+        val release = updateRelease ?: return
+        if (release.notes.isBlank()) return
+        container.addView(label(getString(R.string.update_whats_new, release.tagName), 15, TEXT).apply { setPadding(0, dp(10), 0, 0) })
+        val text = release.notes.lines().joinToString("\n") { line ->
+            val trimmed = line.trimStart()
+            when {
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") -> "• " + trimmed.drop(2)
+                trimmed.startsWith("#") -> trimmed.trimStart('#').trim()
+                else -> line
+            }.replace("**", "").replace("`", "")
+        }
+        container.addView(label(text, 14, MUTED).apply { setPadding(0, dp(6), 0, 0) })
+    }
+
+    /** The driver's words for a failed check or download. */
+    private fun updateFailureText(failure: Throwable): String {
+        val internet = runCatching {
+            getSystemService(ConnectivityManager::class.java)?.let(InternetNetworkSelector::select) != null
+        }.getOrDefault(true)
+        return when (UpdateProblem.of(failure, internet)) {
+            UpdateProblem.NO_INTERNET -> getString(R.string.update_error_no_internet)
+            UpdateProblem.GITHUB_UNREACHABLE -> getString(R.string.update_error_github)
+            UpdateProblem.RATE_LIMIT -> getString(R.string.update_error_rate_limit)
+            UpdateProblem.CORRUPT -> getString(R.string.update_error_corrupt)
+            UpdateProblem.LOW_SPACE -> getString(R.string.update_error_space)
+            UpdateProblem.OTHER -> getString(R.string.update_error_other,
+                (failure as? UpdateHttpException)?.let { "GitHub ${it.status}" } ?: failure.message ?: failure.javaClass.simpleName)
+        }
     }
 
     private fun checkForUpdates() {
@@ -3034,7 +3181,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     },
                     { failure ->
                         Log.w("DiPlay-Update", "update check failed", failure)
-                        updateMessage = failure.message ?: getString(R.string.update_failed)
+                        updateMessage = updateFailureText(failure)
                         updateStage = UpdateStage.FAILED
                         render()
                     },
@@ -3071,7 +3218,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun downloadUpdate() {
         if (updateRelease == null) return
-        lateinit var release: UpdateRelease
         updateStage = UpdateStage.DOWNLOADING
         updateSavedPath = null
         updateSavedUri = null
@@ -3079,50 +3225,56 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         updateMessage = null
         val generation = ++updateGeneration
         render()
-        Thread({
-            // Each attempt owns its files, including across activity recreation.
-            val directory = File(cacheDir, "update/${java.util.UUID.randomUUID()}")
-            val outcome = runCatching {
-                // The cached release can be a day old. Download the newest one.
-                release = latestRelease() ?: throw IOException(getString(R.string.update_up_to_date))
-                val connection = internetConnection()
-                val checksumsFile = File(directory, UpdateCatalog.CHECKSUMS_FILE)
-                UpdateClient.download(release.checksumsUrl, checksumsFile, connection) { _, _ -> }
-                val apkFile = File(directory, release.apkName)
-                UpdateClient.download(release.apkUrl, apkFile, connection) { written, total ->
-                    val percent = total?.takeIf { it > 0 }?.let { (written * 100 / it).toInt() } ?: return@download
-                    if (percent != updateProgress) {
-                        updateProgress = percent
-                        refreshUpdateUi(generation)
-                    }
-                }
+        val listener = object : UpdateDownloader.Listener {
+            override fun progress(percent: Int) {
+                updateStage = UpdateStage.DOWNLOADING
+                updateProgress = percent
+                updateMessage = null
+                refreshUpdateUi(generation)
+            }
+
+            override fun retrying(next: Int, attempts: Int, waitSeconds: Int) {
+                updateMessage = getString(R.string.update_retrying, waitSeconds, next, attempts)
+                refreshUpdateUi(generation)
+            }
+
+            override fun verifying() {
                 updateStage = UpdateStage.VERIFYING
                 refreshUpdateUi(generation)
-                val expected = UpdateChecksums.parse(checksumsFile.readText())
-                val actual = UpdateChecksums.sha256Hex(apkFile)
-                if (!UpdateChecksums.matches(expected, release.apkName, actual)) {
-                    throw IOException("Checksum mismatch for ${release.apkName}")
-                }
-                apkFile
-            }.onFailure { directory.deleteRecursively() }
+            }
+        }
+        Thread({
+            var release: UpdateRelease? = null
+            val outcome = runCatching {
+                // The cached release can be an hour old. Download the newest one.
+                val latest = latestRelease() ?: return@runCatching null
+                release = latest
+                // The network is chosen again for each request: the car's Wi-Fi can come back as another network.
+                UpdateDownloader(File(cacheDir, "update"), { url -> internetConnection()(url) }).fetch(latest, listener)
+            }
             val saved = outcome.getOrNull()?.let { UpdateApkExport.copy(applicationContext, it) }
             runOnUiThread {
-                if (generation != updateGeneration || isFinishing || isDestroyed) {
-                    directory.deleteRecursively()
-                    return@runOnUiThread
-                }
+                if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 outcome.fold(
                     { file ->
-                        updateRelease = release
-                        updateFile = file
-                        updateSavedPath = saved?.path
-                        updateSavedUri = saved?.uri
-                        updateStage = UpdateStage.READY
+                        if (file == null) {
+                            UpdateAvailability.clear(this)
+                            updateRelease = null
+                            updateMessage = getString(R.string.update_up_to_date)
+                            updateStage = UpdateStage.IDLE
+                        } else {
+                            updateRelease = release
+                            updateFile = file
+                            updateSavedPath = saved?.path
+                            updateSavedUri = saved?.uri
+                            updateMessage = null
+                            updateStage = UpdateStage.READY
+                        }
                         render()
                     },
                     { failure ->
                         Log.w("DiPlay-Update", "update download failed", failure)
-                        updateMessage = failure.message ?: getString(R.string.update_failed)
+                        updateMessage = updateFailureText(failure)
                         updateStage = UpdateStage.FAILED
                         render()
                     },
@@ -3144,8 +3296,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             runOnUiThread {
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 if (problem != null) {
-                    UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "refused=$problem")
-                    updateMessage = "${getString(R.string.update_failed)}: $problem"
+                    UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "refused=${problem.diagnostic}")
+                    updateMessage = getString(when (problem) {
+                        GeelyUpdates.ApkProblem.NOT_NEWER -> R.string.update_apk_not_newer
+                        GeelyUpdates.ApkProblem.OTHER_SIGNER -> R.string.update_apk_other_signer
+                        GeelyUpdates.ApkProblem.NOT_APK, GeelyUpdates.ApkProblem.OTHER_PACKAGE -> R.string.update_apk_not_diplay
+                    })
                     render()
                     return@runOnUiThread
                 }
@@ -3592,6 +3748,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         adbCheckInProgress || vehicleProbeAuthorizationInProgress || vehicleProbeInProgress
 
     private fun startCarHotspotOnLaunch() {
+        syncCarHotspotWithRootOnLaunch()
         if (!startupHotspotEligible()) return
         val app = applicationContext
         Thread({
@@ -6421,8 +6578,25 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         parent.addView(space(12))
     }
 
-    private fun connect(wireless: Boolean) {
+    private fun connect(wireless: Boolean) = connect(wireless, afterRootRead = false)
+
+    private fun connect(wireless: Boolean, afterRootRead: Boolean) {
         startupHotspotCancelled = true
+        // exp hotspot_root_read: a read still running may change the details, and missing ones may be read now.
+        if (wireless && !afterRootRead && AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL &&
+            CarHotspotRootSync.enabled(this) && CarHotspotRootSync.available(this) &&
+            (CarHotspotRootSync.reading || hotspotError(storedSsid(), storedPassword()) != null)) {
+            val app = applicationContext
+            Thread({
+                val usable = CarHotspotRootSync.fillBeforeConnect(app)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (usable) pendingCarHotspotSetup = false
+                    connect(wireless, afterRootRead = true)
+                }
+            }, "diplay-hotspot-root-connect").start()
+            return
+        }
         if (wireless && pendingCarHotspotSetup) { toast(getString(R.string.save_your_hotspot_details_in_connection_setup_first)); page = "connection"; render(); return }
         if (setupError != null) { toast(setupError!!); return }
         if (wireless && AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL &&
@@ -6667,7 +6841,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** The text of a diagnostic report. It reads the session logs, so call it off the main thread. */
     private fun diagnosticReportText(appContext: Context): String = buildString {
-        appendLine("DiPlay ${version()} · private beta diagnostic report")
+        appendLine("DiPlay ${version()} · private beta diagnostic report" +
+            (GeelyUpdates.upstreamBase?.let { " · based on DiPlay $it" } ?: ""))
         appendLine(LastConnectionProblem.report(appContext))
         appendLine("Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
         appendLine("Head unit: ${Build.MANUFACTURER} ${Build.MODEL}")

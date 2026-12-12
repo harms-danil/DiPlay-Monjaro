@@ -1,20 +1,25 @@
 package com.shilapi.xcertplay.update
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
 import com.shilapi.xcertplay.UsbPermissionSetup
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
 import java.io.File
+import java.net.URI
+import java.net.URLDecoder
 import org.json.JSONObject
 
 /**
- * Updates of a private car build from its own GitHub repository instead of the upstream releases.
- * The build sets the repository and a read-only token as manifest meta-data (DIPLAY_UPDATE_REPO,
- * DIPLAY_UPDATE_TOKEN); without them DiPlay checks the upstream releases as before. Its tags are
- * `v0.2.21-geely.N`: the upstream version, then the build number.
+ * Updates of the car build from the fork's own public GitHub releases instead of the upstream ones. The build sets
+ * the repository as manifest meta-data (gradle.properties `diplayUpdateRepo`, or DIPLAY_UPDATE_REPO); without it
+ * DiPlay checks the upstream releases as before. No token: the repository is public, and a token in the APK could
+ * be read by anyone. Tags are `v<MAJOR>.<MINOR>.<BUILD>`, such as `v1.0.14`; older car builds were `0.2.22-geely`.
+ * Files come only from that repository's release downloads on github.com.
  *
  * The APK installs through the head unit's own adbd when DiPlay already has access to it: a
  * detached script installs it, puts UsbAutoConfirmService back into the accessibility list
@@ -23,7 +28,7 @@ import org.json.JSONObject
 internal object GeelyUpdates {
     private const val TAG = "DiPlay-Update"
     private const val REPO_KEY = "com.shilapi.xcertplay.UPDATE_REPO"
-    private const val TOKEN_KEY = "com.shilapi.xcertplay.UPDATE_TOKEN"
+    private const val UPSTREAM_BASE_KEY = "com.shilapi.xcertplay.UPSTREAM_BASE"
     private val REPO = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
     private val BUILD = Regex("(\\d+)\\.(\\d+)\\.(\\d+)(?:-geely(?:\\.(\\d+))?)?")
     private const val INSTALL_DIRECTORY = "update"
@@ -33,56 +38,61 @@ internal object GeelyUpdates {
     private const val TMP_APK = "/data/local/tmp/diplay-update.apk"
 
     @Volatile private var repo: String? = null
-    @Volatile private var token: String? = null
     @Volatile private var attached = false
     @Volatile private var installStartedAt = 0L
     private const val INSTALL_GUARD_MILLIS = 3 * 60 * 1000L
+
+    /** The upstream DiPlay version this build is based on, from the manifest; null in a build without it. */
+    @Volatile var upstreamBase: String? = null
+        private set
 
     fun attach(context: Context) {
         if (attached) return
         val metaData = runCatching {
             context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData
         }.getOrNull()
-        configure(metaData?.getString(REPO_KEY), metaData?.getString(TOKEN_KEY))
+        configure(metaData?.getString(REPO_KEY))
+        upstreamBase = metaData?.getString(UPSTREAM_BASE_KEY)?.takeIf { it.isNotBlank() }
         attached = true
         if (active) reportLastInstall(context)
     }
 
-    internal fun configure(repository: String?, readToken: String?) {
+    internal fun configure(repository: String?) {
         repo = repository?.takeIf { REPO.matches(it) }
-        token = readToken?.takeIf { it.isNotBlank() }
     }
 
-    val active: Boolean get() = repo != null && token != null
+    val active: Boolean get() = repo != null
 
+    /** Ten releases, so a few drafts and pre-releases on top do not hide the newest published one. */
     fun releasesUrl(): String =
-        repo?.takeIf { active }?.let { "https://api.github.com/repos/$it/releases?per_page=3" } ?: UpdateClient.RELEASES_URL
+        repo?.let { "https://api.github.com/repos/$it/releases?per_page=10" } ?: UpdateClient.RELEASES_URL
 
-    /** The token goes only to this repository's API; GitHub's redirect to the file host drops it. */
-    fun headers(url: String): Map<String, String> {
-        val own = repo?.takeIf { active } ?: return emptyMap()
-        if (!inRepository(url, own)) return emptyMap()
-        val headers = mutableMapOf("Authorization" to "Bearer $token", "X-GitHub-Api-Version" to "2022-11-28")
-        if ("/releases/assets/" in url) headers["Accept"] = "application/octet-stream"
-        return headers
-    }
+    /** Only the API version header; the public repository needs no token. */
+    fun headers(url: String): Map<String, String> =
+        if (active && url.startsWith("https://api.github.com/", ignoreCase = true)) {
+            mapOf("X-GitHub-Api-Version" to "2022-11-28")
+        } else {
+            emptyMap()
+        }
 
     /** Whether a cached release came from this source; one found by an older build may be upstream's. */
-    fun ownRelease(apkUrl: String): Boolean =
-        repo?.takeIf { active }?.let { inRepository(apkUrl, it) } ?: true
+    fun ownRelease(apkUrl: String): Boolean = if (active) isOwnAssetUrl(apkUrl) else true
 
-    // GitHub writes asset URLs with the repository's own spelling, which may differ in case.
-    private fun inRepository(url: String, own: String): Boolean =
-        url.startsWith("https://api.github.com/repos/$own/", ignoreCase = true)
+    fun assetUrl(asset: JSONObject): String = asset.optString("browser_download_url")
 
-    /** A private repository's files download only through the API, with the token. */
-    fun assetUrl(asset: JSONObject): String =
-        asset.optString(if (active) "url" else "browser_download_url")
-
-    /** The private repository's own API asset URL; upstream's github.com-only check does not cover it. */
+    /**
+     * A release download of the fork's own repository: https on github.com, no user, port, query or fragment, and no
+     * dot segment, encoded or not. GitHub writes the repository with its own spelling, which may differ in case.
+     */
     fun isOwnAssetUrl(url: String): Boolean {
-        val own = repo?.takeIf { active } ?: return false
-        return url.startsWith("https://api.github.com/repos/$own/releases/assets/", ignoreCase = true)
+        val own = repo ?: return false
+        return runCatching {
+            val uri = URI(url)
+            val path = URLDecoder.decode(uri.rawPath.orEmpty(), "UTF-8")
+            uri.scheme == "https" && uri.host.equals("github.com", ignoreCase = true) && uri.rawUserInfo == null &&
+                uri.port == -1 && uri.rawQuery == null && uri.rawFragment == null && "/." !in path && "\\" !in path &&
+                path.startsWith("/$own/releases/download/", ignoreCase = true)
+        }.getOrDefault(false)
     }
 
     /**
@@ -97,26 +107,54 @@ internal object GeelyUpdates {
         return compareValuesBy(target, current, { it[0] }, { it[1] }, { it[2] }, { it[3] }) > 0
     }
 
+    /** Why a downloaded APK must not be installed over this one. */
+    internal enum class ApkProblem(val diagnostic: String) {
+        NOT_APK("the downloaded file is not a readable APK"),
+        OTHER_PACKAGE("the APK is another app"),
+        NOT_NEWER("the APK's build is not newer than the installed one"),
+        OTHER_SIGNER("the APK is signed with another key than the installed DiPlay"),
+    }
+
     /**
-     * Why a downloaded APK must not be installed over this one, or null when it may. A tag that names
-     * another build than the APK holds would otherwise be reinstalled at every check: `pm install -r`
-     * accepts the same versionCode, and the installed version name never reaches the tag.
+     * Why [apkPackage] must not be installed over this one, or null when it may. A tag that names another build than
+     * the APK holds would otherwise be reinstalled at every check: `pm install -r` accepts the same versionCode, and the
+     * installed version name never reaches the tag. Android refuses another signer anyway; checking first names it.
+     * Signers are SHA-256 hashes of the signing certificates; an empty set could not be read and never matches.
      */
-    internal fun apkProblem(installedPackage: String, installedCode: Long, apkPackage: String?, apkCode: Long?): String? = when {
-        apkPackage == null || apkCode == null -> "the downloaded file is not a readable APK"
-        apkPackage != installedPackage -> "the APK is $apkPackage, not $installedPackage"
-        apkCode <= installedCode -> "the APK's build $apkCode is not newer than the installed $installedCode"
+    internal fun apkProblem(
+        installedPackage: String, installedCode: Long, installedSigners: Set<String>,
+        apkPackage: String?, apkCode: Long?, apkSigners: Set<String>,
+    ): ApkProblem? = when {
+        apkPackage == null || apkCode == null -> ApkProblem.NOT_APK
+        apkPackage != installedPackage -> ApkProblem.OTHER_PACKAGE
+        apkCode <= installedCode -> ApkProblem.NOT_NEWER
+        installedSigners.isEmpty() || apkSigners != installedSigners -> ApkProblem.OTHER_SIGNER
         else -> null
     }
 
     /** [apkProblem] for this app and [apk]. Blocking: run it off the main thread. */
-    fun apkProblem(context: Context, apk: File): String? {
+    fun apkProblem(context: Context, apk: File): ApkProblem? {
         val manager = context.packageManager
-        val installed = runCatching { manager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        val installed = runCatching { manager.getPackageInfo(context.packageName, signatureFlags()) }.getOrNull()
             ?: return null
-        val archive = runCatching { manager.getPackageArchiveInfo(apk.absolutePath, 0) }.getOrNull()
-        return apkProblem(context.packageName, PackageInfoCompat.getLongVersionCode(installed),
-            archive?.packageName, archive?.let { PackageInfoCompat.getLongVersionCode(it) })
+        val archive = runCatching { manager.getPackageArchiveInfo(apk.absolutePath, signatureFlags()) }.getOrNull()
+        return apkProblem(context.packageName, PackageInfoCompat.getLongVersionCode(installed), signers(installed),
+            archive?.packageName, archive?.let { PackageInfoCompat.getLongVersionCode(it) }, archive?.let(::signers).orEmpty())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signatureFlags(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
+        else PackageManager.GET_SIGNATURES
+
+    @Suppress("DEPRECATION")
+    private fun signers(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }
+        } else {
+            info.signatures
+        }
+        return signatures.orEmpty().map { UpdateChecksums.sha256Hex(it.toByteArray().inputStream()) }.toSet()
     }
 
     private fun build(value: String): List<Int>? = BUILD.find(value)?.groupValues?.let { groups ->

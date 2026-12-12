@@ -12,21 +12,25 @@ val localAuthenticationAssets = providers.environmentVariable("DIPLAY_AUTH_ASSET
 // com.shihab.diplay.hudtest and installs next to another DiPlay.
 val carPackage = providers.environmentVariable("DIPLAY_CAR_PACKAGE").orNull == "1"
 
-// A car build published for over-the-air updates (DiPlay_builds/publish.sh): its build number goes into
-// the version (<versionName>-geely.N, versionCode <versionCode> * 1000 + N), and the private repository it updates from and
-// a read-only token for it go into the manifest. Ordinary builds keep the upstream update source.
-// The build number stays below 1000: versionCode 41 * 1000 + 1000 would equal the next version's 42 * 1000.
-val buildNumber = providers.environmentVariable("DIPLAY_BUILD_NUMBER").orNull?.takeIf { carPackage }?.let { value ->
+// The fork's own version, MAJOR.MINOR.BUILD: gradle.properties holds diplayVersion (MAJOR.MINOR) and the build number,
+// which grows by one with every build and never restarts (DIPLAY_BUILD_NUMBER overrides it for one build).
+// versionCode is MAJOR * 1_000_000 + MINOR * 10_000 + BUILD, so it grows with each build.
+val forkVersion = providers.gradleProperty("diplayVersion").get().trim()
+val forkVersionParts = forkVersion.split('.').map { it.toIntOrNull() }
+require(forkVersionParts.size == 2 && forkVersionParts.all { it != null && it in 0..99 }) {
+    "diplayVersion must be MAJOR.MINOR (0-99 each), not '$forkVersion'"
+}
+val buildNumber = (providers.environmentVariable("DIPLAY_BUILD_NUMBER").orNull
+    ?: providers.gradleProperty("diplayBuild").get()).let { value ->
     val number = value.trim().toIntOrNull()
-    require(number != null && number in 0..999) { "DIPLAY_BUILD_NUMBER must be a number from 0 to 999, not '$value'" }
+    require(number != null && number in 0..9999) { "The build number must be a number from 0 to 9999, not '$value'" }
     number
 }
-val updateRepo = providers.environmentVariable("DIPLAY_UPDATE_REPO").orNull.orEmpty().takeIf { carPackage }.orEmpty()
-val updateToken = providers.environmentVariable("DIPLAY_UPDATE_TOKEN").orNull.orEmpty().takeIf { carPackage }.orEmpty()
-// A numbered build is published for over-the-air updates; without its source it could never update.
-require(buildNumber == null || (updateRepo.isNotBlank() && updateToken.isNotBlank())) {
-    "DIPLAY_BUILD_NUMBER is set, so DIPLAY_UPDATE_REPO and DIPLAY_UPDATE_TOKEN must be set too"
-}
+// The upstream DiPlay version this fork is based on, shown in About and the diagnostic report.
+val upstreamBase = providers.gradleProperty("diplayUpstreamBase").get().trim()
+// The car build updates from the fork's public releases, without a token. Other builds keep the upstream source.
+val updateRepo = (providers.environmentVariable("DIPLAY_UPDATE_REPO").orNull
+    ?: providers.gradleProperty("diplayUpdateRepo").get()).trim().takeIf { carPackage }.orEmpty()
 
 android {
     namespace = "com.shilapi.xcertplay"
@@ -38,13 +42,11 @@ android {
         applicationId = "com.shihab.diplay"
         minSdk = 24
         targetSdk = 37
-        versionCode = 41
-        versionName = "0.2.22"
-
+        versionCode = forkVersionParts[0]!! * 1_000_000 + forkVersionParts[1]!! * 10_000 + buildNumber
+        versionName = "$forkVersion.$buildNumber"
     }
-    buildNumber?.let { defaultConfig.versionCode = defaultConfig.versionCode!! * 1000 + it }
     defaultConfig.manifestPlaceholders["diplayUpdateRepo"] = updateRepo
-    defaultConfig.manifestPlaceholders["diplayUpdateToken"] = updateToken
+    defaultConfig.manifestPlaceholders["diplayUpstreamBase"] = upstreamBase
 
 
     localAuthenticationAssets?.let { sourceSets.getByName("main").assets.srcDir(it) }
@@ -66,7 +68,7 @@ android {
             if (!carPackage) applicationIdSuffix = ".hudtest"
             // The car build replaces DiPlay in the car, so it keeps DiPlay's name; the test build installs beside it.
             manifestPlaceholders["diplayDebugLabel"] = if (carPackage) "DiPlay" else "DiPlay HUD Test"
-            versionNameSuffix = if (carPackage) "-geely" + (buildNumber?.let { ".$it" } ?: "") else "-hud-test"
+            versionNameSuffix = if (carPackage) "-geely" else "-hud-test"
         }
         release {
             optimization {
