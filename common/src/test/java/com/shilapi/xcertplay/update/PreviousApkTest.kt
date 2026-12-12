@@ -1,10 +1,12 @@
 package com.shilapi.xcertplay.update
 
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -12,6 +14,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /** One copy of the version installed before the last install, for a rollback without the internet. */
 @RunWith(RobolectricTestRunner::class)
@@ -70,6 +73,16 @@ class PreviousApkTest {
         assertEquals(listOf("DiPlay-1.0.17-geely.apk"), names())
     }
 
+    /** The head unit keeps one copy: should two be found, the newest version stays and is the one offered. */
+    @Test fun twoKeptCopiesBecomeTheNewestOne() {
+        File(directory, "DiPlay-1.0.16-geely.apk").writeText("B")
+        File(directory, "DiPlay-1.0.15-geely.apk").writeText("A")
+        File(directory, "DiPlay-1.0.9-geely.apk").writeText("C")
+        assertEquals("v1.0.16", PreviousApk.saved(directory, "1.0.18-geely")!!.tagName)
+        PreviousApk.settle(directory, "1.0.18-geely")
+        assertEquals(listOf("DiPlay-1.0.16-geely.apk"), names())
+    }
+
     @Test fun theSavedCopyIsOfferedOnlyWhenOlder() {
         val copy = File(directory, "DiPlay-1.0.17-geely.apk").apply { writeText("A") }
         val saved = PreviousApk.saved(directory, "1.0.18-geely")!!
@@ -105,6 +118,13 @@ class PreviousApkTest {
     @Test fun withoutTheInternetTheCopyIsTheList() {
         val saved = saved("1.0.17")
         assertEquals(listOf(saved), PreviousApk.offer(saved, Result.failure(IOException("offline"))).getOrThrow())
+    }
+
+    /** The copy hides the failure from the list, not from the log. */
+    @Test fun aGitHubFailureBehindTheCopyIsLogged() {
+        val failure = IOException("offline")
+        PreviousApk.offer(saved("1.0.17"), Result.failure(failure))
+        assertTrue(ShadowLog.getLogsForTag("DiPlay-Update").any { it.type == Log.WARN && it.throwable == failure })
     }
 
     @Test fun withoutTheInternetOrACopyTheFailureStays() {

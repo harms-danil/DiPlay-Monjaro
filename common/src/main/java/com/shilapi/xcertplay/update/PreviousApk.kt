@@ -64,18 +64,23 @@ internal object PreviousApk {
     internal fun settle(directory: File, installedVersion: String) {
         val files = directory.listFiles() ?: return
         files.filter { it.name.endsWith(PART) }.forEach { it.delete() }
-        val next = files.firstOrNull { it.name.endsWith(NEXT) } ?: return
+        val next = files.firstOrNull { it.name.endsWith(NEXT) }
+        if (next == null) {
+            // One copy is kept. Should two be found, the newest version stays.
+            kept(directory).drop(1).forEach { it.delete() }
+            return
+        }
         if (next.name.removeSuffix(NEXT) == "DiPlay-$installedVersion.apk") {
             next.delete()
             return
         }
+        // The old copy goes first: a start cut short here leaves only the waiting copy, which the next start keeps.
+        files.filter { it != next && !it.name.endsWith(PART) }.forEach { it.delete() }
         val kept = File(directory, next.name.removeSuffix(NEXT))
         if (!next.renameTo(kept)) {
-            Log.w(TAG, "could not keep the copy ${kept.name}")
-            next.delete()
+            Log.w(TAG, "could not keep the copy ${kept.name}; the next start tries again")
             return
         }
-        directory.listFiles()?.filter { it != kept }?.forEach { it.delete() }
         Log.i(TAG, "kept a copy of ${kept.name}")
     }
 
@@ -83,8 +88,8 @@ internal object PreviousApk {
 
     /** The kept copy as a release for the list, when it is older than [installedVersion]. */
     internal fun saved(directory: File, installedVersion: String): UpdateRelease? {
-        val file = directory.listFiles()?.firstOrNull { it.isFile && NAME.matches(it.name) } ?: return null
-        val version = NAME.matchEntire(file.name)?.groupValues?.get(1) ?: return null
+        val file = kept(directory).firstOrNull() ?: return null
+        val version = version(file)
         if (!GeelyUpdates.isOlder(version, installedVersion)) return null
         return UpdateRelease("v" + GeelyUpdates.shownVersion(version), file.name, "", "", saved = file)
     }
@@ -96,7 +101,10 @@ internal object PreviousApk {
      */
     fun offer(saved: UpdateRelease?, online: Result<List<UpdateRelease>>, limit: Int = 5): Result<List<UpdateRelease>> {
         if (saved == null) return online
-        val releases = online.getOrElse { return Result.success(listOf(saved)) }
+        val releases = online.getOrElse { failure ->
+            Log.w(TAG, "previous versions failed; the saved copy is the list", failure)
+            return Result.success(listOf(saved))
+        }
         val same = releases.indexOfFirst { !GeelyUpdates.isOlder(it.tagName, saved.tagName) && !GeelyUpdates.isOlder(saved.tagName, it.tagName) }
         if (same >= 0) return Result.success(releases.mapIndexed { index, release -> if (index == same) release.copy(saved = saved.saved) else release })
         // The version the driver came from stays in a full list; the oldest one from GitHub makes room.
@@ -104,6 +112,19 @@ internal object PreviousApk {
         val at = kept.indexOfFirst { GeelyUpdates.isOlder(it.tagName, saved.tagName) }.takeIf { it >= 0 } ?: kept.size
         return Result.success(kept.take(at) + saved + kept.drop(at))
     }
+
+    /** Whole kept copies, newest version first. */
+    private fun kept(directory: File): List<File> =
+        directory.listFiles { file -> file.isFile && NAME.matches(file.name) }.orEmpty()
+            .sortedWith { a, b ->
+                when {
+                    GeelyUpdates.isOlder(version(b), version(a)) -> -1
+                    GeelyUpdates.isOlder(version(a), version(b)) -> 1
+                    else -> a.name.compareTo(b.name)
+                }
+            }
+
+    private fun version(file: File): String = NAME.matchEntire(file.name)!!.groupValues[1]
 
     private fun directory(context: Context) = File(context.filesDir, DIRECTORY)
 }
