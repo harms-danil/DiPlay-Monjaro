@@ -3,6 +3,7 @@ package com.shilapi.xcertplay
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import com.shilapi.xcertplay.backup.StreamedBody
 import java.io.File
 import java.io.FileOutputStream
 import java.io.Writer
@@ -90,6 +91,29 @@ internal object DetailedLog {
     fun writeAll(context: Context, out: Writer) {
         awaitIdle()
         DetailedLogStore.copyAll(directory(context), out)
+    }
+
+    /** What "Save the whole log" saves and the phone page's "Full log" downloads: the report, then every file. */
+    fun writeWithReport(context: Context, report: String, out: Writer) {
+        out.write(report)
+        out.write("\n--- Detailed log, every file (one per boot of the head unit) ---\n")
+        writeAll(context, out)
+    }
+
+    /** While the log is on and has a file, the phone page offers it as "Full log". */
+    fun hasDownload(context: Context): Boolean = enabled(context) && summary(context).files > 0
+
+    /**
+     * The phone page's "Full log", built from [report] only once it is downloaded. Null while the log is off
+     * or has no file yet: the page then hides the link and the route answers 404.
+     */
+    fun download(context: Context, report: () -> String): StreamedBody? {
+        if (!hasDownload(context)) return null
+        return StreamedBody { stream ->
+            val out = java.io.OutputStreamWriter(stream, Charsets.UTF_8)
+            writeWithReport(context, report(), out)
+            out.flush()
+        }
     }
 
     internal fun directory(context: Context) = File(File(context.applicationContext.filesDir, "logs"), DIRECTORY)

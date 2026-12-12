@@ -3020,6 +3020,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 headUnitCode = if (HeadUnitServiceProbe.codeAvailable(applicationContext)) {
                     { HeadUnitServiceProbe.codeArchive(applicationContext) }
                 } else null,
+                fullLog = { DetailedLog.download(applicationContext) { diagnosticReportText(applicationContext) } },
             )
             created.onCodeEntryClosed = {
                 runOnUiThread {
@@ -3064,7 +3065,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         content.addView(space(SETTINGS_BLOCK_GAP_DP))
         content.addView(card().apply {
-            addView(label(getString(if (forReport) R.string.settings_report_on_phone_hint else R.string.backup_page_hint), 16, MUTED))
+            addView(label(getString(when {
+                !forReport -> R.string.backup_page_hint
+                DetailedLog.hasDownload(applicationContext) -> R.string.settings_report_on_phone_hint_full_log
+                else -> R.string.settings_report_on_phone_hint
+            }), 16, MUTED))
             addView(qr, LinearLayout.LayoutParams(dp(240) + dp(24), dp(240) + dp(24)).apply {
                 topMargin = dp(SETTINGS_BLOCK_GAP_DP); gravity = Gravity.CENTER_HORIZONTAL
             })
@@ -6146,9 +6151,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         DiagnosticExportStore.SavedReport(uri)
                     }
                     wholeLog -> DiagnosticExportStore.saveWithoutPicker(appContext, fileName) { out ->
-                        out.write(report)
-                        out.write("\n--- Detailed log, every file (one per boot of the head unit) ---\n")
-                        DetailedLog.writeAll(appContext, out)
+                        DetailedLog.writeWithReport(appContext, report, out)
                     }
                     else -> DiagnosticExportStore.saveWithoutPicker(appContext, fileName, report)
                 }

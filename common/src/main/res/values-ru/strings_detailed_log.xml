@@ -7,4 +7,5 @@
     <string name="settings_detailed_log_empty_on">Подробный журнал включён, первые строки скоро появятся.</string>
     <string name="settings_detailed_log_empty_off">Подробный журнал пуст.</string>
     <string name="settings_detailed_log_save">Сохранить журнал за всё время</string>
+    <string name="settings_report_on_phone_hint_full_log">Отсканируйте код камерой телефона, чтобы открыть страницу в его браузере, и выберите «Скачать отчёт» или «Полный журнал» — отчёт со всеми файлами подробного журнала. Не закрывайте этот экран, пока загрузка не завершится.</string>
 </resources>

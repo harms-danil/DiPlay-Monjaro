@@ -43,6 +43,8 @@ input[type=file] { display:none; }
     <h2 id="reportTitle"></h2>
     <p id="reportText"></p>
     <a class="btn" id="reportBtn" href="report" download></a>
+    <p id="logText" style="display:none;margin-top:14px"></p>
+    <a class="btn" id="logBtn" href="log" download style="display:none"></a>
     <p id="codeText" style="display:none"></p>
     <a class="btn" id="codeBtn" href="diplay-head-unit-code.zip" download style="display:none"></a>
   </div>
@@ -55,14 +57,14 @@ var L = {
     picking:"Reading file…",invalid:"This file is not a DiPlay settings backup.",
     open:"Choose file and import",
     done:"Imported %1 settings, skipped %2.",fail:"Import failed. Check the connection and try again.",
-    reportTitle:"Diagnostic report",reportText:"Save this head unit's diagnostic report as a text file. Protocol payloads and credentials are excluded.",report:"Download report",codeText:"For the developer: the head unit's button service files, to work out how to receive the volume-knob press. The file can be large.",code:"Download button service files"},
+    reportTitle:"Diagnostic report",reportText:"Save this head unit's diagnostic report as a text file. Protocol payloads and credentials are excluded.",report:"Download report",logText:"The report and every file of the detailed log, one per start of the head unit. The file can be large.",log:"Full log",codeText:"For the developer: the head unit's button service files, to work out how to receive the volume-knob press. The file can be large.",code:"Download button service files"},
   ru: {title:"Настройки DiPlay",sub:"Резервная копия или восстановление настроек DiPlay на этом телефоне.",
     exportTitle:"Экспорт",exportText:"Сохранить текущие настройки этого устройства в файл.",export:"Экспорт настроек",
     importTitle:"Импорт",importText:"Загрузите файл настроек, экспортированный с устройства DiPlay. Отсутствующие настройки сохранят текущие значения.",
     picking:"Чтение файла…",invalid:"Этот файл не является резервной копией настроек DiPlay.",
     open:"Выбрать файл и импортировать",
     done:"Импортировано настроек: %1, пропущено: %2.",fail:"Не удалось импортировать. Проверьте подключение.",
-    reportTitle:"Диагностический отчёт",reportText:"Сохранить диагностический отчёт этого устройства в текстовый файл. Данные протокола и учётные данные исключены.",report:"Скачать отчёт",codeText:"Для разработчика: файлы сервиса кнопок магнитолы, чтобы разобраться, как получать нажатие на крутилку громкости. Файл может быть большим.",code:"Скачать файлы сервиса кнопок"}
+    reportTitle:"Диагностический отчёт",reportText:"Сохранить диагностический отчёт этого устройства в текстовый файл. Данные протокола и учётные данные исключены.",report:"Скачать отчёт",logText:"Отчёт и все файлы подробного журнала, по одному на каждый запуск магнитолы. Файл может быть большим.",log:"Полный журнал",codeText:"Для разработчика: файлы сервиса кнопок магнитолы, чтобы разобраться, как получать нажатие на крутилку громкости. Файл может быть большим.",code:"Скачать файлы сервиса кнопок"}
 };
 var lang = (navigator.language || "en").toLowerCase();
 var key = lang.indexOf("ru") === 0 ? "ru" : "en";
@@ -81,10 +83,16 @@ $("importBtn").textContent = t.open;
 $("reportTitle").textContent = t.reportTitle;
 $("reportText").textContent = t.reportText;
 $("reportBtn").textContent = t.report;
+$("logText").textContent = t.logText;
+$("logBtn").textContent = t.log;
 $("codeText").textContent = t.codeText;
 $("codeBtn").textContent = t.code;
-// Only a head unit with the button service offers its files.
+// Only a head unit with the button service offers its files, and the full log only while the detailed log has one.
 fetch("extras").then(function(r) { return r.ok ? r.json() : {}; }).then(function(j) {
+  if (j.fullLog) {
+    $("logText").style.display = "";
+    $("logBtn").style.display = "";
+  }
   if (!j.headUnitCode) return;
   $("codeText").style.display = "";
   $("codeBtn").style.display = "";

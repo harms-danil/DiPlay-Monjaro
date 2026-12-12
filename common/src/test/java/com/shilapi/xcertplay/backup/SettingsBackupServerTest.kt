@@ -167,7 +167,7 @@ class SettingsBackupServerTest {
     // The page asks whether to show the button-service link; a head unit without the service has none.
     @Test
     fun withoutButtonServiceFilesThePageHidesTheirLinkAndTheRouteIsAbsent() {
-        assertEquals(200 to "{\"headUnitCode\":false}", get("/b/${endpoint.token}/extras"))
+        assertEquals(200 to "{\"headUnitCode\":false,\"fullLog\":false}", get("/b/${endpoint.token}/extras"))
         assertEquals(404, get("/b/${endpoint.token}/${SettingsBackupServer.HEAD_UNIT_CODE_FILE}").first)
         assertEquals(404, get("/extras").first)
     }
@@ -181,7 +181,7 @@ class SettingsBackupServerTest {
         try {
             val base = "http://127.0.0.1:${started.port}/b/${started.token}"
             val extras = URL("$base/extras").openConnection() as HttpURLConnection
-            assertEquals("{\"headUnitCode\":true}", extras.inputStream.readBytes().toString(Charsets.UTF_8))
+            assertEquals("{\"headUnitCode\":true,\"fullLog\":false}", extras.inputStream.readBytes().toString(Charsets.UTF_8))
             extras.disconnect()
             val connection = URL("$base/${SettingsBackupServer.HEAD_UNIT_CODE_FILE}").openConnection() as HttpURLConnection
             assertEquals(200, connection.responseCode)
@@ -214,6 +214,96 @@ class SettingsBackupServerTest {
     }
 
     // A page opened by a build that has no report to give does not grow a dead link's worth of route.
+    /** A server with the full log behind a typed code; [fullLog] is asked on every request, as on the head unit. */
+    private fun withFullLog(fullLog: () -> StreamedBody?, test: (SettingsBackupEndpoint, (String, String, ByteArray?) -> Triple<Int, Map<String, List<String>>, String>) -> Unit) {
+        val logs = SettingsBackupServer(page = "<html>backup-page</html>".toByteArray(), export = { ByteArray(0) },
+            import = { SettingsImportOutcome(0, 0, invalid = false) }, report = { "report".toByteArray() },
+            codePage = "<html>code-page</html>".toByteArray(), fullLog = fullLog)
+        logs.typedPort = 0
+        val started = logs.start()!!
+        fun request(path: String, method: String, body: ByteArray?): Triple<Int, Map<String, List<String>>, String> {
+            val connection = URL("http://127.0.0.1:${started.port}$path").openConnection() as HttpURLConnection
+            connection.requestMethod = method
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+            if (body != null) {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.getOutputStream().use { it.write(body) }
+            }
+            val status = connection.responseCode
+            val text = (if (status < 400) connection.inputStream else connection.errorStream)?.readBytes()?.toString(Charsets.UTF_8).orEmpty()
+            val headers = connection.headerFields.filterKeys { it != null }
+            connection.disconnect()
+            return Triple(status, headers, text)
+        }
+        try {
+            test(started, ::request)
+        } finally {
+            logs.stop()
+        }
+    }
+
+    @Test
+    fun theFullLogArrivesFileByFileInOrderAsADatedDownload() {
+        // Each "file" is larger than one chunk, so the answer is made of many.
+        val files = (1..3).map { n -> "--- detailed boot-$n.log ---\n" + "line of boot $n\n".repeat(20_000) }
+        withFullLog({ StreamedBody { out -> out.write("report\n".toByteArray()); files.forEach { out.write(it.toByteArray()) } } }) { started, request ->
+            val (status, headers, body) = request("/b/${started.token}/log", "GET", null)
+            assertEquals(200, status)
+            assertEquals(listOf("chunked"), headers["Transfer-Encoding"])
+            assertEquals(null, headers["Content-Length"])
+            val disposition = headers["Content-Disposition"]?.single().orEmpty()
+            assertTrue(disposition, Regex("attachment; filename=\"diplay-log-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}\\.txt\"").matches(disposition))
+            assertEquals("report\n" + files.joinToString(""), body)
+            assertEquals("{\"headUnitCode\":false,\"fullLog\":true}", request("/b/${started.token}/extras", "GET", null).third)
+        }
+    }
+
+    @Test
+    fun theFullLogNeedsThePagesTokenOrTheRightCode() {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        withFullLog({ asked.incrementAndGet(); StreamedBody { it.write("secret log".toByteArray()) } }) { started, request ->
+            assertEquals(404, request("/log", "GET", null).first)
+            assertEquals(404, request("/b/0000000000000000/log", "GET", null).first)
+            assertEquals(404, request("/b/${started.token}x/log", "GET", null).first)
+            assertEquals(0, asked.get())
+            // A wrong code does not lead to the page, so not to the log either.
+            val refused = request("/code", "POST", wrong(started.code).toByteArray())
+            assertEquals(403, refused.first)
+            assertFalse(refused.third, refused.third.contains(started.token))
+            assertEquals(0, asked.get())
+            val path = Regex("\"path\":\"([^\"]*)\"").find(request("/code", "POST", started.code.toByteArray()).third)!!.groupValues[1]
+            assertEquals(200 to "secret log", request("${path}log", "GET", null).let { it.first to it.third })
+        }
+    }
+
+    @Test
+    fun whileTheDetailedLogIsOffOrEmptyThePageHasNoFullLog() {
+        withFullLog({ null }) { started, request ->
+            assertEquals("{\"headUnitCode\":false,\"fullLog\":false}", request("/b/${started.token}/extras", "GET", null).third)
+            assertEquals(404, request("/b/${started.token}/log", "GET", null).first)
+            // The report is still there.
+            assertEquals(200, request("/b/${started.token}/report", "GET", null).first)
+        }
+    }
+
+    @Test
+    fun aFullLogThatFailsBeforeItsFirstChunkIsAnErrorNotAnEmptyDownload() {
+        withFullLog({ StreamedBody { error("files unreadable") } }) { started, request ->
+            assertEquals(500, request("/b/${started.token}/log", "GET", null).first)
+        }
+    }
+
+    @Test
+    fun aFullLogCutOffHalfWayFailsInsteadOfLookingWhole() {
+        val big = "x".repeat(200_000).toByteArray()
+        withFullLog({ StreamedBody { out -> out.write(big); error("file pruned") } }) { started, request ->
+            val failed = runCatching { request("/b/${started.token}/log", "GET", null) }
+            assertTrue(failed.toString(), failed.isFailure || failed.getOrNull()?.third?.length != big.size)
+        }
+    }
+
     @Test
     fun aServerWithoutAReportHasNoReportRoute() {
         val plain = SettingsBackupServer(page = ByteArray(0), export = { ByteArray(0) },

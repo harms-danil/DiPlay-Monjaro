@@ -231,6 +231,30 @@ class DetailedLogTest {
             "--- detailed boot-2026-12-14_08-00-00.log ---\nsecond boot\n", out.toString())
     }
 
+    @Test fun thePhonePageOffersTheFullLogOnlyWhileTheLogIsOnAndHasFiles() {
+        DetailedLog.init(context)
+        val directory = DetailedLog.directory(context)
+        assertNull("off and empty", DetailedLog.download(context) { "report" })
+        // Two boots within the last seven days, so switching on keeps them.
+        val now = System.currentTimeMillis()
+        store(directory, "count:1", started = now - 2 * day).apply { write("first boot"); close() }
+        store(directory, "count:2", started = now - day).apply { write("second boot"); close() }
+        assertNull("off, files left from before", DetailedLog.download(context) { "report" })
+
+        DetailedLog.setEnabled(context, true)
+        DetailedLog.awaitIdle()
+        var reportBuilt = 0
+        val body = DetailedLog.download(context) { reportBuilt++; "REPORT" }!!
+        assertEquals("the report waits for the download", 0, reportBuilt)
+        val text = java.io.ByteArrayOutputStream().also { body.writeTo(it) }.toString("UTF-8")
+        assertEquals(1, reportBuilt)
+        assertTrue(text, text.startsWith("REPORT\n--- Detailed log, every file (one per boot of the head unit) ---\n--- detailed boot-"))
+        val first = text.indexOf("first boot")
+        val second = text.indexOf("second boot")
+        val switched = text.indexOf("Detailed log: off → on")
+        assertTrue(text, first in 0 until second && second < switched)
+    }
+
     @Test fun aSessionStartsWithItsExperimentsAndSettingsAndEndsWithASummary() {
         val lines = mutableListOf<String>()
         SessionLogLines.sink = { lines += it }

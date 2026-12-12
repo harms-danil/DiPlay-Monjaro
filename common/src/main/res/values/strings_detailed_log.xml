@@ -7,4 +7,5 @@
     <string name="settings_detailed_log_empty_on">The detailed log is on; its first lines are on their way.</string>
     <string name="settings_detailed_log_empty_off">The detailed log is empty.</string>
     <string name="settings_detailed_log_save">Save the log for the whole time</string>
+    <string name="settings_report_on_phone_hint_full_log">Scan the code with the phone camera to open this page in its browser, then choose Download report, or Full log for the report with every file of the detailed log. Keep this screen open until the download has finished.</string>
 </resources>
