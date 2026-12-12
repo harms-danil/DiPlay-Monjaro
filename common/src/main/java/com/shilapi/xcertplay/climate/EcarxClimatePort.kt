@@ -178,11 +178,18 @@ class EcarxClimatePort internal constructor(
 
 /** The diagnostic report's evidence for experiment climate: what the car offers and answers. Writes nothing. */
 object ClimateProbe {
-    fun report(context: Context): List<String> = report(EcarxClimatePort(context, rightHandDrive = false))
+    /** How long a saved report waits for the car; the probe makes up to about a hundred calls to it. */
+    internal const val TIMEOUT_MILLIS = 3_000L
 
-    internal fun report(port: EcarxClimatePort): List<String> {
-        if (!port.available()) return listOf("sdk present=false (${port.unavailableReason()})")
-        val lines = mutableListOf("sdk present=true (zones as for left-hand drive)")
+    fun report(context: Context): List<String> =
+        withTimeout(TIMEOUT_MILLIS) { lines -> report(EcarxClimatePort(context, rightHandDrive = false), lines) }
+
+    internal fun report(port: EcarxClimatePort, lines: MutableList<String> = mutableListOf()): List<String> {
+        if (!port.available()) {
+            lines += "sdk present=false (${port.unavailableReason()})"
+            return lines
+        }
+        lines += "sdk present=true (zones as for left-hand drive)"
         port.missingMethods().takeIf { it.isNotEmpty() }?.let { lines += "missing methods=${it.joinToString(",")}" }
         lines += "temp range=${runCatching { port.tempRange() }.getOrNull() ?: "none"} " +
             "step=${runCatching { port.tempStep() }.getOrNull() ?: "none"}"
@@ -198,5 +205,24 @@ object ClimateProbe {
             lines += "$f $z supported=$status $value$levels"
         }
         return lines
+    }
+
+    /**
+     * Runs [probe] on its own thread and returns its lines; after [timeoutMillis] it returns what the probe has
+     * written so far and a timeout line, leaving the stalled call to finish on its own.
+     */
+    internal fun withTimeout(timeoutMillis: Long, probe: (MutableList<String>) -> Unit): List<String> {
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val task = java.util.concurrent.FutureTask { probe(lines) }
+        Thread(task, "diplay-climate-probe").apply { isDaemon = true }.start()
+        val end = try {
+            task.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+            null
+        } catch (timeout: java.util.concurrent.TimeoutException) {
+            "timeout after $timeoutMillis ms: the car did not answer"
+        } catch (failed: java.util.concurrent.ExecutionException) {
+            "error=${com.shilapi.xcertplay.ExperimentLog.errorName(failed.cause ?: failed)}"
+        }
+        return synchronized(lines) { lines.toList() } + listOfNotNull(end)
     }
 }

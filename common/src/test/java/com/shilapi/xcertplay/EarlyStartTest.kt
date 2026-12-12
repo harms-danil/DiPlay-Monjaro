@@ -64,6 +64,16 @@ class EarlyStartTest {
         assertFalse(bootLaunches())
     }
 
+    // The boot diagnostic must not read as a boot launch that never finished.
+    @Test fun aSkippedBootLaunchSaysEarlyStartOpenedDiPlay() {
+        AirPlayPersistence.saveAutoStartOnBoot(app, true)
+        EarlyStart.setEnabled(app, true)
+        EarlyStart.markLaunched(app)
+        bootLaunches()
+        val report = StartupDiagnosticSnapshot.report(app)
+        assertTrue(report, "launchResult=early-start-launched " in report)
+    }
+
     @Test fun bootReceiverStillLaunchesWhenTheEarlyStartDidNot() {
         AirPlayPersistence.saveAutoStartOnBoot(app, true)
         EarlyStart.setEnabled(app, true)

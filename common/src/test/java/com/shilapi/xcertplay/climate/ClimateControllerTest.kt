@@ -154,6 +154,21 @@ class ClimateControllerTest {
         assertTrue(lines.toString(), "SEAT_HEAT PASSENGER supported=active value=1.0" in lines)
     }
 
+    // Saving a report must not hang when the car never answers: the probe gets a time budget.
+    @Test fun aProbeThatStallsIsCutOffWithWhatItHadSoFar() {
+        val started = System.nanoTime()
+        val lines = ClimateProbe.withTimeout(timeoutMillis = 200) { lines ->
+            lines += "sdk present=true (zones as for left-hand drive)"
+            Thread.sleep(10_000)
+        }
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000)
+        assertEquals(listOf("sdk present=true (zones as for left-hand drive)", "timeout after 200 ms: the car did not answer"), lines)
+    }
+
+    @Test fun aProbeThatFinishesInTimeKeepsAllItsLines() {
+        assertEquals(listOf("a", "b"), ClimateProbe.withTimeout(timeoutMillis = 2_000) { it += "a"; it += "b" })
+    }
+
     private val fakeNames = EcarxClimatePort.SdkNames(
         car = FakeCar::class.java.name,
         iCarFunction = FakeCarFunctions::class.java.name,

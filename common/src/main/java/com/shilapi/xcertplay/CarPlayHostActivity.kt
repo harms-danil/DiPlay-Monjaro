@@ -1753,6 +1753,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             return
         }
         CarPlayScreen.destroyed(this)
+        CallCardOutput.detachHost(callCardHost)
         runCatching { unregisterReceiver(bluetoothOnReceiver) }
         mainHandler.removeCallbacks(hideTemporarySystemBars)
         mainHandler.removeCallbacks(gestureLongPress)
@@ -5251,6 +5252,11 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
     }
 
+    /** Experiment call_card on this screen's cluster presentations; handed over when another screen adopts the session. */
+    private val callCardHost: (CallCardLines?) -> Unit = { lines ->
+        clusterPresentation?.setCallCard(lines)
+    }
+
     private fun adoptBackgroundSession(): Boolean {
         val snapshot = CarPlayBackgroundSession.snapshot() ?: return false
         if (snapshot.controller.isClosed()) {
@@ -5284,6 +5290,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             showSidePanelGripHint()
         }
         MapMirrors.reapply()
+        CallCardOutput.attachHost(callCardHost)
         CarPlayBackgroundSession.store(snapshot.controller, snapshot.sink, snapshot.width, snapshot.height,
             this, snapshot.display) { completion ->
             runOnUiThread {
@@ -5456,7 +5463,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         CarPlayMediaKeys.attach(this, next)
         MConfigCommands.sessionStarted(this)
         VoiceKeySiri.sessionStarted(this)
-        CallCardOutput.sessionStarted(this) { lines -> clusterPresentation?.setCallCard(lines) }
+        CallCardOutput.sessionStarted(this, callCardHost)
         if (airPlayConfig.videoInCar) CarPlayVideo.attach(this, next)
         val display = CarPlaySessionDisplay(
             airPlayConfig.main.widthPixels, airPlayConfig.main.heightPixels,

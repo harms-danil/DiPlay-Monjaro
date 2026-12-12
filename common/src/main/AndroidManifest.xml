@@ -25,6 +25,10 @@
         <package android:name="plus.monjaro" />
         <!-- mSpeed, a cluster dashboard that shows the same guidance. -->
         <package android:name="ru.stellar.mspeed" />
+        <!-- mHUD and the two screensavers, which get their own copy of the guidance (GeelyHudBroadcasts). -->
+        <package android:name="ack48.monjarodev.mhud" />
+        <package android:name="dd.monjaro.screensaverHome" />
+        <package android:name="dd.monjaro.screensaver" />
         <!-- The Monjaro's input stack; the report lists its services (GeelyWheelKeys). -->
         <package android:name="ecarx.xsf.inputservice" />
         <intent>

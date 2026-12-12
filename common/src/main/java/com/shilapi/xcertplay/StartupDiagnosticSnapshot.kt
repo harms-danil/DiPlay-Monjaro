@@ -25,6 +25,14 @@ internal object StartupDiagnosticSnapshot {
         }
     }
 
+    /** The boot launch was skipped because early start had already opened DiPlay at this boot. */
+    fun earlyStartLaunched(context: Context) {
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("launchResult", "early-start-launched").apply()
+        }
+    }
+
     fun report(context: Context): String = runCatching {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val receivedAt = prefs.getLong("receivedAt", 0)
