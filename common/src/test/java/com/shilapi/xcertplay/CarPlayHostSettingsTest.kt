@@ -149,7 +149,41 @@ class CarPlayHostSettingsTest {
         assertEquals(View.VISIBLE, dim.visibility)
         button.performClick()
         assertEquals(0, field("gestureFingerCount"))
+        // Not saved yet: the cycle passes 0 on its way to 2.
+        assertEquals(View.VISIBLE, dim.visibility)
+        invoke("saveSettingsAndReconnect")
+        assertEquals(0, AirPlayPersistence.loadSettingsGestureFingers(activity))
         assertEquals(View.GONE, dim.visibility)
+    }
+
+    @Test fun aCancelledFingerCountKeepsTheDimming() {
+        ScreenGestureSettings.setEnabled(activity, true)
+        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
+        AirPlayPersistence.saveSettingsGestureFingers(activity, 4)
+        invoke("loadPersistedSettings")
+        val dim = View(activity).apply { visibility = View.VISIBLE }
+        setField("dimOverlay", dim)
+        invoke("openSettingsMenu")
+        views(menu()).filterIsInstance<Button>()
+            .first { it.text == activity.getString(R.string.settings_gesture_fingers, 4) }.performClick()
+        assertEquals(0, field("gestureFingerCount"))
+        invoke("cancelSettingsEdits")
+        assertEquals(4, field("gestureFingerCount"))
+        assertEquals(View.VISIBLE, dim.visibility)
+    }
+
+    @Test fun noFingersSavedEndsTheDayOrNightAGestureChose() {
+        ScreenGestureSettings.setEnabled(activity, true)
+        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DAY_NIGHT)
+        AirPlayPersistence.saveSettingsGestureFingers(activity, 4)
+        invoke("loadPersistedSettings")
+        setField("sessionNightOverride", true)
+        invoke("openSettingsMenu")
+        views(menu()).filterIsInstance<Button>()
+            .first { it.text == activity.getString(R.string.settings_gesture_fingers, 4) }.performClick()
+        assertEquals(true, field("sessionNightOverride"))
+        invoke("saveSettingsAndReconnect")
+        assertEquals(false, field("sessionNightOverride"))
     }
 
     @Test fun menuStaysCenteredAndUsesAvailableWidthAcrossWindowSizes() {

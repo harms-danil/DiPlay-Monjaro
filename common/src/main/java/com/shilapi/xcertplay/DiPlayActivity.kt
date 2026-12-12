@@ -2465,8 +2465,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private var hotspotRootReadBusy = false
     private var hotspotRootConnectPending = false
-    /** Connections that went ahead; one started while a root read was awaited outranks the wireless one waiting. */
-    private var connectionStarts = 0
 
     /** The switch was turned on: read now, and the car may ask to approve DiPlay's ADB key. */
     private fun readCarHotspotWithRoot() {
@@ -3244,14 +3242,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 outcome.fold(
                     { release ->
                         UpdateAvailability.recordAttempt(this, System.currentTimeMillis())
-                        availableUpdate = release
                         if (release == null) {
+                            availableUpdate = null
                             UpdateAvailability.clear(this)
                             updateMessage = getString(R.string.update_up_to_date)
                             updateStage = UpdateStage.IDLE
                         } else {
-                            UpdateAvailability.save(this, release)
-                            updateRelease = release
+                            // As saved: a release found during a rate limit keeps the notes of an earlier check.
+                            val kept = UpdateAvailability.save(this, release)
+                            availableUpdate = kept
+                            updateRelease = kept
                             updateStage = UpdateStage.AVAILABLE
                         }
                         render()
@@ -6692,7 +6692,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             // A second press while the read runs would connect twice.
             if (hotspotRootConnectPending) return
             val app = applicationContext
-            val startsBefore = connectionStarts
+            val startsBefore = CarPlayBackgroundSession.connectionStarts
             val hadSession = CarPlayBackgroundSession.hasSession()
             val waiting = try {
                 Thread({
@@ -6702,7 +6702,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         if (usable) pendingCarHotspotSetup = false
                         // The driver connected meanwhile, as by USB: switching now would drop that session.
-                        if (connectionStarts != startsBefore || (!hadSession && CarPlayBackgroundSession.hasSession())) {
+                        if (CarPlayBackgroundSession.connectionStarts != startsBefore ||
+                            (!hadSession && CarPlayBackgroundSession.hasSession())) {
                             ExperimentLog.event(app, ExperimentKeys.HOTSPOT_ROOT_READ, "refused: another connection started during the read")
                             return@runOnUiThread
                         }
@@ -6746,7 +6747,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             AirPlayPersistence.saveWirelessEnabled(this, wireless)
             openProjection()
         }
-        connectionStarts++
+        CarPlayBackgroundSession.connectionStarted()
         if (CarPlayBackgroundSession.hasSession()) CarPlayBackgroundSession.stop { runOnUiThread { open() } }
         else open()
     }

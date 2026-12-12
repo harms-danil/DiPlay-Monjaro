@@ -44,11 +44,14 @@ internal object UpdateAvailability {
         return null
     }
 
-    fun save(context: Context, release: UpdateRelease) {
+    /** Saves [release] and returns it as kept, which is what the screen should show. */
+    fun save(context: Context, release: UpdateRelease): UpdateRelease {
         val values = preferences(context)
         // The rate-limit fallback finds a release without its notes; keep what an API check saved for the same tag.
-        if (release.notes.isEmpty() && values.getString(TAG, null) == release.tagName &&
-            !values.getString(NOTES, null).isNullOrEmpty()) return
+        val savedNotes = values.getString(NOTES, null)
+        if (release.notes.isEmpty() && values.getString(TAG, null) == release.tagName && !savedNotes.isNullOrEmpty()) {
+            return release.copy(notes = savedNotes)
+        }
         values.edit()
             .putString(TAG, release.tagName)
             .putString(APK_NAME, release.apkName)
@@ -56,6 +59,7 @@ internal object UpdateAvailability {
             .putString(CHECKSUMS_URL, release.checksumsUrl)
             .putString(NOTES, release.notes)
             .apply()
+        return release
     }
 
     fun clear(context: Context) {

@@ -37,7 +37,8 @@ class UpdateAvailabilityTest {
     @Test fun aReleaseFoundWithoutNotesKeepsTheSavedNotesOfTheSameTag() {
         val withNotes = release("v0.2.16").copy(notes = "- Faster start")
         UpdateAvailability.save(context, withNotes)
-        UpdateAvailability.save(context, release("v0.2.16"))
+        // The screen shows what save returns: the notes stay there too, not only in the saved copy.
+        assertEquals(withNotes, UpdateAvailability.save(context, release("v0.2.16")))
         assertEquals(withNotes, UpdateAvailability.available(context, "0.2.15"))
 
         UpdateAvailability.save(context, release("v0.2.17"))

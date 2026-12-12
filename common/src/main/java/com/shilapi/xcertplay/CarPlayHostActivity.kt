@@ -884,6 +884,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         MapMirrors.onChanged = mirrorsChanged
         languagePreferenceAtCreate = AppLocale.preference(this)
         if (isIphoneUsbAttachment(intent)) {
+            CarPlayBackgroundSession.connectionStarted()
             AirPlayPersistence.saveWirelessEnabled(this, false)
         }
         if (runCatching { DiPlayBootstrap.ensure(this, AirPlayPersistence.loadMfiTarget(this)) }.isFailure) {
@@ -1183,6 +1184,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (isIphoneUsbAttachment(intent)) {
+            CarPlayBackgroundSession.connectionStarted()
             if (wirelessEnabled) {
                 if (menuOpen) cancelSettingsEdits()
                 AirPlayPersistence.saveWirelessEnabled(this, false)
@@ -3385,8 +3387,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             minHeight = dp(52)
             style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
             setOnClickListener {
+                // Effects stay until the count is saved: the cycle passes 0 on its way to 2, and Cancel keeps the old count.
                 gestureFingerCount = when (gestureFingerCount) { 0 -> 2; 4 -> 0; else -> gestureFingerCount + 1 }
-                dropUnreachableGestureEffects()
                 text = settingsGestureButtonText()
             }
         }
@@ -6383,6 +6385,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             return
         }
         persistMenuSettings()
+        dropUnreachableGestureEffects()
         settingsBaseline = null
         finishSettingsMenu("Settings saved", reconnect = true)
     }
@@ -6762,9 +6765,11 @@ open class CarPlayHostActivity : ComponentActivity() {
         dropUnreachableGestureEffects()
     }
 
-    /** Switched off, turned off with the rest, given another action or left with no fingers: nothing could undo these. */
+    /** Switched off, turned off with the rest, given another action or saved with no fingers: nothing could undo these. */
     private fun dropUnreachableGestureEffects() {
-        val reachable = if (gestureFingerCount > 0) gestureActions.values else emptyList()
+        // The saved count: one being edited in the menu may still be cancelled.
+        val fingers = AirPlayPersistence.loadSettingsGestureFingers(this)
+        val reachable = if (fingers > 0) gestureActions.values else emptyList()
         if (ScreenGestureAction.DIM !in reachable) clearDim()
         if (ScreenGestureAction.DAY_NIGHT !in reachable) clearSessionNight()
     }
@@ -7311,6 +7316,14 @@ internal object CarPlayBackgroundSession {
     private var owner: Any? = null
     @Synchronized fun isOwner(candidate: Any): Boolean = owner === candidate
     @Synchronized fun hasSession(): Boolean = stopAction != null || stopping
+    /**
+     * Connections started in this process: by DiPlay's buttons, or by an iPhone plugged in, which opens the
+     * host at once and stores its session only after the permissions. One counted while another connection
+     * waits outranks the waiting one, even before [hasSession] sees it.
+     */
+    @Volatile var connectionStarts = 0
+        private set
+    @Synchronized fun connectionStarted() { connectionStarts++ }
     private val stopWaiters = mutableListOf<() -> Unit>()
 
     fun stop(completion: () -> Unit = {}) {
