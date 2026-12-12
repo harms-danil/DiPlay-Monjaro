@@ -14,6 +14,7 @@ internal object WifiSingleChannelDefault {
     private const val KEY_DONE = "default_done"
     private const val KEY_DRIVER_RESTORED = "driver_restored"
     private const val KEY_RETRY_BOOT = "retry_boot"
+    private const val KEY_TRIED = "default_tried"
 
     enum class Decision { ENABLE, LEAVE, RETRY_LATER }
 
@@ -27,10 +28,12 @@ internal object WifiSingleChannelDefault {
     data class Outcome(val check: WifiSingleChannel.Check, val enabled: Boolean)
 
     /** What the one automatic attempt does after [check]: only a stock value is changed. */
-    internal fun decide(check: WifiSingleChannel.Check, driverRestored: Boolean): Decision = when {
+    internal fun decide(check: WifiSingleChannel.Check, driverRestored: Boolean, triedBefore: Boolean = false): Decision = when {
         driverRestored -> Decision.LEAVE
-        // A stock value beside DiPlay's backup: the driver pressed "Restore original", maybe before 1.2.0 kept that.
-        check.state == WifiSingleChannel.State.OFF && check.backup -> Decision.LEAVE
+        // A stock value beside DiPlay's backup, and DiPlay never tried the change by itself: the driver pressed
+        // "Restore original", maybe in 1.1.0, before DiPlay kept that. After a failed automatic try, the backup
+        // is DiPlay's own and the change is tried again.
+        check.state == WifiSingleChannel.State.OFF && check.backup && !triedBefore -> Decision.LEAVE
         // No ADB approval or root yet: the driver may still give them, so try again on a later start.
         check.state == WifiSingleChannel.State.UNAVAILABLE -> Decision.RETRY_LATER
         check.state == WifiSingleChannel.State.OFF -> Decision.ENABLE
@@ -48,12 +51,17 @@ internal object WifiSingleChannelDefault {
     fun pending(context: Context): Boolean {
         val prefs = prefs(context)
         return !prefs.getBoolean(KEY_DONE, false) && !prefs.getBoolean(KEY_DRIVER_RESTORED, false) &&
-            prefs.getLong(KEY_RETRY_BOOT, 0L) != bootId()
+            prefs.getLong(KEY_RETRY_BOOT, Long.MIN_VALUE) != bootId(context)
     }
 
-    /** When this boot began, to the minute: the same for every start of DiPlay until the head unit restarts. */
-    private fun bootId(): Long =
-        (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()) / 60_000L
+    /** The same for every start of DiPlay until the head unit restarts: Android's boot counter, else the boot minute. */
+    private fun bootId(context: Context): Long {
+        val count = runCatching {
+            android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+        }.getOrDefault(-1)
+        return if (count >= 0) count.toLong()
+            else -((System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()) / 60_000L) - 1
+    }
 
     fun driverRestored(context: Context) {
         prefs(context).edit().putBoolean(KEY_DRIVER_RESTORED, true).apply()
@@ -66,10 +74,15 @@ internal object WifiSingleChannelDefault {
         val log: (String) -> Unit = { ExperimentLog.event(context, key, "default: $it") }
         val check = WifiSingleChannel.check(context, log)
         val driverRestored = prefs(context).getBoolean(KEY_DRIVER_RESTORED, false)
-        return when (decide(check, driverRestored)) {
+        val triedBefore = prefs(context).getBoolean(KEY_TRIED, false)
+        return when (decide(check, driverRestored, triedBefore)) {
             Decision.RETRY_LATER -> {
-                // Once per boot: ADB approval or root does not come between two starts of DiPlay.
-                prefs(context).edit().putLong(KEY_RETRY_BOOT, bootId()).apply()
+                // ADB answered but is not approved, or the shell has no root: neither comes between two starts of
+                // DiPlay, so wait for the next boot. A connection that failed (adbd not up yet) is tried next start.
+                if (check.adbAccess == com.shilapi.xcertplay.adb.LocalAdb.Access.NOT_APPROVED ||
+                    check.adbAccess == com.shilapi.xcertplay.adb.LocalAdb.Access.READY) {
+                    prefs(context).edit().putLong(KEY_RETRY_BOOT, bootId(context)).apply()
+                }
                 ExperimentLog.event(context, key, "default: refused: no ADB access or root yet")
                 Outcome(check, enabled = false)
             }
@@ -79,6 +92,8 @@ internal object WifiSingleChannelDefault {
                 Outcome(check, enabled = false)
             }
             Decision.ENABLE -> {
+                // Before the change: a backup left by a failed try is then DiPlay's own, not the driver's restore.
+                prefs(context).edit().putBoolean(KEY_TRIED, true).commit()
                 val result = WifiSingleChannel.enable(context, log)
                 // A failed change is checked again on a later start; that check leaves anything but a stock value.
                 if (result.state == WifiSingleChannel.State.ON) prefs(context).edit().putBoolean(KEY_DONE, true).apply()

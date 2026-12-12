@@ -42,7 +42,12 @@ object WifiSingleChannel {
 
     data class FileState(val path: String, val value: String?, val backup: Boolean)
 
-    data class Check(val state: State, val verityMode: String, val vendorVerified: String, val files: List<FileState>) {
+    /**
+     * [adbAccess] is how far the check got: null when the connection failed outright, READY when a shell answered
+     * (an UNAVAILABLE check with READY means no root).
+     */
+    data class Check(val state: State, val verityMode: String, val vendorVerified: String, val files: List<FileState>,
+                     val adbAccess: LocalAdb.Access? = null) {
         val backup: Boolean get() = files.any { it.backup }
         val values: String get() = files.filter { it.value != null }.joinToString { "${it.value}" }
     }
@@ -99,8 +104,11 @@ object WifiSingleChannel {
         output?.lineSequence()?.any { it.trim() == "$CHANGE_MARKER=0" } == true
 
     /** Blocking. Never asks for ADB approval. */
-    fun check(context: Context, log: (String) -> Unit): Check = parse(shell(context, checkCommand(), log))
-        .also { log("Wi-Fi single channel check: $it") }
+    fun check(context: Context, log: (String) -> Unit): Check {
+        var access: LocalAdb.Access? = null
+        return parse(shell(context, checkCommand(), log) { access = it }).copy(adbAccess = access)
+            .also { log("Wi-Fi single channel check: $it") }
+    }
 
     /** Blocking. Returns the check after the change; the driver still has to restart the head unit. */
     fun enable(context: Context, log: (String) -> Unit): Check = change(context, enableCommand(), "enable", log)
@@ -113,9 +121,11 @@ object WifiSingleChannel {
         return check(context, log)
     }
 
-    private fun shell(context: Context, command: String, log: (String) -> Unit): String? = runCatching {
+    private fun shell(context: Context, command: String, log: (String) -> Unit,
+                      reached: (LocalAdb.Access) -> Unit = {}): String? = runCatching {
         LocalAdb(AdbKeys.load(context)).use { adb ->
             val access = adb.connect(mayAsk = false)
+            reached(access)
             if (access != LocalAdb.Access.READY) {
                 log("Wi-Fi single channel: ADB access=$access")
                 null

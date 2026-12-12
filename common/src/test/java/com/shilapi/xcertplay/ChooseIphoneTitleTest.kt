@@ -66,10 +66,21 @@ class ChooseIphoneTitleTest {
         }
         DiPlayPreferences.savePhone(context, "AA:BB:CC:DD:EE:FF", "Test iPhone")
         settingsConnection().let { screen ->
-            assertTrue(texts(screen).toString(), screen.getString(R.string.settings_phone_chosen, "Test iPhone") in texts(screen))
-            assertTrue(screen.getString(R.string.settings_phone_change) in texts(screen))
+            val name = textView(screen, screen.getString(R.string.settings_phone_chosen, "Test iPhone"))
+            val change = textView(screen, screen.getString(R.string.settings_phone_change))
+            // One row: the name on the start side, the short button beside it.
+            assertTrue("the name and its button share a row", name.parent === change.parent)
+            assertEquals(screen.getString(R.string.choose_iphone), change.contentDescription)
+            // The button chooses the iPhone: here Bluetooth is off, so choosing first asks to turn it on.
+            change.performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+            assertTrue("the button opened the iPhone choice", dialog != null && dialog.isShowing)
         }
     }
+
+    private fun textView(screen: DiPlayActivity, text: String): TextView =
+        descendants(screen.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == text }
 
     private fun texts(screen: DiPlayActivity): List<String> =
         descendants(screen.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()

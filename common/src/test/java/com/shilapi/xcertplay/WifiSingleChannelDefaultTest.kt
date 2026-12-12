@@ -24,6 +24,8 @@ class WifiSingleChannelDefaultTest {
         val restored = WifiSingleChannel.Check(State.OFF, "", "", listOf(
             WifiSingleChannel.FileState(WifiSingleChannel.FILES.first(), "0", backup = true)))
         assertEquals(Decision.LEAVE, WifiSingleChannelDefault.decide(restored, driverRestored = false))
+        // The same files after DiPlay's own try failed halfway: the backup is DiPlay's, so it tries again.
+        assertEquals(Decision.ENABLE, WifiSingleChannelDefault.decide(restored, driverRestored = false, triedBefore = true))
     }
 
     @Test fun theDriversRestoreIsFinal() {

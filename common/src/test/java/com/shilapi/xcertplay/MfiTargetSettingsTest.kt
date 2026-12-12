@@ -78,6 +78,8 @@ class MfiTargetSettingsTest {
             it.text == activity.getString(R.string.settings_mfi_target_short)
         })
 
+        val app = shadowOf(activity.application)
+        while (app.nextStartedActivity != null || app.nextStartedService != null) Unit
         targetButton().performClick()
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         assertEquals(activity.getString(R.string.local_offline), dialog.listView.adapter.getItem(0))
@@ -86,6 +88,10 @@ class MfiTargetSettingsTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(MfiTarget.LOCAL, AirPlayPersistence.loadMfiTarget(activity))
+        // Saving the choice starts nothing: no CarPlay window, no session service, no session.
+        assertEquals(null, app.nextStartedActivity)
+        assertEquals(null, app.nextStartedService)
+        assertTrue(!CarPlayBackgroundSession.hasSession())
         // No adapter plugged in: once on the built-in certificate, the choice is not needed any more.
         page = ReflectionHelpers.getField<ScrollView>(activity, "rootScroll").getChildAt(0) as LinearLayout
         assertTrue(views(page).filterIsInstance<Button>().none {
