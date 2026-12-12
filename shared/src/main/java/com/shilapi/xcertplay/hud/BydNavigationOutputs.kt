@@ -9,8 +9,6 @@ object BydNavigationOutputs {
     fun onAppOpened(context: Context) {
         BydBluetoothSuspend.onAppOpened(context)
         com.shilapi.xcertplay.network.WifiScanPause.restoreIfNeeded(context)
-        // Read the battery early, so a reading is ready when CarPlay identifies (see batteryStatus).
-        if (BydOutputSettings.batteryToIphoneActive(context)) BydBatteryStatus.start(context)
     }
     @Volatile private var overlayListener: ((ClusterTurnGuidance?) -> Unit)? = null
     private val overlayLock = Any()
@@ -21,16 +19,11 @@ object BydNavigationOutputs {
         keepAcrossNoRoute = true,
     )
 
-    /** The host reports whether its CarPlay map window is on the cluster (see [BydClusterMapPause]). */
-    fun setClusterMapShown(shown: Boolean) {
-        BydClusterMapPause.clusterMapShown = shown
-    }
-
-    /** The running CarPlay session: told every second whether the cluster currently shows the map. */
-    fun setClusterStreamControl(control: (Boolean) -> Unit) { BydClusterMapPause.streamControl = control }
+    /** The running CarPlay session: asked every second to show the cluster map (see [ClusterUiTicker]). */
+    fun setClusterStreamControl(control: (Boolean) -> Unit) { ClusterUiTicker.streamControl = control }
 
     /** Asks the running CarPlay session to show (showUI) or hide (stopUI) the cluster map now. */
-    fun clusterStreamControl(shown: Boolean) { BydClusterMapPause.streamControl?.invoke(shown) }
+    fun clusterStreamControl(shown: Boolean) { ClusterUiTicker.streamControl?.invoke(shown) }
 
     /**
      * Set by a head-unit integration that decides itself when the cluster shows the map (the Geely
@@ -38,35 +31,13 @@ object BydNavigationOutputs {
      */
     @Volatile var clusterUiFilter: ((Boolean) -> Boolean)? = null
 
-    /** Latest ADB wheel-menu navi mode, or null when it cannot be read. */
-    fun clusterNaviMode(): BydClusterNaviMode? = BydClusterMapPause.lastNaviMode
-
-    /** Called whenever the ADB navi mode changes. Pass null to stop following. */
-    fun setClusterNaviModeListener(listener: ((BydClusterNaviMode?) -> Unit)?) {
-        BydClusterMapPause.onNaviMode = listener
-        listener?.invoke(BydClusterMapPause.lastNaviMode)
-    }
-
     fun clearClusterStreamControl(control: (Boolean) -> Unit) {
-        if (BydClusterMapPause.streamControl == control) BydClusterMapPause.streamControl = null
+        if (ClusterUiTicker.streamControl == control) ClusterUiTicker.streamControl = null
     }
-
-    /**
-     * The car's battery for the iPhone's vehicle status; starts reading it over adb. The electric
-     * vehicle is declared only once a reading is there (see withVehicleStatusFrom).
-     */
-    fun batteryStatus(context: Context): com.shilapi.xcertplay.transport.VehicleStatusProvider =
-        BydBatteryStatus.also { it.start(context) }
-
-    /** The car's wheel speed and gear for the iPhone's dead reckoning; read over adb while asked for. */
-    fun wheelSpeed(context: Context): com.shilapi.xcertplay.transport.VehicleSpeedSource =
-        BydWheelSpeedSource.attach(context)
-    /** Whether the car is in P (read over adb), or null when it cannot tell. Blocking. */
-    fun parked(context: Context): Boolean? = BydParkedState.parked(context.applicationContext)
 
     fun start(context: Context) {
         val app = context.applicationContext
-        BydClusterMapPause.initialize(app)
+        ClusterUiTicker.start()
         BydClusterSong.attach(app)
         BydCarPlayCall.attach(app)
     }

@@ -20,7 +20,6 @@
     <string name="settings_call_music_pause_short">Pauses the music during a call and plays it again afterwards.</string>
     <string name="settings_call_speakerphone_short">For a phone or tablet used as the head unit: calls on the loudspeaker.</string>
     <string name="settings_call_voice_filter_short">Cuts bass in calls. From the next connection.</string>
-    <string name="settings_car_battery_for_iphone_short">Charge and range for Apple Maps. Reconnects CarPlay.</string>
     <string name="settings_car_bluetooth_audio_short">All CarPlay sound goes over the car\'s Bluetooth. Reconnects CarPlay.</string>
     <string name="settings_car_button_short">An icon in CarPlay that takes you back to the car. From the next connection.</string>
     <string name="settings_car_hotspot_config_short">Takes the hotspot details from the car, so you type nothing.</string>
@@ -41,8 +40,6 @@
     <string name="settings_cluster_song_gate_short">Opens the car\'s media so the card appears; the screen flashes.</string>
     <string name="settings_cluster_song_on_change_short">A new song shows on the cluster for 5 seconds.</string>
     <string name="settings_cluster_song_short">The song title and artist on the cluster. Applies at once.</string>
-    <string name="settings_cluster_speedometer_short">The car\'s speed on the cluster through ADB.</string>
-    <string name="settings_dashboard_map_navi_modes_short">The dashboard map only in Small and Full screen navi.</string>
     <string name="settings_direct_video_output_short">Draws CarPlay past DiPlay\'s window for less delay. Reconnects CarPlay.</string>
     <string name="settings_disable_media_key_audio_focus_short">When the volume keys stop working. From the next connection.</string>
     <string name="settings_ecarx_video_while_parked_short">Video from the iPhone on the car screen while in P (iOS 27). From the next connection.</string>
@@ -79,14 +76,12 @@
     <string name="settings_turn_card_overlay_short" formatted="false">A card over the map, in 2 % steps. Applies at once.</string>
     <string name="settings_usb_auto_confirm_short">Accepts USB access by itself when the iPhone is plugged in.</string>
     <string name="settings_usb_charging_short">If wired CarPlay keeps dropping, try a lower current. From the next USB connection.</string>
-    <string name="settings_video_while_parked_short">Video from the iPhone on the car screen while in P (iOS 27). Reconnects CarPlay.</string>
     <string name="settings_wheel_joystick_short">BYD\'s media key turns on a joystick for the CarPlay screen.</string>
     <string name="settings_wheel_map_zoom_short">BYD\'s custom key switches the volume keys to cluster map zoom.</string>
     <string name="settings_wheel_media_play_pause_short">A wheel key you choose pauses and plays CarPlay.</string>
     <string name="settings_wheel_siri_double_press_short">Siri on a double press; a single press stays with the car.</string>
     <string name="settings_wheel_siri_key_short">A wheel key you choose opens Siri.</string>
     <string name="settings_wheel_siri_long_press_only_short">Only a long press of the voice key opens Siri.</string>
-    <string name="settings_wheel_speed_for_tunnels_short">Keeps your position in tunnels from wheel speed. Reconnects CarPlay.</string>
     <string name="settings_wifi_direct_band_short">Auto · 5 GHz and Auto · 2.4 GHz keep that band; the car picks the channel.</string>
     <string name="settings_wifi_direct_channel_short">Auto picks the channel. From the next Wi-Fi Direct connection.</string>
     <string name="settings_wifi_direct_scan_pause_short">No network scans during CarPlay, so no stutter. From the next connection.</string>

@@ -118,13 +118,8 @@ internal object Experiments {
 
         switch(Key.CLUSTER_MAP, R.string.carplay_map_on_instrument_cluster_experimental, ExperimentGroup.DASHBOARD,
             AirPlayPersistence::loadClusterMapEnabled, AirPlayPersistence::saveClusterMapEnabled),
-        switch(Key.CLUSTER_SPEEDOMETER, R.string.settings_cluster_speedometer, ExperimentGroup.DASHBOARD,
-            AirPlayPersistence::loadClusterSpeedometerEnabled, AirPlayPersistence::saveClusterSpeedometerEnabled,
-            available = ::clusterMap),
         switch(Key.CLUSTER_MUSIC, R.string.settings_cluster_music, ExperimentGroup.DASHBOARD,
             ClusterMusicSettings::enabled, ClusterMusicSettings::saveEnabled, available = ::clusterMap),
-        // Either DiLink 4 route stops DiLink 3's own dashboard display, so there they are offered only to turn off:
-        // counted, and turned off by "Turn off all", only while on.
 
         switch(Key.MCONFIG_COMMANDS, R.string.settings_mconfig_commands_title, ExperimentGroup.WHEEL,
             MConfigCommands::enabled, MConfigCommands::setEnabled),

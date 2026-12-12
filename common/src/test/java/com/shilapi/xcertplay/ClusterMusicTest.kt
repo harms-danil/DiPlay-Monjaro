@@ -155,9 +155,8 @@ class ClusterMusicTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun squareMatchesDefaultSpeedometerHeightAndFitsNarrowProjection() {
-        val speed = com.shilapi.xcertplay.airplay.ClusterSpeedometerOverlay.rect(1280, 480, 82, 30, 50)
-        assertEquals(speed.height.toFloat(), ClusterMusicView.tileSide(1280, 480, 100), 0.01f)
+    @Test fun defaultSquareIsThirtyPercentOfTheClusterHeightAndFitsNarrowProjection() {
+        assertEquals(144f, ClusterMusicView.tileSide(1280, 480, 100), 0.01f)
         assertTrue(ClusterMusicView.tileSide(60, 200, 150) <= 60f)
     }
 

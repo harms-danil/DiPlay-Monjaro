@@ -54,9 +54,8 @@ internal object CarPlayVideo : CarPlayVideoListener {
         next.videoListener = this
     }
 
-    override fun readParked(): Boolean? = appContext?.let {
-        if (EcarxWheelSpeed.present()) EcarxWheelSpeed.parked(it) else BydNavigationOutputs.parked(it)
-    }
+    // Only ECARX reads the gear; elsewhere DiPlay cannot tell, and video in car is not offered.
+    override fun readParked(): Boolean? = appContext?.takeIf { EcarxWheelSpeed.present() }?.let(EcarxWheelSpeed::parked)
 
     override fun onVideoAllowedChanged(allowed: Boolean) {
         if (!allowed) main.post { closePlayer("the car left P") }

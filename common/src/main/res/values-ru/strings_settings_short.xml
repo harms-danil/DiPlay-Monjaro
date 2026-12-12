@@ -20,7 +20,6 @@
     <string name="settings_call_music_pause_short">Ставит музыку на паузу на время звонка и продолжает после.</string>
     <string name="settings_call_speakerphone_short">Для телефона или планшета в роли головного устройства: звонки на громкую связь.</string>
     <string name="settings_call_voice_filter_short">Убирает басы в звонках. Со следующего подключения.</string>
-    <string name="settings_car_battery_for_iphone_short">Заряд и запас хода для Apple Карт. Переподключает CarPlay.</string>
     <string name="settings_car_bluetooth_audio_short">Весь звук CarPlay идёт через Bluetooth машины. Переподключает CarPlay.</string>
     <string name="settings_car_button_short">Значок в CarPlay для возврата к экрану машины. Со следующего подключения.</string>
     <string name="settings_car_hotspot_config_short">Берёт данные точки доступа из машины: вводить их не нужно.</string>
@@ -41,8 +40,6 @@
     <string name="settings_cluster_song_gate_short">Открывает медиа машины, чтобы появилась карточка; экран мигнёт.</string>
     <string name="settings_cluster_song_on_change_short">Новая песня видна на приборке 5 секунд.</string>
     <string name="settings_cluster_song_short">Название и исполнитель песни на приборке. Применяется сразу.</string>
-    <string name="settings_cluster_speedometer_short">Скорость машины на приборке через ADB.</string>
-    <string name="settings_dashboard_map_navi_modes_short">Карта на приборке только в навигации на малом и полном экране.</string>
     <string name="settings_direct_video_output_short">Картинка CarPlay в обход окна DiPlay, задержка меньше. Переподключает CarPlay.</string>
     <string name="settings_disable_media_key_audio_focus_short">Если кнопки громкости перестали работать. Со следующего подключения.</string>
     <string name="settings_ecarx_video_while_parked_short">Видео с iPhone на экране машины, пока включён P (iOS 27). Со следующего подключения.</string>
@@ -79,14 +76,12 @@
     <string name="settings_turn_card_overlay_short" formatted="false">Карточка поверх карты, шаг 2 %. Применяется сразу.</string>
     <string name="settings_usb_auto_confirm_short">Сам подтверждает доступ к USB, когда iPhone подключён кабелем.</string>
     <string name="settings_usb_charging_short">Если проводной CarPlay обрывается, попробуйте ток пониже. Со следующего USB-подключения.</string>
-    <string name="settings_video_while_parked_short">Видео с iPhone на экране машины, пока включён P (iOS 27). Переподключает CarPlay.</string>
     <string name="settings_wheel_joystick_short">Кнопка медиа BYD включает джойстик для экрана CarPlay.</string>
     <string name="settings_wheel_map_zoom_short">Кастомная кнопка BYD переключает громкость на масштаб карты на приборке.</string>
     <string name="settings_wheel_media_play_pause_short">Выбранная кнопка руля ставит CarPlay на паузу и продолжает.</string>
     <string name="settings_wheel_siri_double_press_short">Siri по двойному нажатию, одиночное остаётся машине.</string>
     <string name="settings_wheel_siri_key_short">Выбранная кнопка руля открывает Siri.</string>
     <string name="settings_wheel_siri_long_press_only_short">Siri открывается только долгим нажатием кнопки голоса.</string>
-    <string name="settings_wheel_speed_for_tunnels_short">Позиция в тоннелях по скорости колёс. Переподключает CarPlay.</string>
     <string name="settings_wifi_direct_band_short">«Авто · 5 GHz» и «Авто · 2.4 GHz» держат диапазон, канал выбирает машина.</string>
     <string name="settings_wifi_direct_channel_short">«Авто» выбирает канал сам. Со следующего подключения Wi-Fi Direct.</string>
     <string name="settings_wifi_direct_scan_pause_short">Без поиска сетей во время CarPlay, без рывков. Со следующего подключения.</string>
