@@ -5,46 +5,46 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class BydHudRouteStateTest {
+class HudRouteStateTest {
     @Test
     fun `combines maneuver and route updates`() {
-        val state = BydHudRouteState()
+        val state = HudRouteState()
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
             tlvs(tlv(0x01, 0, 7), tlv(0x03, 1), tlv(0x08, 0)),
         )
 
         val change = state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_UPDATE,
             tlvs(tlv(0x01, 1), tlv(0x0a, 0, 0, 0, 150), tlv(0x0d, 0, 7)),
         )
 
-        assertEquals(BydHudRouteChange.GUIDANCE, change)
-        assertEquals(BydHudGuidance(distanceMeters = 150, maneuver = 1, gaode = 1), state.current())
+        assertEquals(HudRouteChange.GUIDANCE, change)
+        assertEquals(HudGuidance(distanceMeters = 150, maneuver = 1, gaode = 1), state.current())
     }
 
     @Test
     fun `maps right-hand u-turn`() {
-        val state = BydHudRouteState()
+        val state = HudRouteState()
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
             tlvs(tlv(0x01, 0, 3), tlv(0x03, 4), tlv(0x08, 1)),
         )
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_UPDATE,
             tlvs(tlv(0x01, 1), tlv(0x0a, 0, 0, 0, 50), tlv(0x0d, 0, 3)),
         )
 
-        assertEquals(BydHudGuidance(distanceMeters = 50, maneuver = 8, gaode = 10), state.current())
+        assertEquals(HudGuidance(distanceMeters = 50, maneuver = 8, gaode = 10), state.current())
     }
 
     @Test
     fun `route end clears guidance`() {
         val state = populatedState()
 
-        val change = state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
+        val change = state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
 
-        assertEquals(BydHudRouteChange.CLEAR, change)
+        assertEquals(HudRouteChange.CLEAR, change)
         assertNull(state.current())
     }
 
@@ -53,9 +53,9 @@ class BydHudRouteStateTest {
         val state = populatedState(keepAcrossNoRoute = true)
         val before = state.current()
 
-        val change = state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
+        val change = state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
 
-        assertEquals(BydHudRouteChange.NONE, change)
+        assertEquals(HudRouteChange.NONE, change)
         assertEquals(before, state.current())
     }
 
@@ -64,9 +64,9 @@ class BydHudRouteStateTest {
         // #511: cancelling a route sends NoRouteSet while the session stays up.
         var now = 0L
         val state = populatedState({ now }, keepAcrossNoRoute = true)
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
         now = 4_000_000_000L
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
         assertEquals(25, state.current()!!.distanceMeters)
         now = 5_000_000_000L
         assertNull(state.current())
@@ -76,9 +76,9 @@ class BydHudRouteStateTest {
     fun `guidance after NoRouteSet keeps the card`() {
         var now = 0L
         val state = populatedState({ now }, keepAcrossNoRoute = true)
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
         now = 1_000_000_000L
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0a, 0, 0, 0, 20)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0a, 0, 0, 0, 20)))
         now = 10_000_000_000L
         assertEquals(20, state.current()!!.distanceMeters)
     }
@@ -87,10 +87,10 @@ class BydHudRouteStateTest {
     fun `a wireless drop keeps the card through NoRouteSet before and after it`() {
         var now = 0L
         val state = populatedState({ now }, keepAcrossNoRoute = true)
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
         state.holdAcrossDrop()
         now = 10_000_000_000L
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
         now = 20_000_000_000L
         assertEquals(25, state.current()!!.distanceMeters)
     }
@@ -99,9 +99,9 @@ class BydHudRouteStateTest {
     fun `overlay still clears on arrival even when NoRouteSet is ignored`() {
         val state = populatedState(keepAcrossNoRoute = true)
 
-        val change = state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
+        val change = state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
 
-        assertEquals(BydHudRouteChange.CLEAR, change)
+        assertEquals(HudRouteChange.CLEAR, change)
         assertNull(state.current())
     }
 
@@ -111,24 +111,24 @@ class BydHudRouteStateTest {
         val before = state.current()
 
         val change = state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_UPDATE,
             byteArrayOf(0, 8, 0, 1, 1),
         )
 
-        assertEquals(BydHudRouteChange.NONE, change)
+        assertEquals(HudRouteChange.NONE, change)
         assertEquals(before, state.current())
     }
 
 
     @Test
     fun `carries after-maneuver road and arrival time`() {
-        val state = BydHudRouteState()
+        val state = HudRouteState()
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
             tlvs(tlv(0x01, 0, 2), tlv(0x03, 2), tlv(0x04, *utf8z("Am Wehr")), tlv(0x08, 0)),
         )
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_UPDATE,
             tlvs(
                 tlv(0x01, 1), tlv(0x03, *utf8z("Hauptstraße")), tlv(0x05, 0, 0, 0, 0, 0x68, 0xd5, 0x2a, 0x40),
                 tlv(0x0a, 0, 0, 1, 44), tlv(0x0d, 0, 2),
@@ -146,7 +146,7 @@ class BydHudRouteStateTest {
         var now = 0L
         val state = populatedState(nanoTime = { now })
 
-        assertEquals(BydHudRouteChange.NONE, state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 5), tlv(0x0d))))
+        assertEquals(HudRouteChange.NONE, state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 5), tlv(0x0d))))
         now = 2_000_000_000L
         assertEquals(2, state.current()!!.maneuver) // a blip does not blank the outputs
         now = 3_100_000_000L
@@ -154,19 +154,19 @@ class BydHudRouteStateTest {
 
         // The iPhone lists the same maneuver again without resending its 0x5202 details.
         val resumed = state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_UPDATE,
             tlvs(tlv(0x01, 1), tlv(0x0a, 0, 0, 0, 20), tlv(0x0d, 0, 1)),
         )
-        assertEquals(BydHudRouteChange.GUIDANCE, resumed)
+        assertEquals(HudRouteChange.GUIDANCE, resumed)
         assertEquals(2, state.current()!!.maneuver)
     }
 
     @Test
     fun `falls back to current road`() {
-        val state = BydHudRouteState()
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 1)))
+        val state = HudRouteState()
+        state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 1)))
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_UPDATE,
             tlvs(tlv(0x01, 1), tlv(0x03, *utf8z("Hauptstraße")), tlv(0x0d, 0, 0)),
         )
         assertEquals("Hauptstraße", state.current()!!.road)
@@ -176,11 +176,11 @@ class BydHudRouteStateTest {
     fun `description is the road only where asked for`() {
         val maneuver = tlvs(tlv(0x01, 0, 0), tlv(0x02, *utf8z("Ахмедьярова")), tlv(0x03, 1))
         val route = tlvs(tlv(0x01, 1), tlv(0x03, *utf8z("Hauptstraße")), tlv(0x0d, 0, 0))
-        val byd = BydHudRouteState()
-        val hud = BydHudRouteState(descriptionAsRoad = true)
+        val byd = HudRouteState()
+        val hud = HudRouteState(descriptionAsRoad = true)
         for (state in listOf(byd, hud)) {
-            state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, maneuver)
-            state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, route)
+            state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, maneuver)
+            state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, route)
         }
         assertEquals("Hauptstraße", byd.current()!!.road)
         assertEquals("Ахмедьярова", hud.currentApple()!!.road)
@@ -188,28 +188,28 @@ class BydHudRouteStateTest {
 
     @Test
     fun `the second listed maneuver is the next one`() {
-        val state = BydHudRouteState()
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 2)))
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 1), tlv(0x03, 1)))
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0, 0, 1)))
+        val state = HudRouteState()
+        state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 2)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 1), tlv(0x03, 1)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0, 0, 1)))
         assertEquals(1, state.currentApple()!!.nextType)
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 1)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 1)))
         assertNull(state.currentApple()!!.nextType)
     }
 
     @Test
     fun `a delayed end keeps maneuvers a new route sent first`() {
         var now = 0L
-        val state = BydHudRouteState({ now }, endDelayNs = 3_000_000_000L)
+        val state = HudRouteState({ now }, endDelayNs = 3_000_000_000L)
         // New route: its maneuvers, then the old route's NoRouteSet, then its guidance.
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 4), tlv(0x03, 1)))
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 4), tlv(0x03, 1)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 0)))
         now = 100_000_000L
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 4)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 4)))
         now = 5_000_000_000L
         assertEquals(1, state.currentApple()!!.type)
         // A real end clears after the delay.
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
         assertEquals(1, state.currentApple()!!.type)
         now = 8_000_000_000L
         assertNull(state.currentApple())
@@ -218,22 +218,22 @@ class BydHudRouteStateTest {
     @Test
     fun `a delayed end that came due before the next route does not clear that route`() {
         var now = 0L
-        val state = BydHudRouteState({ now }, endDelayNs = 3_000_000_000L)
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 1)))
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0)))
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
+        val state = HudRouteState({ now }, endDelayNs = 3_000_000_000L)
+        state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 1)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 2)))
         // Nobody reads the state before the next route's maneuver lands, after the delay.
         now = 4_000_000_000L
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 3)))
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 3)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0)))
         assertEquals(3, state.currentApple()!!.type)
     }
 
     @Test
     fun `roundabout exit has blank arrow and exit icon`() {
-        val state = BydHudRouteState()
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 29)))
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0)))
+        val state = HudRouteState()
+        state.accept(HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE, tlvs(tlv(0x01, 0, 0), tlv(0x03, 29)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x01, 1), tlv(0x0d, 0, 0)))
         val guidance = state.current()!!
         assertEquals(99, guidance.maneuver)
         assertEquals(26, guidance.gaode)
@@ -245,7 +245,7 @@ class BydHudRouteStateTest {
         val state = populatedState(nanoTime = { now })
         now = 30_000_000_000L
         assertNull(state.current())
-        state.accept(BydHudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x0a, 0, 0, 0, 20)))
+        state.accept(HudRouteState.ROUTE_GUIDANCE_UPDATE, tlvs(tlv(0x0a, 0, 0, 0, 20)))
         assertEquals(20, state.current()!!.distanceMeters)
     }
 
@@ -263,14 +263,14 @@ class BydHudRouteStateTest {
     private fun populatedState(
         nanoTime: () -> Long = System::nanoTime,
         keepAcrossNoRoute: Boolean = false,
-    ): BydHudRouteState =
-        BydHudRouteState(nanoTime, keepAcrossNoRoute = keepAcrossNoRoute).also { state ->
+    ): HudRouteState =
+        HudRouteState(nanoTime, keepAcrossNoRoute = keepAcrossNoRoute).also { state ->
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE,
             tlvs(tlv(0x01, 0, 1), tlv(0x03, 2), tlv(0x08, 0)),
         )
         state.accept(
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
+            HudRouteState.ROUTE_GUIDANCE_UPDATE,
             tlvs(tlv(0x01, 1), tlv(0x0a, 0, 0, 0, 25), tlv(0x0d, 0, 1)),
         )
     }

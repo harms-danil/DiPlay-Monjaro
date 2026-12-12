@@ -22,7 +22,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29], shadows = [DiPlayAuthenticationTest.NavigationOutputs::class])
+@Config(sdk = [29], shadows = [DiPlayAuthenticationTest.ShadowNavigationOutputs::class])
 @LooperMode(LooperMode.Mode.PAUSED)
 class DiPlayAuthenticationTest {
     private val context get() = RuntimeEnvironment.getApplication()
@@ -85,8 +85,8 @@ class DiPlayAuthenticationTest {
 
     // Authentication tests do not have a real SOME/IP service. Avoid starting a periodic OEM
     // output worker that can bind again after Robolectric replaces the application context.
-    @Implements(com.shilapi.xcertplay.hud.BydNavigationOutputs::class, isInAndroidSdk = false)
-    class NavigationOutputs {
+    @Implements(com.shilapi.xcertplay.hud.NavigationOutputs::class, isInAndroidSdk = false)
+    class ShadowNavigationOutputs {
         @Implementation fun start(context: Context) = Unit
     }
 

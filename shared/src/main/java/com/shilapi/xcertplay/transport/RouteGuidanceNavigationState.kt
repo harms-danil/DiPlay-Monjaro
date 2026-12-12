@@ -1,6 +1,6 @@
 package com.shilapi.xcertplay.transport
 
-import com.shilapi.xcertplay.hud.BydHudRouteState
+import com.shilapi.xcertplay.hud.HudRouteState
 
 /**
  * Whether the iPhone reports navigation as active, from RouteGuidanceUpdate (0x5201) parameters
@@ -29,7 +29,7 @@ internal class RouteGuidanceNavigationState {
         get() = state?.let { it !in ACTIVE_STATES } ?: (source == "")
 
     fun accept(messageId: Int, payload: ByteArray) {
-        if (messageId != BydHudRouteState.ROUTE_GUIDANCE_UPDATE || !validTlvs(payload)) return
+        if (messageId != HudRouteState.ROUTE_GUIDANCE_UPDATE || !validTlvs(payload)) return
         var offset = 0
         while (offset < payload.size) {
             val length = u16(payload, offset)

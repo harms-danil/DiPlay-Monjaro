@@ -3,7 +3,7 @@ package com.shilapi.xcertplay.hud
 import android.content.Context
 
 /** Settings of DiPlay's optional car features that were first written for BYD head units. */
-object BydOutputSettings {
+object CarOutputSettings {
     private const val PREFS = "diplay_byd_outputs"
     private const val KEY_VIDEO_WHILE_PARKED = "video_while_parked"
     private const val KEY_CARPLAY_CALL_CONTROLS = "carplay_call_controls_experimental"

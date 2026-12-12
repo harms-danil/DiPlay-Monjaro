@@ -1,6 +1,6 @@
 package com.shilapi.xcertplay.transport
 
-import com.shilapi.xcertplay.hud.BydHudRouteState
+import com.shilapi.xcertplay.hud.HudRouteState
 import com.shilapi.xcertplay.iap2.message.Iap2ControlMessages
 import com.shilapi.xcertplay.iap2.wire.Iap2Frame
 
@@ -28,13 +28,13 @@ internal class Iap2RouteGuidanceRetry(
 
     fun accept(messageId: Int, payload: ByteArray) {
         when (messageId) {
-            BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE -> {
+            HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE -> {
                 // A late maneuver of a route that has ended must not use up the next route's retry.
                 if (navigation.ended) return
                 settled = true
                 routeSince = null
             }
-            BydHudRouteState.ROUTE_GUIDANCE_UPDATE -> {
+            HudRouteState.ROUTE_GUIDANCE_UPDATE -> {
                 navigation.accept(messageId, payload)
                 when {
                     navigation.ended -> {

@@ -26,7 +26,7 @@ import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import com.shilapi.xcertplay.glance.CarPlayGlance
-import com.shilapi.xcertplay.hud.BydNavigationOutputs
+import com.shilapi.xcertplay.hud.NavigationOutputs
 import com.shilapi.xcertplay.hud.ClusterTurnGuidance
 
 /**
@@ -255,7 +255,7 @@ internal object GeelyClusterMap {
         val app = appContext.applicationContext
         context = app
         releaseStale(app)
-        BydNavigationOutputs.clusterUiFilter = { requested -> requested && wanted }
+        NavigationOutputs.clusterUiFilter = { requested -> requested && wanted }
         CarPlayGlance.addConnectionListener { next -> main.post { onConnected(next) } }
         MapMirrors.addStreamListener { active -> if (active && !wanted) control(false) }
         val receiver = object : BroadcastReceiver() {
@@ -625,7 +625,7 @@ internal object GeelyClusterMap {
 
     /** showUI/stopUI go through the session's command worker, never the main thread. */
     private fun control(shown: Boolean) {
-        worker.post { runCatching { BydNavigationOutputs.clusterStreamControl(shown) } }
+        worker.post { runCatching { NavigationOutputs.clusterStreamControl(shown) } }
     }
 
     /**

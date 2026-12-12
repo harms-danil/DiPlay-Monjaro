@@ -60,8 +60,8 @@ import com.shilapi.xcertplay.backup.SettingsBackupEndpoint
 import com.shilapi.xcertplay.backup.SettingsBackupServer
 import com.shilapi.xcertplay.backup.SettingsQrCode
 import com.shilapi.xcertplay.compat.closeCompat
-import com.shilapi.xcertplay.hud.BydNavigationOutputs
-import com.shilapi.xcertplay.hud.BydOutputSettings
+import com.shilapi.xcertplay.hud.NavigationOutputs
+import com.shilapi.xcertplay.hud.CarOutputSettings
 import com.shilapi.xcertplay.telecom.PhoneAudioRoute
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.media.MtkDecoderTuning
@@ -369,7 +369,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         refreshAppearance()
         rememberLaunchAppearance()
         languagePreferenceAtCreate = AppLocale.preference(this)
-        com.shilapi.xcertplay.hud.BydNavigationOutputs.onAppOpened(applicationContext)
+        com.shilapi.xcertplay.hud.NavigationOutputs.onAppOpened(applicationContext)
         // A previous run may have been killed while it held the cluster projection; hand it back
         // before showing anything, so the cluster is not left on DiPlay's last frame.
         GeelyClusterProjection.releaseStale(applicationContext)
@@ -2021,9 +2021,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 // ECARX reads the gear without ADB, so video in car needs no BYD vehicle data setup here.
                 toggle(card, getString(R.string.video_while_parked),
                     getString(R.string.settings_ecarx_video_while_parked_short),
-                    BydOutputSettings.videoWhileParked(this),
+                    CarOutputSettings.videoWhileParked(this),
                     details = getString(R.string.settings_ecarx_video_while_parked_description)) {
-                    BydOutputSettings.setVideoWhileParked(this, it)
+                    CarOutputSettings.setVideoWhileParked(this, it)
                     markReconnectNeeded()
                 }
             }
@@ -2507,12 +2507,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         experimentToggle(card, ExperimentKeys.PHONE_AUDIO_ROUTE, getString(R.string.settings_phone_audio_route_short),
             details = getString(R.string.phone_audio_route_description)) {
-            BydOutputSettings.setPhoneAudioRoute(this, it)
+            CarOutputSettings.setPhoneAudioRoute(this, it)
             PhoneAudioRoute.settingsChanged(this)
         }
         experimentToggle(card, ExperimentKeys.PHONE_AUDIO_ROUTE_APPS, getString(R.string.settings_phone_audio_route_apps_short),
             details = getString(R.string.phone_audio_route_apps_description)) {
-            BydOutputSettings.setPhoneAudioRouteApps(this, it)
+            CarOutputSettings.setPhoneAudioRouteApps(this, it)
             PhoneAudioRoute.settingsChanged(this)
             // The watcher for other apps' calls needs DiPlay running outside a CarPlay session too, which
             // the accessibility service provides.
@@ -3613,7 +3613,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             .show()
         Thread({
             val attempt = runCatching {
-                com.shilapi.xcertplay.hud.BydBootStartRepair.apply(applicationContext, packageName)
+                com.shilapi.xcertplay.hud.BootStartRepair.apply(applicationContext, packageName)
             }
             val result = attempt.getOrNull()
             ExperimentLog.action(applicationContext, ExperimentKeys.BOOT_REPAIR, when {
@@ -4782,7 +4782,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun applyCallKeys(enabled: Boolean) {
-        BydOutputSettings.setCarPlayCallControls(this, enabled)
+        CarOutputSettings.setCarPlayCallControls(this, enabled)
         if (enabled && !WheelKeyService.connected()) {
             Thread({
                 val access = WheelKeyService.enableOverAdb(this)

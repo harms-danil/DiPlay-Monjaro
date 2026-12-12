@@ -3,20 +3,20 @@ package com.shilapi.xcertplay.hud
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class BydClusterFrameTest {
+class ClusterFrameTest {
     @Test
     fun `maps basic turns to amap icons`() {
-        assertEquals(BydClusterFrame(2, 0, 53), frame(type = 1, distance = 53))
-        assertEquals(BydClusterFrame(3, 0, 53), frame(type = 2, distance = 53))
-        assertEquals(BydClusterFrame(9, 0, 53), frame(type = 3, distance = 53))
-        assertEquals(BydClusterFrame(4, 0, 53), frame(type = 49, distance = 53))
-        assertEquals(BydClusterFrame(5, 0, 53), frame(type = 14, distance = 53))
+        assertEquals(ClusterFrame(2, 0, 53), frame(type = 1, distance = 53))
+        assertEquals(ClusterFrame(3, 0, 53), frame(type = 2, distance = 53))
+        assertEquals(ClusterFrame(9, 0, 53), frame(type = 3, distance = 53))
+        assertEquals(ClusterFrame(4, 0, 53), frame(type = 49, distance = 53))
+        assertEquals(ClusterFrame(5, 0, 53), frame(type = 14, distance = 53))
     }
 
     @Test
     fun `numbered roundabout exit carries exit number`() {
-        assertEquals(BydClusterFrame(11, 2, 120), frame(type = 29, distance = 120))
-        assertEquals(BydClusterFrame(17, 2, 120), frame(type = 29, distance = 120, drivingSide = 1))
+        assertEquals(ClusterFrame(11, 2, 120), frame(type = 29, distance = 120))
+        assertEquals(ClusterFrame(17, 2, 120), frame(type = 29, distance = 120, drivingSide = 1))
     }
 
     @Test
@@ -37,5 +37,5 @@ class BydClusterFrameTest {
     }
 
     private fun frame(type: Int, distance: Int = 0, drivingSide: Int = 0) =
-        BydClusterFrame.from(BydAppleManeuver(distance, type, drivingSide))
+        ClusterFrame.from(AppleManeuver(distance, type, drivingSide))
 }

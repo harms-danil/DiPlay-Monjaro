@@ -5,7 +5,7 @@ import android.media.MediaFormat
 import android.os.Build
 import com.shilapi.xcertplay.ExperimentKeys as Key
 import com.shilapi.xcertplay.host.R
-import com.shilapi.xcertplay.hud.BydOutputSettings
+import com.shilapi.xcertplay.hud.CarOutputSettings
 import com.shilapi.xcertplay.media.MtkDecoderTuning
 import com.shilapi.xcertplay.network.CarHotspotSettings
 import com.shilapi.xcertplay.setup.CarMake
@@ -102,9 +102,9 @@ internal object Experiments {
         switch(Key.VOICE_FILTER, R.string.call_voice_filter, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadCallVoiceFilter, AirPlayPersistence::saveCallVoiceFilter),
         switch(Key.PHONE_AUDIO_ROUTE, R.string.phone_audio_route, ExperimentGroup.AUDIO,
-            BydOutputSettings::phoneAudioRoute, BydOutputSettings::setPhoneAudioRoute),
+            CarOutputSettings::phoneAudioRoute, CarOutputSettings::setPhoneAudioRoute),
         switch(Key.PHONE_AUDIO_ROUTE_APPS, R.string.phone_audio_route_apps, ExperimentGroup.AUDIO,
-            BydOutputSettings::phoneAudioRouteApps, BydOutputSettings::setPhoneAudioRouteApps),
+            CarOutputSettings::phoneAudioRouteApps, CarOutputSettings::setPhoneAudioRouteApps),
         switch(Key.MEDIA_KEY_FOCUS_OFF, R.string.settings_disable_media_key_audio_focus, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadDisableMediaKeyAudioFocus, AirPlayPersistence::saveDisableMediaKeyAudioFocus),
 
@@ -120,7 +120,7 @@ internal object Experiments {
         switch(Key.EXTERNAL_CONTROLLER, R.string.settings_external_controller, ExperimentGroup.WHEEL,
             AirPlayPersistence::loadExternalController, AirPlayPersistence::saveExternalController),
         switch(Key.CALL_KEYS, R.string.carplay_call_controls_experimental, ExperimentGroup.WHEEL,
-            BydOutputSettings::carPlayCallControls, BydOutputSettings::setCarPlayCallControls),
+            CarOutputSettings::carPlayCallControls, CarOutputSettings::setCarPlayCallControls),
     )
 
     fun byKey(key: String): Experiment = all.first { it.key == key }

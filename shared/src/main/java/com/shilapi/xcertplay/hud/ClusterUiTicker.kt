@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Asks the running CarPlay session every second to show the cluster map. A head-unit integration
- * that decides itself when the cluster shows the map ([BydNavigationOutputs.clusterUiFilter], the
+ * that decides itself when the cluster shows the map ([NavigationOutputs.clusterUiFilter], the
  * Geely cluster map) turns each request into showUI or stopUI, so a cluster stream that starts after
  * the driver's last choice still gets that choice within a second.
  */

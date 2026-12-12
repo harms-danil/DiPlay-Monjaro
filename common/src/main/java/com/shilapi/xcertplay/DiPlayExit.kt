@@ -4,7 +4,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.shilapi.xcertplay.hud.BydBluetoothSuspend
+import com.shilapi.xcertplay.hud.BluetoothSuspend
 import com.shilapi.xcertplay.network.CarHotspotSettings
 import com.shilapi.xcertplay.network.CarHotspotStatus
 import com.shilapi.xcertplay.network.CarHotspotTethering
@@ -40,8 +40,8 @@ internal object DiPlayExit {
         }
         // "Pause the car's Bluetooth during CarPlay" turns it back on from a worker thread after the session;
         // wait for that here, or ending the process could leave the car's Bluetooth off.
-        val bluetooth = if (BydBluetoothSuspend.isSuspendedByUs(app)) {
-            "back on=${BydBluetoothSuspend.resumeAndWait(app, BluetoothAdapter.getDefaultAdapter())}"
+        val bluetooth = if (BluetoothSuspend.isSuspendedByUs(app)) {
+            "back on=${BluetoothSuspend.resumeAndWait(app, BluetoothAdapter.getDefaultAdapter())}"
         } else "untouched"
         runCatching { app.stopService(Intent(app, DiPlaySessionService::class.java)) }
         val cleared = listOfNotNull(app.cacheDir, app.externalCacheDir).sumOf { clear(it) }

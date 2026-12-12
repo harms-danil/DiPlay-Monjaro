@@ -20,8 +20,8 @@ class ClusterUiTickerTest {
     @Test fun aClearedControlIsNotAskedAgain() {
         val requests = mutableListOf<Boolean>()
         val control: (Boolean) -> Unit = { requests += it }
-        BydNavigationOutputs.setClusterStreamControl(control)
-        BydNavigationOutputs.clearClusterStreamControl(control)
+        NavigationOutputs.setClusterStreamControl(control)
+        NavigationOutputs.clearClusterStreamControl(control)
         ClusterUiTicker.tick()
         assertEquals(emptyList<Boolean>(), requests)
     }

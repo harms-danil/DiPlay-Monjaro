@@ -4,16 +4,16 @@ import android.content.Context
 import com.shilapi.xcertplay.iap2.wire.Iap2Frame
 
 /** Nonblocking boundary between phone control messages and vendor services. */
-object BydNavigationOutputs {
+object NavigationOutputs {
     /** Recover a journaled interrupted output when the app opens, even before a phone reconnects. */
     fun onAppOpened(context: Context) {
-        BydBluetoothSuspend.onAppOpened(context)
+        BluetoothSuspend.onAppOpened(context)
         com.shilapi.xcertplay.network.WifiScanPause.restoreIfNeeded(context)
     }
     @Volatile private var overlayListener: ((ClusterTurnGuidance?) -> Unit)? = null
     private val overlayLock = Any()
     private var publishedOverlay: ClusterTurnGuidance? = null
-    private val overlayRoute = BydHudRouteState(
+    private val overlayRoute = HudRouteState(
         staleRouteNs = 120_000_000_000L,
         emptyListHideNs = 8_000_000_000L,
         keepAcrossNoRoute = true,
@@ -46,8 +46,8 @@ object BydNavigationOutputs {
             CarPlayCalls.onFrame(frame)
             return
         }
-        if (frame.messageId != BydHudRouteState.ROUTE_GUIDANCE_UPDATE &&
-            frame.messageId != BydHudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE) return
+        if (frame.messageId != HudRouteState.ROUTE_GUIDANCE_UPDATE &&
+            frame.messageId != HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE) return
         updateOverlay(frame)
     }
 
@@ -61,7 +61,7 @@ object BydNavigationOutputs {
 
     private fun updateOverlay(frame: Iap2Frame) {
         val change = synchronized(overlayLock) { overlayRoute.accept(frame.messageId, frame.payload) }
-        if (change != BydHudRouteChange.NONE) refreshTurnOverlay()
+        if (change != HudRouteChange.NONE) refreshTurnOverlay()
     }
 
     /** Called every second while the presentation owner lives, even without incoming frames. */
@@ -77,7 +77,7 @@ object BydNavigationOutputs {
 
     private fun currentOverlay(): ClusterTurnGuidance? = synchronized(overlayLock) {
         overlayRoute.currentApple()?.let { apple ->
-            ClusterTurnGuidance.from(BydClusterFrame.from(apple)).copy(
+            ClusterTurnGuidance.from(ClusterFrame.from(apple)).copy(
                 arrivalEpochSeconds = apple.arrivalEpochSeconds,
                 remainingSeconds = apple.remainingSeconds,
                 remainingMeters = apple.remainingMeters,

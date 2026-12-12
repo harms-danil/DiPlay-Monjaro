@@ -7,7 +7,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.widget.Button
 import com.shilapi.xcertplay.airplay.CarPlayMediaButton
-import com.shilapi.xcertplay.hud.BydOutputSettings
+import com.shilapi.xcertplay.hud.CarOutputSettings
 import com.shilapi.xcertplay.hud.CarPlayCalls
 import com.shilapi.xcertplay.hud.CarPlayCallState
 import com.shilapi.xcertplay.iap2.message.Iap2Messages
@@ -48,7 +48,7 @@ class WheelKeyServiceTest {
 
     @After fun tearDown() {
         service.onDestroy()
-        BydOutputSettings.setCarPlayCallControls(service, false)
+        CarOutputSettings.setCarPlayCallControls(service, false)
         CarPlayCalls.end()
         CarPlayBackgroundSession.clear()
     }
@@ -222,20 +222,20 @@ class WheelKeyServiceTest {
 
     @Test fun experimentalVoiceKeysRemainWithTheCarUntilOptIn() {
         service.session = { "active-phone" }
-        BydOutputSettings.setCarPlayCallControls(service, false)
+        CarOutputSettings.setCarPlayCallControls(service, false)
         assertEquals(false to false, press(327))
         assertEquals(false to false, press(328))
-        BydOutputSettings.setCarPlayCallControls(service, true)
+        CarOutputSettings.setCarPlayCallControls(service, true)
         assertEquals(true to true, press(327))
         assertEquals(true to true, press(328))
-        BydOutputSettings.setCarPlayCallControls(service, false)
+        CarOutputSettings.setCarPlayCallControls(service, false)
         assertEquals(false to false, press(327))
     }
 
     @Test fun anAssignedBydVoiceKeyStillUsesVoiceKeyPairWhenDoublePressIsOff() {
         val code = CarPlayMediaButton.KEYCODE_BYD_CARPLAY_VOICE
         service.session = { "active-phone" }
-        BydOutputSettings.setCarPlayCallControls(service, true)
+        CarOutputSettings.setCarPlayCallControls(service, true)
         WheelZoomSettings.setSiriKey(service, true)
         WheelZoomSettings.assign(service, WheelZoomSettings.Role.SIRI, WheelKey(code, 0, "?"))
         WheelZoomSettings.setSiriDoublePress(service, false)
@@ -563,7 +563,7 @@ class WheelKeyServiceTest {
         `when`(controller.activeAirPlaySessionToken()).thenReturn(Any())
         CarPlayBackgroundSession.store(controller, mock(AndroidMediaSink::class.java), 1, 1,
             this, mock(CarPlaySessionDisplay::class.java)) { it() }
-        BydOutputSettings.setCarPlayCallControls(service, true)
+        CarOutputSettings.setCarPlayCallControls(service, true)
         WheelZoomSettings.assign(service, WheelZoomSettings.Role.SIRI, WheelKey(KeyEvent.KEYCODE_ENDCALL, 0, "?"))
         assertTrue(key(KeyEvent.KEYCODE_ENDCALL, true))
         assertEquals(1, siriRequests)
