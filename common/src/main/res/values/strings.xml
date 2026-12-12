@@ -914,6 +914,7 @@
     <string name="settings_rollback_note">This is an older version. Your settings stay. Update as usual to come back.</string>
     <string name="settings_rollback_needs_adb">DiPlay installs an older version only through ADB on the head unit. Turn on ADB access in Settings, or install the saved APK from a computer.</string>
     <string name="settings_rollback_cancel">Cancel the rollback</string>
+    <string name="settings_rollback_download">Download %1$s</string>
     <string name="update_apk_other_signer">This update is signed with another key and cannot replace this DiPlay.</string>
     <string name="update_apk_not_diplay">The downloaded file is not a DiPlay update.</string>
     <string name="about_based_on">Based on DiPlay %1$s</string>

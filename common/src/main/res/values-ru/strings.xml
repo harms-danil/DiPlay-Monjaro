@@ -750,6 +750,7 @@
     <string name="settings_rollback_note">Это более старая версия. Настройки сохранятся. Вернуться на новую можно обычным обновлением.</string>
     <string name="settings_rollback_needs_adb">Более старую версию DiPlay ставит только через ADB магнитолы. Включите доступ к ADB в настройках или поставьте сохранённый APK с компьютера.</string>
     <string name="settings_rollback_cancel">Отменить откат</string>
+    <string name="settings_rollback_download">Скачать %1$s</string>
     <string name="update_apk_other_signer">Обновление подписано другим ключом и не может заменить этот DiPlay.</string>
     <string name="update_apk_not_diplay">Скачанный файл — не обновление DiPlay.</string>
     <string name="about_based_on">Основано на DiPlay %1$s</string>

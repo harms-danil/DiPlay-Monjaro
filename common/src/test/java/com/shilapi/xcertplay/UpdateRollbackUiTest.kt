@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay
 
 import android.content.Intent
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -8,7 +9,10 @@ import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.update.GeelyUpdates
 import com.shilapi.xcertplay.update.UpdateAvailability
 import com.shilapi.xcertplay.update.UpdateRelease
+import java.io.File
+import java.io.IOException
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -17,7 +21,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 
@@ -43,7 +49,7 @@ class UpdateRollbackUiTest {
         pick(screen, release("v1.0.16"))
         assertTrue(shown(screen, screen.getString(R.string.update_whats_new, "v1.0.16")))
         assertTrue(shown(screen, screen.getString(R.string.settings_rollback_note)))
-        assertTrue(shown(screen, screen.getString(R.string.update_download)))
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_download, "v1.0.16")))
         texts(screen).single { it.text == screen.getString(R.string.settings_rollback_cancel) }.performClick()
         assertNull(ReflectionHelpers.getField<UpdateRelease?>(screen, "rollbackRelease"))
         assertFalse(shown(screen, screen.getString(R.string.settings_rollback_note)))
@@ -59,6 +65,72 @@ class UpdateRollbackUiTest {
         assertNull(ReflectionHelpers.getField<UpdateRelease?>(screen, "rollbackRelease"))
         assertFalse(shown(screen, screen.getString(R.string.settings_rollback_note)))
     }
+
+    /** A download or a list in flight would keep writing the row after another flow took it over. */
+    @Test fun previousVersionsIsHiddenWhileTheRowIsBusy() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        for (busy in listOf("CHECKING", "DOWNLOADING", "VERIFYING")) {
+            ReflectionHelpers.setField(screen, "updateStage", stage(busy))
+            openAbout(screen)
+            assertFalse(busy, shown(screen, screen.getString(R.string.settings_rollback_open)))
+        }
+        ReflectionHelpers.setField(screen, "updateStage", stage("READY"))
+        openAbout(screen)
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_open)))
+    }
+
+    @Test fun anUpdateOpenedFromHomeDropsARollbackDownload() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        pick(screen, release("v1.0.16"))
+        ReflectionHelpers.setField(screen, "updateFile", File("DiPlay-1.0.16-geely.apk"))
+        val generation = ReflectionHelpers.getField<Int>(screen, "updateGeneration")
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "openAvailableUpdate",
+            ClassParameter(UpdateRelease::class.java, release("v1.0.19")))
+        assertNull(ReflectionHelpers.getField<File?>(screen, "updateFile"))
+        assertTrue(ReflectionHelpers.getField<Int>(screen, "updateGeneration") > generation)
+    }
+
+    /** Looking at the list does not cost the driver an update that is ready to install. */
+    @Test fun anEmptyFailedOrClosedListKeepsTheReadyUpdate() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        ReflectionHelpers.setField(screen, "updateRelease", release("v1.0.19"))
+        ReflectionHelpers.setField(screen, "updateFile", File("DiPlay-1.0.19-geely.apk"))
+        ReflectionHelpers.setField(screen, "updateStage", stage("READY"))
+        val install = screen.getString(R.string.update_install, "v1.0.19")
+
+        ReflectionHelpers.callInstanceMethod<Int>(screen, "beginPreviousVersions")
+        found(screen, emptyList())
+        assertEquals("READY", ReflectionHelpers.getField<Any>(screen, "updateStage").toString())
+        assertTrue(shown(screen, install))
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_none)))
+
+        ReflectionHelpers.callInstanceMethod<Int>(screen, "beginPreviousVersions")
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "previousVersionsFailed",
+            ClassParameter(Throwable::class.java, IOException("offline")))
+        assertEquals("READY", ReflectionHelpers.getField<Any>(screen, "updateStage").toString())
+        assertTrue(shown(screen, install))
+
+        ReflectionHelpers.callInstanceMethod<Int>(screen, "beginPreviousVersions")
+        found(screen, listOf(release("v1.0.17")))
+        ShadowDialog.getLatestDialog().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("READY", ReflectionHelpers.getField<Any>(screen, "updateStage").toString())
+        assertEquals(File("DiPlay-1.0.19-geely.apk"), ReflectionHelpers.getField<File?>(screen, "updateFile"))
+        assertTrue(shown(screen, install))
+    }
+
+    @Test fun theRollbackDownloadNamesTheVersion() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        pick(screen, release("v1.0.16"))
+        assertTrue(shown(screen, screen.getString(R.string.settings_rollback_download, "v1.0.16")))
+        assertFalse(shown(screen, screen.getString(R.string.update_download)))
+    }
+
+    private fun found(screen: DiPlayActivity, releases: List<UpdateRelease>) =
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "previousVersionsFound", ClassParameter(List::class.java, releases))
+
+    private fun stage(name: String): Any =
+        Class.forName("com.shilapi.xcertplay.DiPlayActivity\$UpdateStage").enumConstants!!.single { it.toString() == name }
 
     private fun about(repository: String?): DiPlayActivity {
         val screen = Robolectric.buildActivity(
