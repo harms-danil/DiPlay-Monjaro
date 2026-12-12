@@ -84,7 +84,7 @@
     <string name="settings_song_on_hud_short">Название или текст песни, пока нет подсказок навигации.</string>
     <string name="settings_speech_without_low_rates_short">Подсказки и Siri по USB звучат чище, без 8 кГц. Переподключает CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay заполняет окно разделённого экрана без чёрных полос. Со следующего подключения.</string>
-    <string name="settings_turn_card_overlay_short">Карточка поверх карты, шаг 2 %. Применяется сразу.</string>
+    <string name="settings_turn_card_overlay_short" formatted="false">Карточка поверх карты, шаг 2 %. Применяется сразу.</string>
     <string name="settings_usb_auto_confirm_short">Сам подтверждает доступ к USB, когда iPhone подключён кабелем.</string>
     <string name="settings_usb_charging_short">Если проводной CarPlay обрывается, попробуйте ток пониже. Со следующего USB-подключения.</string>
     <string name="settings_video_while_parked_short">Видео с iPhone на экране машины, пока включён P (iOS 27). Переподключает CarPlay.</string>

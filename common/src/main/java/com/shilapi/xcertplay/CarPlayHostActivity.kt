@@ -883,7 +883,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         MapMirrors.sink = mirrorSink
         MapMirrors.onChanged = mirrorsChanged
         languagePreferenceAtCreate = AppLocale.preference(this)
-        if (isIphoneUsbAttachment(intent)) {
+        if (isNewUsbAttachment(intent, savedInstanceState)) {
             CarPlayBackgroundSession.connectionStarted()
             AirPlayPersistence.saveWirelessEnabled(this, false)
         }
@@ -1199,6 +1199,15 @@ open class CarPlayHostActivity : ComponentActivity() {
             }
         }
     }
+
+    /**
+     * An iPhone plugged in just now. A recreation (DiPlay's language, the video output) or a start from Recents
+     * brings back the intent of a plug-in long past: counting it again would cancel a wireless connection waiting
+     * for the root read and switch the driver back to USB.
+     */
+    private fun isNewUsbAttachment(intent: Intent, savedInstanceState: Bundle?): Boolean =
+        savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
+            isIphoneUsbAttachment(intent)
 
     private fun isIphoneUsbAttachment(intent: Intent): Boolean {
         if (intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return false

@@ -30,6 +30,22 @@ class SettingsTranslationsTest {
         }
     }
 
+    @Test fun aPercentSignThatIsNotAFormatIsMarkedAsText() {
+        // "2 % steps" holds "% s", a format with a space flag: formatting the string would fail or eat an argument.
+        val format = Regex("%(%|n|(\\d+\\$)?0?\\d*(\\.\\d+)?[sdfx])")
+        val folders = listOf(File(res, "values")) + res.listFiles { file -> file.name.matches(Regex("values-[a-z]{2}")) }!!
+        for (folder in folders) {
+            val unmarked = folder.listFiles { file -> file.extension == "xml" }!!.flatMap { file ->
+                val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
+                (0 until nodes.length).map { nodes.item(it) }
+                    .filter { it.attributes.getNamedItem("formatted")?.nodeValue != "false" }
+                    .filter { '%' in format.replace(it.textContent, "") }
+                    .map { it.attributes.getNamedItem("name").nodeValue }
+            }
+            assertEquals(folder.name, emptyList<String>(), unmarked)
+        }
+    }
+
     private fun placeholders(text: String) = placeholder.findAll(text).map { it.value }.toSet()
 
     private fun strings(folder: File): Map<String, String> = folder.listFiles { file -> file.extension == "xml" }!!

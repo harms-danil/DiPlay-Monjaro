@@ -512,7 +512,7 @@
     <string name="turn_card_overlay_medium">Medium</string>
     <string name="turn_card_overlay_large">Large</string>
     <string name="reset_turn_card_overlay">Reset custom turn card position</string>
-    <string name="turn_card_overlay_note">DiPlay draws this card on the map. Move it in 2 % steps. The iOS glass card cannot be moved on its own. Changes apply without reconnecting. The custom card stays on for straight-ahead as well as turns.</string>
+    <string name="turn_card_overlay_note" formatted="false">DiPlay draws this card on the map. Move it in 2 % steps. The iOS glass card cannot be moved on its own. Changes apply without reconnecting. The custom card stays on for straight-ahead as well as turns.</string>
     <string name="turn_card_now">Now</string>
     <string name="turn_card_distance_m">%1$d m</string>
     <string name="turn_card_distance_km">%1$.1f km</string>
@@ -526,7 +526,7 @@
     <string name="cluster_small_window_marker_description">Keeps a separate car-marker position for the small navigation window (default: right of centre). Changes apply after Reconnect now. In Auto mode, switching between small and full-screen navigation reconnects CarPlay.</string>
     <string name="cluster_small_window_horizontal">Small-window marker · left/right</string>
     <string name="cluster_small_window_vertical">Small-window marker · up/down</string>
-    <string name="cluster_small_window_hint">Default is three steps (30 %) right of centre. Adjust to wherever the small window sits on your cluster.</string>
+    <string name="cluster_small_window_hint" formatted="false">Default is three steps (30 %) right of centre. Adjust to wherever the small window sits on your cluster.</string>
     <string name="cluster_small_window_access_ok">Usage Access granted · used if ADB cannot read the wheel navi mode.</string>
     <string name="cluster_small_window_access_missing">Auto prefers ADB (same as pausing the dashboard map). If ADB is not approved, grant Usage Access so the cluster small-map state can still be followed, then reconnect.</string>
     <string name="cluster_small_window_grant_access">Grant Usage Access</string>

@@ -84,7 +84,7 @@
     <string name="settings_song_on_hud_short">The song title or lyrics while there is no navigation guidance.</string>
     <string name="settings_speech_without_low_rates_short">Clearer prompts and Siri over USB, without 8 kHz. Reconnects CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay fills a split-screen window without black bars. From the next connection.</string>
-    <string name="settings_turn_card_overlay_short">A card over the map, in 2 % steps. Applies at once.</string>
+    <string name="settings_turn_card_overlay_short" formatted="false">A card over the map, in 2 % steps. Applies at once.</string>
     <string name="settings_usb_auto_confirm_short">Accepts USB access by itself when the iPhone is plugged in.</string>
     <string name="settings_usb_charging_short">If wired CarPlay keeps dropping, try a lower current. From the next USB connection.</string>
     <string name="settings_video_while_parked_short">Video from the iPhone on the car screen while in P (iOS 27). Reconnects CarPlay.</string>

@@ -34,6 +34,8 @@ class CarHotspotRootConnectTest {
         clearSettings()
         CarHotspotOffConnectTest.HotspotState.on = true
         CarHotspotRootSync.resetForTest()
+        // A session another test left would make the waiting connection step back.
+        CarPlayBackgroundSession.clear()
         AirPlayPersistence.saveWirelessEnabled(context, false)
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         AirPlayPersistence.saveManualHotspotSsid(context, "Car 5G")

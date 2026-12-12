@@ -453,7 +453,7 @@
     <string name="cluster_small_window_marker_description">Сохраняет отдельное положение метки автомобиля для малого окна навигации (по умолчанию правее центра). Изменения применяются после «Переподключить сейчас». В режиме Авто переключение между малым и полноэкранным окном навигации переподключает CarPlay.</string>
     <string name="cluster_small_window_horizontal">Метка в малом окне · влево / вправо</string>
     <string name="cluster_small_window_vertical">Метка в малом окне · вверх / вниз</string>
-    <string name="cluster_small_window_hint">По умолчанию три шага (30 %) правее центра. Настройте под фактическое положение окна на вашей панели.</string>
+    <string name="cluster_small_window_hint" formatted="false">По умолчанию три шага (30 %) правее центра. Настройте под фактическое положение окна на вашей панели.</string>
     <string name="cluster_small_window_access_ok">Доступ к использованию предоставлен · запасной вариант, если ADB не читает режим навигации.</string>
     <string name="cluster_small_window_access_missing">Авто предпочитает ADB для чтения «малый/полный экран навигации» на руле. Если ADB не разрешён, предоставьте доступ к использованию и переподключитесь.</string>
     <string name="cluster_small_window_grant_access">Предоставить доступ к использованию</string>
@@ -569,7 +569,7 @@
     <string name="turn_card_overlay_medium">Средняя</string>
     <string name="turn_card_overlay_large">Большая</string>
     <string name="reset_turn_card_overlay">Сбросить положение собственной карточки</string>
-    <string name="turn_card_overlay_note">DiPlay рисует эту карточку поверх карты; перемещение шагами 2 %. Стеклянную карточку iOS нельзя двигать отдельно. Изменения применяются сразу; карточка остаётся и при движении прямо.</string>
+    <string name="turn_card_overlay_note" formatted="false">DiPlay рисует эту карточку поверх карты; перемещение шагами 2 %. Стеклянную карточку iOS нельзя двигать отдельно. Изменения применяются сразу; карточка остаётся и при движении прямо.</string>
     <string name="turn_card_now">Сейчас</string>
     <string name="turn_card_distance_m">%1$d м</string>
     <string name="turn_card_distance_km">%1$.1f км</string>

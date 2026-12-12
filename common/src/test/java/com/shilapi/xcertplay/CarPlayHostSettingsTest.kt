@@ -156,6 +156,25 @@ class CarPlayHostSettingsTest {
         assertEquals(View.GONE, dim.visibility)
     }
 
+    @Test fun theEffectsFollowTheSavedFingerCountNotTheOneInTheMenu() {
+        ScreenGestureSettings.setEnabled(activity, true)
+        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
+        AirPlayPersistence.saveSettingsGestureFingers(activity, 3)
+        val dim = View(activity).apply { visibility = View.VISIBLE }
+        setField("dimOverlay", dim)
+        invoke("loadScreenGestures")
+        assertEquals(View.VISIBLE, dim.visibility)
+        // The screen resumes while the menu holds an unsaved 0.
+        setField("gestureFingerCount", 0)
+        invoke("dropUnreachableGestureEffects")
+        assertEquals(View.VISIBLE, dim.visibility)
+        // 0 is saved while the menu shows another count: no gesture could undo the dimming.
+        AirPlayPersistence.saveSettingsGestureFingers(activity, 0)
+        setField("gestureFingerCount", 3)
+        invoke("dropUnreachableGestureEffects")
+        assertEquals(View.GONE, dim.visibility)
+    }
+
     @Test fun aCancelledFingerCountKeepsTheDimming() {
         ScreenGestureSettings.setEnabled(activity, true)
         ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
