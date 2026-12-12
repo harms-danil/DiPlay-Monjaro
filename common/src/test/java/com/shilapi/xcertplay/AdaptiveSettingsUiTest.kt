@@ -61,25 +61,25 @@ class AdaptiveSettingsUiTest {
     private var activity: DiPlayActivity? = null
 
     @Test
-    @Config(sdk = [29], qualifiers = "ja-w320dp-h600dp")
-    fun japaneseSettingsDoNotEllipsizeVisibleTextOnNarrowScreens() {
-        verifySettingsDoNotEllipsizeVisibleText("アプリの言語")
+    @Config(sdk = [29], qualifiers = "ru-w320dp-h600dp")
+    fun russianSettingsDoNotEllipsizeVisibleTextOnNarrowScreens() {
+        verifySettingsDoNotEllipsizeVisibleText("Язык приложения")
     }
 
     @Test
-    @Config(sdk = [29], qualifiers = "zh-rTW-w320dp-h600dp-xhdpi")
-    fun traditionalChineseSettingsFitNarrowScreensWithLargeFonts() {
+    @Config(sdk = [29], qualifiers = "ru-w320dp-h600dp-xhdpi")
+    fun russianSettingsFitNarrowScreensWithLargeFonts() {
         RuntimeEnvironment.setFontScale(1.3f)
         AirPlayPersistence.saveAudioFocusEnabled(context, true)
-        verifySettingsDoNotEllipsizeVisibleText("應用程式語言")
+        verifySettingsDoNotEllipsizeVisibleText("Язык приложения")
     }
 
     @Test
-    @Config(sdk = [29], qualifiers = "zh-rTW-w1000dp-h700dp-xhdpi")
-    fun traditionalChineseSettingsFitExpandedScreensWithLargeFonts() {
+    @Config(sdk = [29], qualifiers = "ru-w1000dp-h700dp-xhdpi")
+    fun russianSettingsFitExpandedScreensWithLargeFonts() {
         RuntimeEnvironment.setFontScale(1.3f)
         AirPlayPersistence.saveAudioFocusEnabled(context, true)
-        verifySettingsDoNotEllipsizeVisibleText("應用程式語言")
+        verifySettingsDoNotEllipsizeVisibleText("Язык приложения")
     }
 
     private fun verifySettingsDoNotEllipsizeVisibleText(languageLabel: String) {
@@ -940,8 +940,8 @@ class AdaptiveSettingsUiTest {
         }
     }
 
-    @Test @Config(sdk = [29], qualifiers = "ja-w320dp-h600dp")
-    fun navigationSliderScreenshotCompactJapaneseLargeFont() = captureNavigationSlider("compact-ja", 1.3f)
+    @Test @Config(sdk = [29], qualifiers = "ru-w320dp-h600dp")
+    fun navigationSliderScreenshotCompactRussianLargeFont() = captureNavigationSlider("compact-ru", 1.3f)
 
     @Test @Config(sdk = [29], qualifiers = "en-w1000dp-h700dp")
     fun navigationSliderScreenshotExpandedLargeFont() = captureNavigationSlider("expanded-en", 1.3f)

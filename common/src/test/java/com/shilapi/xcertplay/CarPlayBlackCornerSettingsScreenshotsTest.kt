@@ -28,7 +28,7 @@ class CarPlayBlackCornerSettingsScreenshotsTest {
         val activity = Robolectric.buildActivity(CarPlayHostActivity::class.java).get()
         try {
             for ((name, widthDp, tag) in listOf(
-                Triple("compact-ja", 320, "ja-JP"),
+                Triple("compact-ru", 320, "ru-RU"),
                 Triple("full-en", 1000, "en-US"),
                 Triple("compact-ar", 320, "ar-SA"),
             )) {

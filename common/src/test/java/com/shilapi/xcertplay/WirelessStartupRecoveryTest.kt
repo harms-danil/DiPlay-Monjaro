@@ -206,7 +206,7 @@ class WirelessStartupRecoveryTest {
     @Test fun aHotspotThatIsNotReadyIsNamedAndTheStopIsSaid() =
         assertNamedUntilRetriesStop(hotspotNotReady, R.string.hotspot_network_not_ready)
 
-    @Test @Config(qualifiers = "zh-rCN") fun aHotspotThatIsNotReadyIsNamedInChinese() {
+    @Test @Config(qualifiers = "ru") fun aHotspotThatIsNotReadyIsNamedInRussian() {
         assertNotEquals("Hotspot network is not ready", activity.getString(R.string.hotspot_network_not_ready))
         assertNamedUntilRetriesStop(hotspotNotReady, R.string.hotspot_network_not_ready)
     }

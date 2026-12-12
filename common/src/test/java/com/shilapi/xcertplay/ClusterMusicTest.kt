@@ -109,7 +109,7 @@ class ClusterMusicTest {
     }
 
     @Test fun rendersRealSettingsCompactFullAndRtlWithLargeFontsAndClusterCard() {
-        for ((locale, width) in listOf("es" to 600, "es" to 1280, "ar" to 600)) {
+        for ((locale, width) in listOf("ru" to 600, "ru" to 1280, "ar" to 600)) {
             RuntimeEnvironment.setQualifiers("$locale-w${width}dp-h960dp")
             val old = Configuration(context.resources.configuration)
             context.resources.updateConfiguration(Configuration(old).apply { fontScale = 1.5f }, context.resources.displayMetrics)
@@ -134,13 +134,13 @@ class ClusterMusicTest {
             controller.pause().stop().destroy()
             context.resources.updateConfiguration(old, context.resources.displayMetrics)
         }
-        RuntimeEnvironment.setQualifiers("es")
+        RuntimeEnvironment.setQualifiers("ru")
         ClusterMusicSettings.savePermanent(context, true)
         val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
         val card = ClusterMusicView(controller.get())
         controller.get().setContentView(card)
         val art = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(92, 70, 164)) }
-        ClusterMusicState.publish(CarPlayNowPlaying(title = "Canción de prueba", artist = "Artista de prueba"), art); idle()
+        ClusterMusicState.publish(CarPlayNowPlaying(title = "Тестовая песня", artist = "Тестовый исполнитель"), art); idle()
         card.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
         card.layout(0, 0, 1280, 480)

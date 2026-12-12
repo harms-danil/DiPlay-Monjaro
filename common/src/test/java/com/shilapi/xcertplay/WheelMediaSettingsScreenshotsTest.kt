@@ -30,7 +30,7 @@ class WheelMediaSettingsScreenshotsTest {
         WheelZoomSettings.setMediaPlayPause(activity, true)
         try {
             for ((filename, widthDp, language) in listOf(
-                Triple("compact-ja", 320, "ja-JP"),
+                Triple("compact-ru", 320, "ru-RU"),
                 Triple("full-en", 960, "en-US"),
                 Triple("compact-ar-rtl", 320, "ar-SA"),
             )) {

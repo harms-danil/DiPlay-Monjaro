@@ -49,6 +49,6 @@ Then minimize CarPlay and verify that the native popup returns. Also verify
 disconnect, settings open/close, app process death (leave the shell helper alive),
 and ADB loss. Perform these checks while parked.
 
-The settings tests also render compact English and full-width Arabic rows at
+The settings tests also render compact English and full-width right-to-left rows at
 160% font size into `common/build/call-popup-screenshots/`. These are local UI
 renders, not head-unit screenshots.

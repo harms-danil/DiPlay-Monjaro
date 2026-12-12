@@ -45,12 +45,12 @@ class CarPlayStageTextTest {
 
     @Test @Config(qualifiers = "en") fun englishStages() = stagesFollowTheConnection()
 
-    @Test @Config(qualifiers = "zh-rCN") fun chineseStages() {
+    @Test @Config(qualifiers = "ru") fun russianStages() {
         assertNotEquals("Connection interrupted. Retrying…", activity.getString(R.string.connection_interrupted_retrying))
         stagesFollowTheConnection()
     }
 
-    @Test @Config(qualifiers = "zh-rTW") fun aWiredWaitWithoutAnIphoneSwapsTheCableTipForAdviceAboutTheCarPort() {
+    @Test @Config(qualifiers = "ru") fun aWiredWaitWithoutAnIphoneSwapsTheCableTipForAdviceAboutTheCarPort() {
         ReflectionHelpers.callInstanceMethod<Any>(activity, "buildContentView")
         val stage = ReflectionHelpers.getField<TextView>(activity, "stageStatusView")
         val instructions = ReflectionHelpers.getField<TextView>(activity, "connectionInstructionsView")

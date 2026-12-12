@@ -56,8 +56,8 @@ Full repository Android CI command passed on the first revision: 1,348 shared,
 Debug lint and debug assembly passed for mobile, Home and map-host.
 Tests cover expiry despite position/late-art updates, permanent mode while paused,
 disable/disconnect cleanup, retained deadlines on view recreation and settings
-bounds. Real UI captures include compact/full Spanish at font scale 1.5, Arabic
-RTL and the 1280×480 music overlay. Source/public-tree checks pass.
+bounds. Real UI captures include compact/full Russian at font scale 1.5,
+right-to-left and the 1280×480 music overlay. Source/public-tree checks pass.
 
 Local sandbox validation used workspace-owned Gradle/Android/Robolectric caches
 and a local init script pointing Robolectric downloads to Maven Central. These

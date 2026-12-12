@@ -82,10 +82,10 @@ class HomeLastConnectionProblemTest {
         assertEquals(shown.toString(), 1, shown.count(line::matches))
     }
 
-    @Test @Config(qualifiers = "zh-rTW-w1000dp-h700dp-land") fun homeSaysItInTraditionalChinese() {
+    @Test @Config(qualifiers = "ru-w1000dp-h700dp-land") fun homeSaysItInRussian() {
         fail(ConnectionFailureCause.CHOSEN_IPHONE_NOT_PAIRED)
         val shown = shown(openHome())
-        val line = Regex("上次連線嘗試（$time）：在 DiPlay 選擇的 iPhone 已不再與車機配對")
+        val line = Regex("Последняя попытка подключения \\($time\\): iPhone, выбранный в DiPlay, больше не связан с автомобилем")
         assertEquals(shown.toString(), 1, shown.count(line::matches))
     }
 
@@ -117,7 +117,7 @@ class HomeLastConnectionProblemTest {
         assertTrue(shown.toString(), shown.none { it.startsWith("Last connection attempt") })
     }
 
-    @Test @Config(qualifiers = "zh-rTW") fun theReportSaysTheLastProblemInEnglishOnItsSecondLine() {
+    @Test @Config(qualifiers = "ru") fun theReportSaysTheLastProblemInEnglishOnItsSecondLine() {
         fail(ConnectionFailureCause.CAR_HOTSPOT_OFF)
         val lines = reportLines()
         assertTrue(lines[0], lines[0].startsWith("DiPlay ") && lines[0].endsWith(" · private beta diagnostic report"))

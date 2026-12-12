@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 
-/** The Experiments page and its rail item on the Monjaro window, a phone-size window, large text and Arabic. */
+/** The Experiments page and its rail item on the Monjaro window, a phone-size window, large text and right-to-left. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [29])

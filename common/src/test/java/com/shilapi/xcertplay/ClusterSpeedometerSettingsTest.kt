@@ -206,7 +206,7 @@ class ClusterSpeedometerSettingsTest {
     }
 
     @Test fun controlsRenderAtCompactAndFullWidthsWithLargeFontsAndRtl() {
-        for ((locale, width) in listOf("es" to 600, "es" to 1280, "ar" to 600)) {
+        for ((locale, width) in listOf("ru" to 600, "ru" to 1280, "ar" to 600)) {
             RuntimeEnvironment.setQualifiers("$locale-w${width}dp-h960dp")
             val old = Configuration(context.resources.configuration)
             context.resources.updateConfiguration(Configuration(old).apply { fontScale = 1.5f }, context.resources.displayMetrics)

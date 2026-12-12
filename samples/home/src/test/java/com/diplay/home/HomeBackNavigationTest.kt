@@ -7,7 +7,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
@@ -17,12 +16,6 @@ import org.robolectric.annotation.LooperMode
 @LooperMode(LooperMode.Mode.PAUSED)
 class HomeBackNavigationTest {
     @Test fun backDismissesAppsBeforeLeavingWidgetEditMode() {
-        verifyBackNavigation()
-    }
-
-    @Test @Config(qualifiers = "zh-rTW")
-    fun traditionalChineseHomeKeepsEditingAndBackNavigationWorking() {
-        assertEquals("編輯", RuntimeEnvironment.getApplication().getString(R.string.home_edit))
         verifyBackNavigation()
     }
 

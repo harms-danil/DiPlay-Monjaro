@@ -161,7 +161,7 @@ class CarPlayVpnConsentTest {
         assertAdbStep(R.string.vpn_authorization_adb_not_approved)
     }
 
-    @Test @Config(qualifiers = "zh-rTW") fun theCauseStaysNamedOutsideEnglish() {
+    @Test @Config(qualifiers = "ru") fun theCauseStaysNamedOutsideEnglish() {
         consentScreenMissingThenAdb(LocalAdb.Access.NOT_APPROVED)
         assertAdbStep(R.string.vpn_authorization_adb_not_approved)
     }

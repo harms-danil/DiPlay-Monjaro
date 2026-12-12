@@ -25,10 +25,7 @@ class ExperimentsTest {
 
     /** Each locale's form of the suffix, from AGENTS.md. */
     private val suffixes = mapOf(
-        "values" to "(experimental)", "values-es" to "(experimental)", "values-ar" to "(تجريبي)",
-        "values-it" to "(sperimentale)", "values-ru" to "(экспериментально)", "values-uk" to "(експериментально)",
-        "values-tr" to "(deneysel)", "values-zh-rCN" to "（实验性）", "values-zh-rTW" to "（實驗性）",
-        "values-ja" to "（実験的機能）", "values-ko" to "(실험 기능)",
+        "values" to "(experimental)", "values-ru" to "(экспериментально)",
     )
 
     /** Suffixed strings that are not a setting: the CarPlay window's own menu, and choices inside an experiment. */

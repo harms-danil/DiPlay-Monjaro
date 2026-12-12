@@ -47,8 +47,8 @@ class HomeExitButtonUiTest {
     @Config(qualifiers = "ru-w960dp-h400dp")
     @Test fun exitSitsInTheHeaderOnTheCompactHomeScreen() = checkHome("home-exit-compact", compact = true)
 
-    /** Arabic: the header row and the exit arrow mirror. */
-    @Config(qualifiers = "ar-w1760dp-h656dp")
+    /** Right-to-left (an Arabic system language shows the English text): the header row and the exit arrow mirror. */
+    @Config(qualifiers = "ar-ldrtl-w1760dp-h656dp")
     @Test fun exitSitsInTheHeaderRightToLeft() = checkHome("home-exit-rtl")
 
     @Config(qualifiers = "ru-w960dp-h540dp")

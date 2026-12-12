@@ -46,7 +46,7 @@ Example: auto car hotspot needs ADB but appears only for car-hotspot users, so i
 ### Experiments: the suffix and the page go together
 
 Mark an experimental setting with the title suffix ` (experimental)`, never `· experimental`, a dash, or an `Experimental …` prefix.
-Each locale MUST use its existing form: `(تجريبي)`, `(experimental)`, `(sperimentale)`, `(экспериментально)`, `(експериментально)`, `(deneysel)`, `（实验性）`, `（實驗性）`, `（実験的機能）`, `(실험 기능)`.
+DiPlay has two languages, and each MUST use its form: `(experimental)` in English and `(экспериментально)` in Russian.
 
 A title carries the suffix if and only if the setting is on the Experiments page.
 
@@ -60,7 +60,7 @@ A title carries the suffix if and only if the setting is on the Experiments page
 4. Hide an experiment that only works on another make in `SettingsInformationArchitecture.hiddenExperiments`.
 5. Its sub-settings (sizes, positions, choices) move with it and carry no suffix of their own.
 
-To promote a feature out of Experiments: remove the suffix in all 11 locales, remove it from `Experiments.all`, and move its control to the category that fits.
+To promote a feature out of Experiments: remove the suffix in both languages, remove it from `Experiments.all`, and move its control to the category that fits.
 `ExperimentsTest` and `AdaptiveSettingsUiTest.experimentalTitlesLiveOnlyOnTheExperimentsPage` fail when the suffix and the page disagree.
 The diagnostic report lists every experiment, on or off, with the time of its last change.
 
@@ -77,7 +77,7 @@ The diagnostic report lists every experiment, on or off, with the time of its la
    A setting that only takes effect at the next connection MUST call `markReconnectNeeded()` after it saves.
    This shows the "Reconnect now" bar. It MUST NOT drop a running session without the driver's consent.
    Reconnect at once (`reconnectIfRunning()`) only after a dialog button that says "Apply and reconnect", or when the description says that the change reconnects CarPlay.
-6. Add each new string to `common/src/main/res/values/` and to every `values-xx` locale folder.
+6. Add each new string to `common/src/main/res/values/` and `values-ru/`. DiPlay ships only English and Russian.
    New Settings copy SHOULD use the `settings_` prefix. `SettingsTranslationsTest` fails when a `settings_*` string has no translation.
 7. A control that opens a choice uses `button()` with the text `"Title · Value"`.
    That form renders as a setting row with the value and a chevron, and Search indexes the title.
@@ -101,4 +101,4 @@ Spacing, size and shape in the Settings screen MUST come from one place.
 4. Every `SettingsCategory` except Overview MUST have a link on Overview.
    `AdaptiveSettingsUiTest.overviewLinksToEveryOtherCategory` checks this.
 5. A layout change MUST include compact and full screenshots with a large font scale.
-   Add an Arabic (right-to-left) screenshot when the change touches row alignment.
+   Add a right-to-left (`ldrtl`) screenshot when the change touches row alignment.
