@@ -24,15 +24,19 @@ class UpdateReleaseLookupTest {
     @Volatile private var apiStatus = 403
     @Volatile private var webStatus = 302
     private val webRequests = mutableListOf<String>()
+    @Volatile private var apiBody: String? = null
+    private val apiRequests = mutableListOf<String>()
 
     @Before fun start() {
         GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
         server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         server.executor = Executors.newSingleThreadExecutor()
         server.createContext("/api") { exchange ->
-            exchange.responseHeaders.add("X-RateLimit-Remaining", "0")
-            val body = "{\"message\":\"API rate limit exceeded\"}".toByteArray()
-            exchange.sendResponseHeaders(apiStatus, body.size.toLong())
+            synchronized(apiRequests) { apiRequests.add(exchange.requestURI.toString()) }
+            val listed = apiBody
+            if (listed == null) exchange.responseHeaders.add("X-RateLimit-Remaining", "0")
+            val body = (listed ?: "{\"message\":\"API rate limit exceeded\"}").toByteArray()
+            exchange.sendResponseHeaders(if (listed == null) apiStatus else 200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
         server.createContext("/web") { exchange ->
@@ -63,7 +67,31 @@ class UpdateReleaseLookupTest {
     private val connections: (URL) -> java.net.URLConnection = { url ->
         val base = "http://${server.address.hostString}:${server.address.port}"
         val prefix = if (url.host == "api.github.com") "/api" else "/web"
-        URL(base + prefix + url.path).openConnection()
+        URL(base + prefix + url.path + (url.query?.let { "?$it" } ?: "")).openConnection()
+    }
+
+    private fun published(tag: String): String {
+        val download = "https://github.com/harms-danil/DiPlay-Monjaro/releases/download/$tag/"
+        val apk = "DiPlay-${tag.removePrefix("v")}-geely.apk"
+        return """{"tag_name": "$tag", "draft": false, "prerelease": false, "body": "", "assets": [""" +
+            """{"name": "$apk", "browser_download_url": "$download$apk"},""" +
+            """{"name": "SHA256SUMS.txt", "browser_download_url": "${download}SHA256SUMS.txt"}]}"""
+    }
+
+    @Test fun previousListsUpToFiveOlderReleasesNewestFirst() {
+        apiBody = (19 downTo 13).joinToString(",", "[", "]") { published("v1.0.$it") }
+        val previous = UpdateReleaseLookup.previous("1.0.18-geely", "DiPlay-test", connections)
+        assertEquals(listOf("v1.0.17", "v1.0.16", "v1.0.15", "v1.0.14", "v1.0.13"), previous.map { it.tagName })
+        assertTrue(UpdateReleaseLookup.previous("1.0.13-geely", "DiPlay-test", connections).isEmpty())
+        val request = synchronized(apiRequests) { apiRequests.first() }
+        assertTrue(request, request.startsWith("/api/repos/harms-danil/DiPlay-Monjaro/releases") && "per_page=20" in request)
+    }
+
+    /** A redirect names one release only, so the list has no web-page fallback. */
+    @Test fun previousUnderARateLimitIsTheRateLimit() {
+        val failure = runCatching { UpdateReleaseLookup.previous("1.0.18-geely", "DiPlay-test", connections) }.exceptionOrNull()
+        assertTrue("$failure", failure is UpdateHttpException && failure.rateLimited)
+        assertTrue(synchronized(webRequests) { webRequests.isEmpty() })
     }
 
     @Test fun aRateLimitFallsBackToTheLatestReleasePage() {

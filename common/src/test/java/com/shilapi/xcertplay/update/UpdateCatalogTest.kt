@@ -128,6 +128,32 @@ class UpdateCatalogTest {
         ]
     """.trimIndent()
 
+    private fun forkRelease(tag: String, draft: Boolean = false, prerelease: Boolean = false, checksums: Boolean = true): String {
+        val version = tag.removePrefix("v")
+        val sums = if (checksums) {
+            """,{"name": "SHA256SUMS.txt", "browser_download_url": "$FORK/$tag/SHA256SUMS.txt"}"""
+        } else ""
+        return """{"tag_name": "$tag", "draft": $draft, "prerelease": $prerelease, "body": "- $tag notes", "assets": [""" +
+            """{"name": "DiPlay-$version-geely.apk", "browser_download_url": "$FORK/$tag/DiPlay-$version-geely.apk"}$sums]}"""
+    }
+
+    /** The rollback list: a release without its files is skipped, not the end of the list. */
+    @Test
+    fun parseAllKeepsEveryPublishedReleaseWithItsFiles() {
+        GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
+        val json = listOf(
+            forkRelease("v1.0.17", prerelease = true),
+            forkRelease("v1.0.16"),
+            forkRelease("v1.0.15", draft = true),
+            forkRelease("v1.0.14", checksums = false),
+            forkRelease("v1.0.13"),
+        ).joinToString(",", "[", "]")
+        val releases = UpdateCatalog.parseAll(json)
+        assertEquals(listOf("v1.0.16", "v1.0.13"), releases.map { it.tagName })
+        assertEquals("- v1.0.16 notes", releases.first().notes)
+        assertEquals("$FORK/v1.0.13/SHA256SUMS.txt", releases.last().checksumsUrl)
+    }
+
     @Test
     fun theForkSkipsPreReleasesAndKeepsTheNotesAboveTheLine() {
         GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")

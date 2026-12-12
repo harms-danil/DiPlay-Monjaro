@@ -20,6 +20,20 @@ import org.robolectric.annotation.Config
 class GeelyUpdatesTest {
     @After fun upstreamAgain() = GeelyUpdates.configure(null)
 
+    @Test fun olderComparesTheCarBuilds() {
+        GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
+        assertTrue(GeelyUpdates.isOlder("v1.0.16", "1.0.17-geely"))
+        assertFalse(GeelyUpdates.isOlder("v1.0.17", "1.0.17-geely"))
+        assertFalse(GeelyUpdates.isOlder("v1.0.18", "1.0.17-geely"))
+        assertTrue(GeelyUpdates.isOlder("v1.0.9", "1.0.17-geely"))
+        assertFalse(GeelyUpdates.isOlder("not a version", "1.0.17-geely"))
+        assertEquals("https://api.github.com/repos/harms-danil/DiPlay-Monjaro/releases?per_page=20",
+            GeelyUpdates.previousReleasesUrl())
+        GeelyUpdates.configure(null)
+        assertFalse(GeelyUpdates.isOlder("v1.0.16", "1.0.17-geely"))
+        assertNull(GeelyUpdates.previousReleasesUrl())
+    }
+
     @Test fun withoutARepositoryTheUpstreamSourceStays() {
         GeelyUpdates.configure("")
         assertFalse(GeelyUpdates.active)
@@ -105,14 +119,77 @@ class GeelyUpdatesTest {
         )
         val lines = script.lines()
         val install = lines.indexOfFirst {
-            it.trim().startsWith("pm install -r /data/local/tmp/diplay-update.apk")
+            "pm install -r /data/local/tmp/diplay-update.apk" in it
         }
-        val copy = lines.indexOfFirst { it.startsWith("cp '/sdcard/update/DiPlay-0.2.21-geely.2.apk' /data/local/tmp/diplay-update.apk") }
+        val named = lines.indexOfFirst { it == "a='/sdcard/update/DiPlay-0.2.21-geely.2.apk'" }
+        val copy = lines.indexOfFirst { it.startsWith("cp \"\$a\" /data/local/tmp/diplay-update.apk") }
+        assertTrue(named >= 0 && copy > named)
         val check = lines.indexOfFirst { "sha256sum /data/local/tmp/diplay-update.apk" in it && "ab".repeat(32) in it }
         assertTrue(copy >= 0 && check > copy && install > check)
         val service = lines.indexOfFirst { "com.shihab.diplay/com.shilapi.xcertplay.UsbAutoConfirmService" in it }
-        val reopen = lines.indexOfFirst { it.startsWith("am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'") }
+        val reopen = lines.indexOfFirst { "am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'" in it }
         assertTrue(install >= 0 && service > install && reopen > service)
+    }
+
+    @Test fun theRollbackScriptAllowsTheDowngradeAndTheUpdateScriptDoesNot() {
+        val apk = File("/sdcard/update/DiPlay-1.0.16-geely.apk")
+        val log = File("/sdcard/update/install.log")
+        val lines = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log, rollback = true).lines()
+        val install = lines.indexOfFirst { "pm install -r -d /data/local/tmp/diplay-update.apk" in it }
+        val check = lines.indexOfFirst { "sha256sum /data/local/tmp/diplay-update.apk" in it }
+        val service = lines.indexOfFirst { "com.shihab.diplay/com.shilapi.xcertplay.UsbAutoConfirmService" in it }
+        val reopen = lines.indexOfFirst { "am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'" in it }
+        assertTrue(check >= 0 && install > check && service > install && reopen > service)
+        val update = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log).lines()
+            .single { "pm install" in it }
+        assertFalse(update, " -d " in update)
+    }
+
+    /**
+     * `cmd` hands its output descriptors to system_server, and SELinux does not let system_server append to a file on
+     * shared storage: with the log as their output, pm, am and settings fail with "Failed transaction". Their output
+     * goes through the shell instead, which writes the log itself.
+     */
+    @Test fun theSystemServerNeverWritesTheLogFileItself() {
+        val apk = File("/sdcard/update/DiPlay-1.0.16-geely.apk")
+        val log = File("/sdcard/update/install.log")
+        for (rollback in listOf(false, true)) {
+            val lines = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log, rollback).lines()
+            val system = lines.filter { "pm install" in it || "am start" in it || "UsbAutoConfirmService" in it }
+            assertEquals(3, system.size)
+            for (line in system) {
+                assertFalse(line, "/sdcard/update/install.log" in line)
+                assertTrue(line, "$(" in line)
+            }
+        }
+    }
+
+    /**
+     * DiPlay speaks the first ADB protocol version, whose packets carry at most 4096 bytes: adbd drops a longer
+     * `shell:` request without a word, and the install never starts.
+     */
+    @Test fun theDetachedInstallFitsInOneAdbPacket() {
+        val dir = "/storage/emulated/0/Android/data/com.shihab.diplay.hudtest/files/update"
+        for (rollback in listOf(false, true)) {
+            val script = GeelyUpdates.script("com.shihab.diplay.hudtest", File("$dir/DiPlay-10.10.100-geely.12.apk"),
+                "ab".repeat(32), File("$dir/install.log"), rollback)
+            val request = "shell:" + GeelyUpdates.detached(script) + "\u0000"
+            assertTrue("${request.toByteArray().size} bytes", request.toByteArray().size <= 4096)
+        }
+    }
+
+    @Test fun aRollbackTakesOnlyAnOlderBuildOfThisPackageWithTheSameKey() {
+        val pkg = "com.shihab.diplay"
+        val key = setOf("ab".repeat(32))
+        assertNull(GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_016, key, rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.NOT_OLDER, GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_017, key, rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.NOT_OLDER, GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_018, key, rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.OTHER_SIGNER,
+            GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_016, setOf("cd".repeat(32)), rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.OTHER_PACKAGE,
+            GeelyUpdates.apkProblem(pkg, 1_000_017, key, "$pkg.hudtest", 1_000_016, key, rollback = true))
+        // The update path still refuses an older build.
+        assertEquals(GeelyUpdates.ApkProblem.NOT_NEWER, GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_016, key))
     }
 
     @Test fun onlyANewerBuildOfThisPackageWithTheSameKeyIsInstalled() {

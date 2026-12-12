@@ -4,6 +4,21 @@ import java.net.URL
 import java.net.URLConnection
 
 internal object UpdateReleaseLookup {
+    /**
+     * Up to [limit] published releases of the fork older than [installedVersion], newest first, for a rollback. Throws
+     * as the update check does; a rate limit has no web-page fallback, because a redirect names one release only.
+     */
+    fun previous(
+        installedVersion: String,
+        userAgent: String,
+        openConnection: (URL) -> URLConnection = { it.openConnection() },
+        limit: Int = 5,
+    ): List<UpdateRelease> {
+        val url = GeelyUpdates.previousReleasesUrl() ?: return emptyList()
+        val json = UpdateClient.fetchText(url, "application/vnd.github+json", userAgent, openConnection)
+        return UpdateCatalog.parseAll(json).filter { GeelyUpdates.isOlder(it.tagName, installedVersion) }.take(limit)
+    }
+
     fun latest(
         installedVersion: String,
         userAgent: String,

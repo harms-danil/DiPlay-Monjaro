@@ -1,7 +1,9 @@
 package com.shilapi.xcertplay.update
 
+import java.io.File
 import java.net.URI
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** The published release that a newer build can be downloaded from. */
 internal data class UpdateRelease(
@@ -11,6 +13,8 @@ internal data class UpdateRelease(
     val checksumsUrl: String,
     /** What is new, from the release description; empty when it has none. */
     val notes: String = "",
+    /** This release's APK kept on the head unit by [PreviousApk]: it installs without a download. */
+    val saved: File? = null,
 )
 
 internal object UpdateCatalog {
@@ -49,28 +53,45 @@ internal object UpdateCatalog {
         val releases = JSONArray(json)
         for (index in 0 until releases.length()) {
             val release = releases.optJSONObject(index) ?: continue
-            if (release.optBoolean("draft")) continue
-            if (GeelyUpdates.active && release.optBoolean("prerelease")) continue
-            val assets = release.optJSONArray("assets") ?: return null
-            var apkName = ""
-            var apkUrl = ""
-            var checksumsUrl = ""
-            for (assetIndex in 0 until assets.length()) {
-                val asset = assets.optJSONObject(assetIndex) ?: continue
-                val name = asset.optString("name")
-                val url = GeelyUpdates.assetUrl(asset)
-                // The fork's car build takes files only from its own repository's releases.
-                if (if (GeelyUpdates.active) !GeelyUpdates.isOwnAssetUrl(url) else !isDownloadUrl(url)) continue
-                if (APK_NAME.matches(name)) {
-                    apkName = name
-                    apkUrl = url
-                }
-                if (name.equals(CHECKSUMS_FILE, ignoreCase = true)) checksumsUrl = url
-            }
-            if (apkUrl.isEmpty() || checksumsUrl.isEmpty()) return null
-            return UpdateRelease(release.optString("tag_name"), apkName, apkUrl, checksumsUrl,
-                notes(release.optString("body")))
+            if (!published(release)) continue
+            return read(release)
         }
         return null
+    }
+
+    /**
+     * Every published release that carries an APK and its checksums, in GitHub's order, newest first. Unlike [parse],
+     * a release without its files is skipped: the rollback list still offers the others.
+     */
+    internal fun parseAll(json: String): List<UpdateRelease> {
+        val releases = JSONArray(json)
+        return (0 until releases.length()).mapNotNull { index ->
+            releases.optJSONObject(index)?.takeIf(::published)?.let(::read)
+        }
+    }
+
+    private fun published(release: JSONObject): Boolean =
+        !release.optBoolean("draft") && !(GeelyUpdates.active && release.optBoolean("prerelease"))
+
+    /** The release's APK and checksums, or null when it lacks either. */
+    private fun read(release: JSONObject): UpdateRelease? {
+        val assets = release.optJSONArray("assets") ?: return null
+        var apkName = ""
+        var apkUrl = ""
+        var checksumsUrl = ""
+        for (assetIndex in 0 until assets.length()) {
+            val asset = assets.optJSONObject(assetIndex) ?: continue
+            val name = asset.optString("name")
+            val url = GeelyUpdates.assetUrl(asset)
+            // The fork's car build takes files only from its own repository's releases.
+            if (if (GeelyUpdates.active) !GeelyUpdates.isOwnAssetUrl(url) else !isDownloadUrl(url)) continue
+            if (APK_NAME.matches(name)) {
+                apkName = name
+                apkUrl = url
+            }
+            if (name.equals(CHECKSUMS_FILE, ignoreCase = true)) checksumsUrl = url
+        }
+        if (apkUrl.isEmpty() || checksumsUrl.isEmpty()) return null
+        return UpdateRelease(release.optString("tag_name"), apkName, apkUrl, checksumsUrl, notes(release.optString("body")))
     }
 }
