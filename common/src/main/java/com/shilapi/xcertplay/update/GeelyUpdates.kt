@@ -56,7 +56,10 @@ internal object GeelyUpdates {
         configure(metaData?.getString(REPO_KEY))
         upstreamBase = metaData?.getString(UPSTREAM_BASE_KEY)?.takeIf { it.isNotBlank() }
         attached = true
-        if (active) reportLastInstall(context)
+        if (active) {
+            reportLastInstall(context)
+            PreviousApk.settle(context)
+        }
     }
 
     internal fun configure(repository: String?) {

@@ -3323,6 +3323,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             .setNegativeButton(getString(R.string.cancel), null).show()
     }
 
+    /** The saved copy is private to DiPlay, so there is no APK to take to a computer. */
+    private fun rollbackNeedsAdbText(release: UpdateRelease): String =
+        getString(if (release.saved != null) R.string.settings_rollback_needs_adb_saved else R.string.settings_rollback_needs_adb)
+
     private fun rollbackLabel(release: UpdateRelease): String {
         val version = GeelyUpdates.shownVersion(release.tagName.removePrefix("v"))
         return if (release.saved != null) getString(R.string.settings_rollback_saved, version) else version
@@ -3548,12 +3552,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val rollback = rollbackRelease
         updateInstallWorker(Runnable {
             val problem = GeelyUpdates.apkProblem(applicationContext, file, rollback != null)
-            // The installed version is copied aside first; the copy is kept only once the install goes ahead.
+            // The installed version is copied aside first; DiPlay keeps the copy when it starts on another version.
             val copy = if (problem == null) PreviousApk.prepare(applicationContext) else null
             val started = problem == null && GeelyUpdates.installQuietly(applicationContext, file, rollback != null)
-            if (copy != null) {
-                if (PreviousApk.keepAfter(started, rollback != null)) PreviousApk.keep(copy) else PreviousApk.discard(copy)
-            }
+            // A rollback that adbd did not start ends here; an update goes on in the system installer.
+            if (copy != null && !started && rollback != null) PreviousApk.discard(copy)
             runOnUiThread {
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 if (problem != null) {
@@ -3570,7 +3573,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 if (!started && rollback != null) {
                     // The system installer cannot put an older build over a newer one.
                     UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "rollback ${rollback.tagName} needs adb")
-                    updateMessage = getString(R.string.settings_rollback_needs_adb)
+                    updateMessage = rollbackNeedsAdbText(rollback)
                     render()
                     return@runOnUiThread
                 }

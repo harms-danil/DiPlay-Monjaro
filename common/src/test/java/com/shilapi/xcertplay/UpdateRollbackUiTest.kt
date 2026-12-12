@@ -147,6 +147,16 @@ class UpdateRollbackUiTest {
         assertFalse(shown(screen, screen.getString(R.string.settings_rollback_download, "v1.0.17")))
     }
 
+    /** The saved copy is private to DiPlay: there is no APK for the driver to take to a computer. */
+    @Test fun withoutAdbTheSavedCopyAsksOnlyForAdb() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        val saved = release("v1.0.17").copy(saved = File("DiPlay-1.0.17-geely.apk"))
+        fun text(release: UpdateRelease) =
+            ReflectionHelpers.callInstanceMethod<String>(screen, "rollbackNeedsAdbText", ClassParameter(UpdateRelease::class.java, release))
+        assertEquals(screen.getString(R.string.settings_rollback_needs_adb_saved), text(saved))
+        assertEquals(screen.getString(R.string.settings_rollback_needs_adb), text(release("v1.0.16")))
+    }
+
     private fun found(screen: DiPlayActivity, releases: List<UpdateRelease>) =
         ReflectionHelpers.callInstanceMethod<Unit>(screen, "previousVersionsFound", ClassParameter(List::class.java, releases))
 

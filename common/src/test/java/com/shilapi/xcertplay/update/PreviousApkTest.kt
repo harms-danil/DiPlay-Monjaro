@@ -4,9 +4,7 @@ import java.io.File
 import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -29,16 +27,27 @@ class PreviousApkTest {
 
     @After fun upstreamAgain() = GeelyUpdates.configure(null)
 
-    @Test fun aPreparedCopyIsKeptUnderItsVersionAndReplacesTheOldOne() {
+    @Test fun aCopyIsKeptOnceTheInstalledVersionChanged() {
         File(directory, "DiPlay-1.0.16-geely.apk").writeText("A")
-        val prepared = PreviousApk.prepare(source("B"), null, "1.0.17-geely", directory)!!
-        assertTrue(PreviousApk.keep(prepared))
+        PreviousApk.prepare(source("B"), null, "1.0.17-geely", directory)!!
+        assertEquals("DiPlay-1.0.16-geely.apk", PreviousApk.saved(directory, "1.0.18-geely")!!.apkName)
+        PreviousApk.settle(directory, "1.0.18-geely")
         assertEquals(listOf("DiPlay-1.0.17-geely.apk"), names())
         assertEquals("B", File(directory, "DiPlay-1.0.17-geely.apk").readText())
     }
 
+    /** pm can refuse after adbd started the install: the copy the driver was rolling back to must outlive that. */
+    @Test fun aFailedInstallKeepsTheOldCopy() {
+        File(directory, "DiPlay-1.0.17-geely.apk").writeText("A")
+        PreviousApk.prepare(source("B"), null, "1.0.18-geely", directory)!!
+        PreviousApk.settle(directory, "1.0.18-geely")
+        assertEquals(listOf("DiPlay-1.0.17-geely.apk"), names())
+        assertEquals("A", File(directory, "DiPlay-1.0.17-geely.apk").readText())
+    }
+
     @Test fun aDiscardedCopyLeavesTheKeptOne() {
-        PreviousApk.keep(PreviousApk.prepare(source("A"), null, "1.0.16-geely", directory)!!)
+        PreviousApk.prepare(source("A"), null, "1.0.16-geely", directory)!!
+        PreviousApk.settle(directory, "1.0.17-geely")
         PreviousApk.discard(PreviousApk.prepare(source("B"), null, "1.0.17-geely", directory)!!)
         assertEquals(listOf("DiPlay-1.0.16-geely.apk"), names())
         assertEquals("A", File(directory, "DiPlay-1.0.16-geely.apk").readText())
@@ -55,7 +64,10 @@ class PreviousApkTest {
         File(directory, "DiPlay-1.0.16-geely.apk.part").writeText("half")
         assertNull(PreviousApk.saved(directory, "1.0.18-geely"))
         PreviousApk.prepare(source("B"), null, "1.0.17-geely", directory)
-        assertEquals(listOf("DiPlay-1.0.17-geely.apk.part"), names())
+        assertEquals(listOf("DiPlay-1.0.17-geely.apk.next"), names())
+        File(directory, "DiPlay-1.0.15-geely.apk.part").writeText("half")
+        PreviousApk.settle(directory, "1.0.18-geely")
+        assertEquals(listOf("DiPlay-1.0.17-geely.apk"), names())
     }
 
     @Test fun theSavedCopyIsOfferedOnlyWhenOlder() {
@@ -66,13 +78,6 @@ class PreviousApkTest {
         assertNull(PreviousApk.saved(directory, "1.0.17-geely"))
         GeelyUpdates.configure(null)
         assertNull(PreviousApk.saved(directory, "1.0.18-geely"))
-    }
-
-    /** A rollback that cannot start must not cost the copy it needed; the system installer takes over an update. */
-    @Test fun theRollbackKeepsTheCopyOnlyWhenTheInstallStarts() {
-        assertTrue(PreviousApk.keepAfter(started = true, rollback = true))
-        assertFalse(PreviousApk.keepAfter(started = false, rollback = true))
-        assertTrue(PreviousApk.keepAfter(started = false, rollback = false))
     }
 
     @Test fun theSameReleaseOnlineKeepsItsNotesAndTheCopy() {
@@ -88,6 +93,13 @@ class PreviousApkTest {
         val online = listOf("v1.0.18", "v1.0.16", "v1.0.15", "v1.0.14", "v1.0.13").map(::online)
         val offered = PreviousApk.offer(saved("1.0.17"), Result.success(online)).getOrThrow()
         assertEquals(listOf("v1.0.18", "v1.0.17", "v1.0.16", "v1.0.15", "v1.0.14"), offered.map { it.tagName })
+    }
+
+    /** The version the driver actually came from stays in a full list; the oldest one from GitHub makes room. */
+    @Test fun theCopyStaysInAFullListInsteadOfTheOldestOnlineVersion() {
+        val online = listOf("v1.0.15", "v1.0.14", "v1.0.13", "v1.0.12", "v1.0.11").map(::online)
+        val offered = PreviousApk.offer(saved("1.0.10"), Result.success(online)).getOrThrow()
+        assertEquals(listOf("v1.0.15", "v1.0.14", "v1.0.13", "v1.0.12", "v1.0.10"), offered.map { it.tagName })
     }
 
     @Test fun withoutTheInternetTheCopyIsTheList() {
