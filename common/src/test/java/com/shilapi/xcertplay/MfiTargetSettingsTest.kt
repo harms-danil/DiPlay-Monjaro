@@ -52,7 +52,7 @@ class MfiTargetSettingsTest {
         assertEquals("${activity.getString(R.string.mfi_certificate_signing_target)} · ${activity.getString(R.string.usb_ch341)}",
             targetButton().text.toString())
         assertTrue(views(page).filterIsInstance<TextView>().any {
-            it.text == activity.getString(R.string.settings_mfi_target_description)
+            it.text == activity.getString(R.string.settings_mfi_target_short)
         })
 
         targetButton().performClick()

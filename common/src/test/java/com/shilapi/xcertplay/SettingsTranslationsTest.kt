@@ -22,6 +22,14 @@ class SettingsTranslationsTest {
         }
     }
 
+    @Test fun everyShortDescriptionIsShortInEveryLanguage() {
+        val folders = listOf(File(res, "values")) + res.listFiles { file -> file.name.matches(Regex("values-[a-z]{2}")) }!!
+        for (folder in folders) {
+            val long = strings(folder).filter { (name, text) -> name.startsWith("settings_") && name.endsWith("_short") && text.length > 100 }
+            assertEquals(folder.name, emptyMap<String, String>(), long)
+        }
+    }
+
     private fun placeholders(text: String) = placeholder.findAll(text).map { it.value }.toSet()
 
     private fun strings(folder: File): Map<String, String> = folder.listFiles { file -> file.extension == "xml" }!!

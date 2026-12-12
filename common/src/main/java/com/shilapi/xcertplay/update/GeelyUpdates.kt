@@ -69,6 +69,9 @@ internal object GeelyUpdates {
     fun releasesUrl(): String =
         repo?.let { "https://api.github.com/repos/$it/releases?per_page=10" } ?: UpdateClient.RELEASES_URL
 
+    /** The version the driver reads: the car build's `-geely` only tells updates and diagnostics which build runs. */
+    fun shownVersion(versionName: String): String = versionName.removeSuffix(CAR_BUILD)
+
     /** GitHub's web page that redirects to the newest published release that is not a pre-release. */
     fun latestPageUrl(): String? = repo?.let { "https://github.com/$it/releases/latest" }
 

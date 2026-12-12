@@ -81,10 +81,10 @@
     <string name="status_attaching_ncm">Attaching NCM/AirPlay network</string>
     <string name="status_failed">Failed: %1$s</string>
     <string name="msg_car_hotspot_off">The car hotspot “%1$s” is off. Turn it on in the car settings before connecting.</string>
-    <string name="home_public_preview">PUBLIC PREVIEW\u0020·\u0020%1$s</string>
+    <string name="home_version">VERSION\u0020%1$s</string>
     <string name="choose_iphone_prefix">Choose iPhone ·\u0020</string>
     <string name="audio_saved_value">Saved: %1$d</string>
-    <string name="about_public_preview_prefix">Public preview\u0020·\u0020%1$s</string>
+    <string name="about_version">Version\u0020%1$s</string>
     <string name="msg_car_hotspot_connect">DiPlay connects through the car hotspot “%1$s”. Turn it on in the car settings, then connect.</string>
     <string name="edit_saved_hotspot_prefix">Edit saved hotspot ·\u0020</string>
     <string name="cluster_adb_multi_device">If ADB lists several devices, use adb -s &lt;car-device-ID&gt; shell appops set %1$s GET_USAGE_STATS allow. Find the ID with adb devices.</string>
@@ -115,7 +115,7 @@
     <string name="allow_nearby_devices_so_diplay_can_connect_to_your_paired">Allow Nearby devices so DiPlay can connect to your paired iPhone.</string>
     <string name="allow_precise_location_for_diplay_in_the_head_unit_s_app_p">Allow precise Location for DiPlay in the head unit’s app permissions.</string>
     <string name="allow_the_connection_permission_to_continue">Allow the connection permission to continue</string>
-    <string name="an_independent_carplay_receiver_for_android_head_units_wir">An independent CarPlay receiver for Android head units. Wired and wireless connections run on the head unit, with local authentication. A standard iPhone can connect without a jailbreak, Mac, dongle or sign-in.\n\nThis preview uses an experimental accessory identity. Compatibility with every iPhone and head unit is still being tested. It is not an Apple-certified product.</string>
+    <string name="an_independent_carplay_receiver_for_android_head_units_wir">An independent CarPlay receiver for Android head units. Wired and wireless connections run on the head unit, with local authentication. A standard iPhone can connect without a jailbreak, Mac, dongle or sign-in.\n\nDiPlay uses an experimental accessory identity. Compatibility with every iPhone and head unit is still being tested. It is not an Apple-certified product.</string>
     <string name="android_9_compatibility">Android 9 compatibility</string>
     <string name="app_permissions">App permissions</string>
     <string name="app_settings">App settings</string>
@@ -1103,7 +1103,7 @@
     <string name="settings_hotspot_block_forwarding_description">The iPhone uses its cellular data, not the car. Applies at the next connection.</string>
     <string name="settings_hotspot_block_forwarding_details">For a car that also joins the iPhone\'s hotspot. Otherwise the iPhone\'s internet can loop through the car and back, and the iPhone loses it. After the car hotspot starts, DiPlay stops the car from passing on what its hotspot sends, so the iPhone uses its cellular data. CarPlay is not affected. Needs ADB access and root on the head unit. Turn it off when the car shares its own modem\'s internet with the iPhone.</string>
     <string name="settings_hotspot_rejoin_wifi">Reconnect the car to the iPhone\'s hotspot</string>
-    <string name="settings_hotspot_rejoin_wifi_description">Brings the car\'s Wi-Fi back to the iPhone after the car hotspot starts. Applies at the next connection.</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Brings the car\'s Wi-Fi back to the iPhone after the hotspot starts. From the next connection.</string>
     <string name="settings_hotspot_rejoin_wifi_details">If starting the car hotspot turns off the car\'s Wi-Fi, DiPlay turns it back on and waits for it to join its saved network, the iPhone\'s hotspot. Then it pauses the Wi-Fi search so the music does not stutter.</string>
     <string name="settings_more_details">More details</string>
     <string name="settings_wifi_single_channel_title">One Wi-Fi channel for the car hotspot (experimental)</string>

@@ -836,6 +836,24 @@ class AdaptiveSettingsUiTest {
         }
     }
 
+    // A switch shows one short line; a longer explanation opens from its "i" button.
+    @Test fun everySwitchDescriptionStaysShort() {
+        AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
+        val screen = openSettings()
+        val long = mutableListOf<String>()
+        for (category in SettingsCategory.entries) {
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSettingsCategory",
+                ReflectionHelpers.ClassParameter(SettingsCategory::class.java, category))
+            for (switch in descendants(screen.window.decorView).filterIsInstance<Switch>()) {
+                // Card rows only: a text column with the title and its description, then the switch.
+                val column = (switch.parent as? LinearLayout)?.getChildAt(0) as? LinearLayout ?: continue
+                val description = (column.getChildAt(1) as? TextView)?.text?.toString() ?: continue
+                if (description.length > SHORT_DESCRIPTION_LIMIT) long += "${category.name}: $description"
+            }
+        }
+        assertEquals(emptyList<String>(), long)
+    }
+
     @Test
     @Config(qualifiers = "en-w1000dp-h700dp")
     fun theExperimentsPageCountsWhatIsOnAndTurnsItAllOff() {
@@ -1054,9 +1072,12 @@ class AdaptiveSettingsUiTest {
         val decoderName = "OMX.MTK.VIDEO.DECODER.HEVC"
         screen.selectedMtkDecoderName = { decoderName }
         ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
-        assertTrue(texts(screen).any {
-            it.text == screen.getString(R.string.settings_mtk_decoder_tuning_description, decoderName)
-        })
+        val summary = texts(screen).single { it.text == screen.getString(R.string.settings_mtk_decoder_tuning_short) }
+        // The decoder's name is in the longer explanation behind the row's "i" button.
+        descendants(summary.parent.parent as View).filterIsInstance<android.widget.ImageButton>().single().performClick()
+        assertEquals(screen.getString(R.string.settings_mtk_decoder_tuning_description, decoderName),
+            shadowOf(ShadowAlertDialog.getLatestAlertDialog()).message.toString())
+        ShadowAlertDialog.getLatestAlertDialog().dismiss()
 
         val session = mock(CarPlayController::class.java)
         CarPlayBackgroundSession.store(session, mock(AndroidMediaSink::class.java), 800, 480, Any(),
@@ -1444,5 +1465,10 @@ class AdaptiveSettingsUiTest {
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(descendants(view.getChildAt(index)))
+    }
+
+    private companion object {
+        /** About two lines on a narrow window; [SettingsTranslationsTest] holds the short strings to it too. */
+        const val SHORT_DESCRIPTION_LIMIT = 100
     }
 }

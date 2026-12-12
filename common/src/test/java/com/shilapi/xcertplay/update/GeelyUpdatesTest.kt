@@ -34,6 +34,13 @@ class GeelyUpdatesTest {
         assertFalse(GeelyUpdates.active)
     }
 
+    /** The driver reads 1.0.14; the package keeps -geely for updates and diagnostics. A test build keeps its suffix. */
+    @Test fun theShownVersionDropsOnlyTheCarBuildSuffix() {
+        assertEquals("1.0.14", GeelyUpdates.shownVersion("1.0.14-geely"))
+        assertEquals("1.0.14", GeelyUpdates.shownVersion("1.0.14"))
+        assertEquals("0.2.22-hud-test", GeelyUpdates.shownVersion("0.2.22-hud-test"))
+    }
+
     @Test fun thePublicRepositoryIsAskedWithoutAToken() {
         GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
         assertEquals("https://api.github.com/repos/harms-danil/DiPlay-Monjaro/releases?per_page=10", GeelyUpdates.releasesUrl())

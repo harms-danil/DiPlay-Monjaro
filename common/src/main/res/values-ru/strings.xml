@@ -81,10 +81,10 @@
     <string name="status_attaching_ncm">Подключение сети NCM/AirPlay</string>
     <string name="status_failed">Ошибка: %1$s</string>
     <string name="msg_car_hotspot_off">Точка доступа автомобиля «%1$s» выключена. Включите её в настройках автомобиля перед подключением.</string>
-    <string name="home_public_preview">ОТКРЫТАЯ ПРЕДВАРИТЕЛЬНАЯ ВЕРСИЯ\u0020·\u0020%1$s</string>
+    <string name="home_version">ВЕРСИЯ\u0020%1$s</string>
     <string name="choose_iphone_prefix">Выбрать iPhone ·\u0020</string>
     <string name="audio_saved_value">Сохранено: %1$d</string>
-    <string name="about_public_preview_prefix">Предварительная версия\u0020·\u0020%1$s</string>
+    <string name="about_version">Версия\u0020%1$s</string>
     <string name="msg_car_hotspot_connect">DiPlay подключается через точку доступа автомобиля «%1$s». Включите её в настройках автомобиля и подключитесь.</string>
     <string name="edit_saved_hotspot_prefix">Изменить сохранённую точку доступа ·\u0020</string>
     <string name="cluster_adb_multi_device">Если ADB перечисляет несколько устройств, используйте adb -s &lt;car-device-ID&gt; shell appops set %1$s GET_USAGE_STATS allow. Узнать ID можно командой adb devices.</string>
@@ -113,7 +113,7 @@
     <string name="allow_nearby_devices_so_diplay_can_connect_to_your_paired">Разрешите «Рядом находящиеся устройства», чтобы DiPlay мог подключиться к вашему связанному iPhone.</string>
     <string name="allow_precise_location_for_diplay_in_the_head_unit_s_app_p">Разрешите точное «Местоположение» для DiPlay в разрешениях приложения головного устройства.</string>
     <string name="allow_the_connection_permission_to_continue">Разрешите подключение, чтобы продолжить</string>
-    <string name="an_independent_carplay_receiver_for_android_head_units_wir">Независимый приёмник CarPlay для головных устройств Android. Проводные и беспроводные подключения работают на головном устройстве с локальной аутентификацией. Обычный iPhone может подключиться без джейлбрейка, Mac, переходника или входа в учётную запись.\n\nВ этой предварительной версии используется экспериментальная аксессуарная идентичность. Совместимость со всеми iPhone и головными устройствами ещё тестируется. Продукт не сертифицирован Apple.</string>
+    <string name="an_independent_carplay_receiver_for_android_head_units_wir">Независимый приёмник CarPlay для головных устройств Android. Проводные и беспроводные подключения работают на головном устройстве с локальной аутентификацией. Обычный iPhone может подключиться без джейлбрейка, Mac, переходника или входа в учётную запись.\n\nDiPlay использует экспериментальную аксессуарную идентичность. Совместимость со всеми iPhone и головными устройствами ещё тестируется. Продукт не сертифицирован Apple.</string>
     <string name="android_9_compatibility">Совместимость с Android 9</string>
     <string name="app_permissions">Разрешения приложения</string>
     <string name="app_settings">Настройки приложения</string>
@@ -1002,7 +1002,7 @@
     <string name="settings_hotspot_block_forwarding_description">iPhone берёт интернет из сотовой сети, а не через машину. Применяется при следующем подключении.</string>
     <string name="settings_hotspot_block_forwarding_details">Для машины, которая сама подключается к точке доступа iPhone. Иначе интернет iPhone может пойти по кругу через машину и обратно, и iPhone его теряет. После запуска точки доступа машины DiPlay запрещает машине пересылать трафик с её точки доступа, поэтому iPhone пользуется сотовой сетью. На CarPlay не влияет. Нужны доступ ADB и root на головном устройстве. Выключите, если машина раздаёт на iPhone интернет со своего модема.</string>
     <string name="settings_hotspot_rejoin_wifi">Переподключать машину к точке доступа iPhone</string>
-    <string name="settings_hotspot_rejoin_wifi_description">Возвращает Wi-Fi машины к iPhone после запуска её точки доступа. Применяется при следующем подключении.</string>
+    <string name="settings_hotspot_rejoin_wifi_description">Возвращает Wi-Fi машины к iPhone после запуска точки доступа. Со следующего подключения.</string>
     <string name="settings_hotspot_rejoin_wifi_details">Если запуск точки доступа машины выключает Wi-Fi машины, DiPlay включает его снова и ждёт подключения к сохранённой сети — точке доступа iPhone. Затем приостанавливает поиск Wi-Fi, чтобы музыка не заикалась.</string>
     <string name="settings_more_details">Подробнее</string>
     <string name="settings_wifi_single_channel_title">Один канал Wi-Fi для точки доступа (экспериментально)</string>

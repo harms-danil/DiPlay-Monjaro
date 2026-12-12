@@ -13,7 +13,9 @@ internal class HotspotJoinControls(private val activity: Activity, private val s
     private val backend: Backend = AndroidBackend(activity), private val beforeAction: () -> Unit = {},
     private val labelFactory: (String) -> TextView = { TextView(activity).apply { text = it; textSize = 15f } },
     private val buttonFactory: (String, () -> Unit) -> Button = { title, click ->
-        Button(activity).apply { text = title; setOnClickListener { click() } } }) {
+        Button(activity).apply { text = title; setOnClickListener { click() } } },
+    /** Shows a short line with the full explanation behind an "i" button; without it the full text shows. */
+    private val noteFactory: ((short: String, details: String) -> android.view.View)? = null) {
     interface Backend {
         fun run(action: HotspotJoinRepair.Action, token: String?): HotspotJoinRepair.Result
         fun execute(block: () -> Unit)
@@ -53,7 +55,10 @@ internal class HotspotJoinControls(private val activity: Activity, private val s
         fun button(id: Int, action: () -> Unit) { view.addView(buttonFactory(activity.getString(id), action)
             .apply { isEnabled = !busy }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
         text(R.string.hotspot_join_title)
-        text(R.string.hotspot_join_description)
+        val note = noteFactory
+        if (note == null) text(R.string.hotspot_join_description)
+        else view.addView(note(activity.getString(R.string.settings_hotspot_join_short),
+            activity.getString(R.string.hotspot_join_description)).apply { setPadding(0, 0, 0, dp(12)) })
         if (busy) text(R.string.hotspot_join_working) else result?.let { text(message(it.code)) }
         button(R.string.hotspot_join_check) { run(HotspotJoinRepair.Action.CHECK) }
         if (result?.code == HotspotJoinRepair.Code.READY)

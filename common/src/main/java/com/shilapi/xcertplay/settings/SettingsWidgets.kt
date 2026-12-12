@@ -157,18 +157,9 @@ object SettingsWidgets {
             textCol.addView(descView)
             row.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (onDetails != null) {
-                // As tall as the switch row's minimum, and round: the radius follows the height.
-                val size = theme.dp(context, 56)
-                val info = android.widget.ImageButton(context).apply {
-                    setImageResource(R.drawable.ic_dp_about)
-                    imageTintList = ColorStateList.valueOf(theme.textSecondary)
-                    scaleType = android.widget.ImageView.ScaleType.CENTER
-                    background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(theme.ripple), null,
-                        GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
-                    this.contentDescription = detailsDescription
-                    setOnClickListener { onDetails() }
-                }
-                row.addView(info, LinearLayout.LayoutParams(size, size).apply { marginEnd = theme.dp(context, 8) })
+                val size = detailsButtonSize(context, theme)
+                row.addView(createDetailsButton(context, theme, detailsDescription, onDetails),
+                    LinearLayout.LayoutParams(size, size).apply { marginEnd = theme.dp(context, 8) })
             }
             row.addView(switch)
             // The whole row is the target; the switch stays out of the focus order so D-pad stops once.
@@ -198,6 +189,21 @@ object SettingsWidgets {
 
         return SwitchRowResult(row, switch)
     }
+
+    /** As tall as a switch row's minimum, and round: the radius follows the height. */
+    fun detailsButtonSize(context: Context, theme: SettingsTheme): Int = theme.dp(context, 56)
+
+    /** The "i" button that opens a longer explanation, on a switch row or after a short note. */
+    fun createDetailsButton(context: Context, theme: SettingsTheme, description: String, onClick: () -> Unit) =
+        android.widget.ImageButton(context).apply {
+            setImageResource(R.drawable.ic_dp_about)
+            imageTintList = ColorStateList.valueOf(theme.textSecondary)
+            scaleType = android.widget.ImageView.ScaleType.CENTER
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(theme.ripple), null,
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
+            contentDescription = description
+            setOnClickListener { onClick() }
+        }
 
     fun <T> createChoiceRow(
         context: Context,
