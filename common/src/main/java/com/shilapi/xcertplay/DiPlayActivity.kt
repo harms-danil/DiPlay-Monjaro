@@ -2439,6 +2439,35 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, dp(6))
         })
         card.addView(button(getString(R.string.boot_start_repair), false) { repairBootStart() }, matchButton(6, 56))
+        earlyStartControls(card)
+    }
+
+    /** exp early_start: the switch and, while it is on without notification access, how to give that access. */
+    private fun earlyStartControls(card: LinearLayout) {
+        experimentToggle(card, ExperimentKeys.EARLY_START, getString(R.string.settings_early_start_short),
+            details = getString(R.string.settings_early_start_description)) { on ->
+            EarlyStart.setEnabled(this, on)
+            if (on && !EarlyStart.hasAccess(this)) openNotificationAccess()
+            render()
+        } ?: return
+        if (!EarlyStart.enabled(this) || EarlyStart.hasAccess(this)) return
+        if (notificationAccessIntent().resolveActivity(packageManager) != null) {
+            card.addView(button(getString(R.string.settings_early_start_open_access), false) { openNotificationAccess() },
+                matchButton(6, 56))
+        } else {
+            card.addView(label(getString(R.string.settings_early_start_adb, EarlyStart.listener(this).flattenToString()),
+                14, MUTED).apply {
+                setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
+                setTextIsSelectable(true)
+            })
+        }
+    }
+
+    private fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+    private fun openNotificationAccess() {
+        runCatching { startActivity(notificationAccessIntent()) }
+            .onFailure { ExperimentLog.event(this, ExperimentKeys.EARLY_START, "refused: no notification access screen") }
     }
 
     /** exp hotspot_root_read: the switch, and what the last read found. */

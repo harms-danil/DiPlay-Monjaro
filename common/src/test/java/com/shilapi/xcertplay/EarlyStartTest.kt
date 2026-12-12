@@ -1,0 +1,81 @@
+package com.shilapi.xcertplay
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.provider.Settings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class EarlyStartTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+
+    @Before fun reset() {
+        app.getSharedPreferences("diplay_early_start", Context.MODE_PRIVATE).edit().clear().commit()
+        AirPlayPersistence.saveAutoStartOnBoot(app, false)
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 7)
+    }
+
+    @Test fun launchesOnlyWithBothSwitchesInsideTheWindow() {
+        assertTrue(EarlyStart.shouldLaunch(enabled = true, autoStart = true, sinceBootMillis = 20_000, launchedThisBoot = false))
+        assertFalse(EarlyStart.shouldLaunch(enabled = false, autoStart = true, sinceBootMillis = 20_000, launchedThisBoot = false))
+        assertFalse(EarlyStart.shouldLaunch(enabled = true, autoStart = false, sinceBootMillis = 20_000, launchedThisBoot = false))
+        assertTrue(EarlyStart.shouldLaunch(enabled = true, autoStart = true, sinceBootMillis = 180_000, launchedThisBoot = false))
+        assertFalse(EarlyStart.shouldLaunch(enabled = true, autoStart = true, sinceBootMillis = 180_001, launchedThisBoot = false))
+        assertFalse(EarlyStart.shouldLaunch(enabled = true, autoStart = true, sinceBootMillis = 20_000, launchedThisBoot = true))
+    }
+
+    @Test fun bootIdChangesWithBootCount() {
+        assertEquals("count:7", EarlyStart.bootId(app))
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 8)
+        assertEquals("count:8", EarlyStart.bootId(app))
+    }
+
+    @Test fun aLaunchIsRememberedForThisBootOnly() {
+        assertFalse(EarlyStart.launchedThisBoot(app))
+        EarlyStart.markLaunched(app)
+        assertTrue(EarlyStart.launchedThisBoot(app))
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 8)
+        assertFalse(EarlyStart.launchedThisBoot(app))
+    }
+
+    @Test fun withoutABootCountTheBootTimeIsUsed() {
+        Settings.Global.putString(app.contentResolver, Settings.Global.BOOT_COUNT, null)
+        val id = EarlyStart.bootId(app)
+        assertTrue(id, id.startsWith("boot:"))
+        assertNotEquals("count:7", id)
+    }
+
+    @Test fun bootReceiverSkipsAfterAnEarlyLaunch() {
+        AirPlayPersistence.saveAutoStartOnBoot(app, true)
+        EarlyStart.setEnabled(app, true)
+        EarlyStart.markLaunched(app)
+        assertFalse(bootLaunches())
+    }
+
+    @Test fun bootReceiverStillLaunchesWhenTheEarlyStartDidNot() {
+        AirPlayPersistence.saveAutoStartOnBoot(app, true)
+        EarlyStart.setEnabled(app, true)
+        assertTrue(bootLaunches())
+    }
+
+    private fun bootLaunches(): Boolean {
+        var launched = false
+        val context = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent) { launched = true }
+            override fun getApplicationContext(): Context = this
+        }
+        BootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        return launched
+    }
+}

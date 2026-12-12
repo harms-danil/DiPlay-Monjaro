@@ -1080,4 +1080,10 @@
     <string name="wireless_startup_retries_exhausted">Автоматические повторы остановлены. Проверьте подключение и повторите вручную.</string>
     <string name="retry_carplay_connection">Повторить подключение</string>
     <string name="auto_grant_incomplete">Настройка проверила не все запрошенные разрешения. Посмотрите состояние каждого ниже: включите ADB по сети и повторите или настройте вручную. Уже выданные разрешения сохраняются.</string>
+    <string name="settings_early_start_title">Ранний запуск (экспериментально)</string>
+    <string name="settings_early_start_short">DiPlay запускается сразу после загрузки магнитолы</string>
+    <string name="settings_early_start_description">Приложение с доступом к уведомлениям Android запускает раньше, чем рассылает обычный сигнал о загрузке магнитолы, поэтому CarPlay готов быстрее. Дайте DiPlay доступ к уведомлениям: он их не читает, а только запускается. Работает вместе с «Автозапуск при загрузке».</string>
+    <string name="settings_early_start_open_access">Дать доступ к уведомлениям</string>
+    <string name="settings_early_start_adb">На этой магнитоле нет экрана доступа к уведомлениям. Дайте его через ADB: adb shell cmd notification allow_listener %1$s</string>
+    <string name="settings_early_start_listener_label">DiPlay: ранний запуск</string>
 </resources>

@@ -12,6 +12,7 @@ object ExperimentKeys {
     const val MCONFIG_COMMANDS = "mconfig_commands"
     const val WIFI_SINGLE_CHANNEL = "wifi_single_channel"
     const val BOOT_REPAIR = "boot_repair"
+    const val EARLY_START = "early_start"
     const val HARMAN_FULLSCREEN = "harman_fullscreen"
     const val SAME_TASK = "same_task"
     const val SIDE_PANEL = "side_panel"

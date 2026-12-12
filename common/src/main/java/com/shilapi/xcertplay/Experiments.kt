@@ -72,6 +72,8 @@ internal object Experiments {
         Experiment(Key.WIFI_SINGLE_CHANNEL, R.string.settings_wifi_single_channel_title, ExperimentGroup.CONNECTION,
             state = null),
         Experiment(Key.BOOT_REPAIR, R.string.boot_start_repair, ExperimentGroup.CONNECTION, state = null),
+        switch(Key.EARLY_START, R.string.settings_early_start_title, ExperimentGroup.CONNECTION,
+            EarlyStart::enabled, EarlyStart::setEnabled),
 
         switch(Key.SCREEN_GESTURES, R.string.settings_screen_gestures_title, ExperimentGroup.DISPLAY,
             ScreenGestureSettings::enabled, ScreenGestureSettings::setEnabled),
