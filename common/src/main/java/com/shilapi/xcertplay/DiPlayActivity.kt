@@ -2561,12 +2561,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** The dashboard experiments: the CarPlay map on the cluster with its own settings. */
     private fun dashboardExperiments(card: LinearLayout) {
+        // Only the Geely cluster, whose stream is the whole panel.
         val clusterDisplay = ClusterMapPresentation.findDisplay(this)
-        val clusterSize = clusterDisplay?.let { ClusterMapPresentation.sizeOf(it) }
-        // A cluster whose stream is the whole panel: the safe area describes what the cluster
-        // keeps visible, so the scale presets and the BYD small/full-navi stream pause do not apply.
-        val fullPanelCluster = clusterDisplay != null && clusterSize != null &&
-            GeelyClusterDisplay.supported() && GeelyClusterDisplay.matches(clusterDisplay, clusterSize.x, clusterSize.y)
         val clusterMapEnabled = AirPlayPersistence.loadClusterMapEnabled(this)
         // Without a cluster display the map goes to a card on the centre screen instead.
         val onCluster = clusterDisplay != null
@@ -2617,8 +2613,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
             }
             if (clusterDisplay != null) {
-                if (fullPanelCluster) clusterSafeAreaControls(card)
-                val sizes = CarPlayClusterDisplay.scalePresets
+                // The safe area describes what the cluster keeps visible.
+                clusterSafeAreaControls(card)
                 val contents = CarPlayClusterDisplay.Content.entries
                 val content = AirPlayPersistence.loadClusterContent(this)
                 val customCard = CarPlayClusterDisplay.usesCustomTurnCard(content)
@@ -2685,14 +2681,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         getString(R.string.turn_card_overlay_note), 14))
                 }
                 val turnCard = officialCardOnly
-                if (!fullPanelCluster) {
-                    choice(card, getString(if (turnCard) R.string.turn_card_size else R.string.cluster_map_size),
-                        listOf(getString(R.string.cluster_size_standard), getString(R.string.cluster_size_larger), getString(R.string.cluster_size_largest), getString(R.string.cluster_size_smallest)),
-                        sizes.indexOf(AirPlayPersistence.loadClusterMapScalePercent(this)).coerceAtLeast(0)) {
-                        AirPlayPersistence.saveClusterMapScalePercent(this, sizes[it])
-                    }
-                }
-                if (!fullPanelCluster || AirPlayPersistence.loadClusterSafeAreaRect(this) == null) {
+                if (AirPlayPersistence.loadClusterSafeAreaRect(this) == null) {
                     card.addView(overlaySliderRow(
                         getString(if (turnCard) R.string.turn_card_horizontal else R.string.car_marker_horizontal),
                         CarPlayClusterDisplay.markerXPercents,
@@ -2713,72 +2702,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         render()
                         markReconnectNeeded()
                     }, matchButton(10, 56))
-                    choice(card, getString(R.string.cluster_small_window_marker), listOf(
-                        getString(R.string.cluster_small_window_off),
-                        getString(R.string.cluster_small_window_on),
-                    ), AirPlayPersistence.loadClusterSmallWindowMode(this)) {
-                        AirPlayPersistence.saveClusterSmallWindowMode(this, it)
-                        render()
-                        markReconnectNeeded()
-                    }
-                    card.addView(detailedNote(getString(R.string.settings_cluster_small_window_marker_short),
-                        getString(R.string.cluster_small_window_marker_description), 14).apply {
-                        setPadding(0, dp(8), 0, dp(6))
-                    })
-                    if (AirPlayPersistence.loadClusterSmallWindowMode(this) != 0) {
-                        card.addView(overlaySliderRow(
-                            getString(R.string.cluster_small_window_horizontal),
-                            CarPlayClusterDisplay.markerXPercents,
-                            AirPlayPersistence.loadClusterSmallWindowMarkerXPercent(this),
-                        ) { it -> overlayOffsetLabel(it, getString(R.string.marker_left), getString(R.string.marker_right), 50) }
-                            .also { it.onSave = { v -> AirPlayPersistence.saveClusterSmallWindowMarkerXPercent(this, v) } }
-                            .also { it.onCommit = { markReconnectNeeded() } })
-                        card.addView(overlaySliderRow(
-                            getString(R.string.cluster_small_window_vertical),
-                            CarPlayClusterDisplay.markerYPercents,
-                            AirPlayPersistence.loadClusterSmallWindowMarkerYPercent(this),
-                        ) { it -> overlayOffsetLabel(it, getString(R.string.marker_up), getString(R.string.marker_down), 45) }
-                            .also { it.onSave = { v -> AirPlayPersistence.saveClusterSmallWindowMarkerYPercent(this, v) } }
-                            .also { it.onCommit = { markReconnectNeeded() } })
-                        if (AirPlayPersistence.loadClusterContent(this) ==
-                            com.shilapi.xcertplay.airplay.CarPlayClusterDisplay.Content.MAP_WITH_CUSTOM_CARD) {
-                            choice(card, getString(R.string.cluster_small_window_card_theme), listOf(
-                                getString(R.string.cluster_small_window_card_theme_follow),
-                                getString(R.string.turn_card_theme_day),
-                                getString(R.string.turn_card_theme_night),
-                            ), AirPlayPersistence.loadClusterSmallWindowCardTheme(this), reconnects = false) {
-                                AirPlayPersistence.saveClusterSmallWindowCardTheme(this, it)
-                            }
-                            val smallWindowPlacementPreview = ClusterCardPlacementPreview(this, ClusterCardPlacementPreview.Mode.SMALL).also {
-                                card.addView(it, LinearLayout.LayoutParams(-1, dp(240)))
-                            }
-                            card.addView(overlaySliderRow(
-                                getString(R.string.cluster_small_window_card_size),
-                                ClusterTurnCardOverlay.sizePercents,
-                                AirPlayPersistence.loadClusterSmallWindowCardSizePercent(this),
-                            ) { it -> getString(R.string.turn_card_overlay_size_option, it) }
-                                .also { it2 -> it2.onSave = { v -> AirPlayPersistence.saveClusterSmallWindowCardSizePercent(this, v); smallWindowPlacementPreview.invalidate() } })
-                            card.addView(overlaySliderRow(
-                                getString(R.string.cluster_small_window_card_horizontal),
-                                ClusterTurnCardOverlay.smallWindowXPercents,
-                                AirPlayPersistence.loadClusterSmallWindowCardXPercent(this),
-                            ) { it -> overlayOffsetLabel(it, getString(R.string.marker_left), getString(R.string.marker_right), 80) }
-                                .also { it2 -> it2.onSave = { v -> AirPlayPersistence.saveClusterSmallWindowCardXPercent(this, v); smallWindowPlacementPreview.invalidate() } })
-                            card.addView(overlaySliderRow(
-                                getString(R.string.cluster_small_window_card_vertical),
-                                ClusterTurnCardOverlay.smallWindowYPercents,
-                                AirPlayPersistence.loadClusterSmallWindowCardYPercent(this),
-                            ) { it -> overlayOffsetLabel(it, getString(R.string.marker_up), getString(R.string.marker_down), 25) }
-                                .also { it2 -> it2.onSave = { v -> AirPlayPersistence.saveClusterSmallWindowCardYPercent(this, v); smallWindowPlacementPreview.invalidate() } })
-                            card.addView(overlaySliderRow(
-                                getString(R.string.cluster_small_window_card_opacity),
-                                ClusterTurnCardOverlay.opacityPercents,
-                                AirPlayPersistence.loadClusterSmallWindowCardOpacityPercent(this),
-                            ) { it -> getString(R.string.turn_card_overlay_opacity_option, it) }
-                                .also { it2 -> it2.onSave = { v -> AirPlayPersistence.saveClusterSmallWindowCardOpacityPercent(this, v) } })
-                        }
-                        card.addView(label(getString(R.string.cluster_small_window_hint), 14, MUTED).apply { setPadding(0, dp(10), 0, 0) })
-                    }
                 }
             }
         }

@@ -30,7 +30,6 @@
     <string name="settings_cluster_map_short">The iPhone\'s map on the dashboard. Reconnects CarPlay.</string>
     <string name="settings_cluster_map_virtual_short">A second iPhone map for a card on the centre screen. Reconnects CarPlay.</string>
     <string name="settings_cluster_music_short">The album cover over the cluster map.</string>
-    <string name="settings_cluster_small_window_marker_short">Its own car marker position in the small window. After Reconnect now.</string>
     <string name="settings_direct_video_output_short">Draws CarPlay past DiPlay\'s window for less delay. Reconnects CarPlay.</string>
     <string name="settings_disable_media_key_audio_focus_short">When the volume keys stop working. From the next connection.</string>
     <string name="settings_ecarx_video_while_parked_short">Video from the iPhone on the car screen while in P (iOS 27). From the next connection.</string>

@@ -20,10 +20,6 @@
     <string name="hotspot_hint_manual">Built-in car hotspot · Keep the car hotspot, Bluetooth and your iPhone’s Wi-Fi on.</string>
     <string name="hotspot_hint_local">Open Connection setup to save your built-in car hotspot details.</string>
     <string name="hotspot_hint_p2p">Wi-Fi Direct · Keep the car’s Wi-Fi switch, Bluetooth and your iPhone’s Wi-Fi on.</string>
-    <string name="cluster_size_standard">Standard · sharpest</string>
-    <string name="cluster_size_larger">Larger · default</string>
-    <string name="cluster_size_largest">Largest</string>
-    <string name="cluster_size_smallest">Smaller · more map, finer detail</string>
     <string name="marker_left">Left</string>
     <string name="marker_right">Right</string>
     <string name="marker_up">Up</string>
@@ -162,7 +158,6 @@
     <string name="choose_where_to_save_your_report">Choose where to save your report. If the file picker is unavailable, DiPlay saves it in the app.\u0020</string>
     <string name="choose_your_iphone">Choose your iPhone</string>
     <string name="close">Close</string>
-    <string name="cluster_map_size">Dashboard map size</string>
     <string name="connect">Connect</string>
     <string name="connect_phone">Connect phone</string>
     <string name="connect_when_diplay_opens">Connect when DiPlay opens</string>
@@ -466,7 +461,6 @@
     <string name="dashboard_content_turn_card">Turn card</string>
     <string name="dashboard_content_map_with_turn_card">Map with official turn card</string>
     <string name="dashboard_content_map_with_custom_turn_card">Map with custom turn card</string>
-    <string name="turn_card_size">Turn card size</string>
     <string name="turn_card_horizontal">Turn card · horizontal</string>
     <string name="turn_card_vertical">Turn card · vertical</string>
     <string name="reset_turn_card_to_centre">Reset turn card to centre</string>
@@ -491,13 +485,6 @@
     <string name="turn_card_exit">Exit %1$d</string>
     <string name="center_map_follows_dashboard">Keep the home-screen map in sync with the dashboard</string>
     <string name="center_map_follows_dashboard_description">On: the home-screen card mirrors the dashboard map. Off: hide the home-screen card so only the instrument cluster shows that map. This does not change CarPlay’s own main screen.</string>
-    <string name="cluster_small_window_off">Off</string>
-    <string name="cluster_small_window_on">On · use small-window positions</string>
-    <string name="cluster_small_window_marker">Small-window navi · separate positions</string>
-    <string name="cluster_small_window_marker_description">Keeps a separate car-marker position for the small navigation window (default: right of centre). Changes apply after Reconnect now.</string>
-    <string name="cluster_small_window_horizontal">Small-window marker · left/right</string>
-    <string name="cluster_small_window_vertical">Small-window marker · up/down</string>
-    <string name="cluster_small_window_hint" formatted="false">Default is three steps (30 %) right of centre. Adjust to wherever the small window sits on your cluster.</string>
     <string name="check_adb_access">Check ADB access</string>
     <string name="adb_checking">Checking ADB access…</string>
     <string name="adb_checking_may_ask">Checking ADB access… If the car asks, allow DiPlay and tick “Always allow”.</string>
@@ -776,14 +763,6 @@
     <string name="bt_suspend_delay_option">%1$d s after connecting</string>
     <string name="bt_suspend_during_carplay">Pause car Bluetooth during CarPlay · needs ADB</string>
     <string name="bt_suspend_during_carplay_description">The phone keeps its hands-free link to the car, so a call rings on both the car Bluetooth phone and CarPlay. While CarPlay runs, pause the car Bluetooth over ADB so calls ring on CarPlay only; with Bluetooth off, CarPlay calls play on the cabin speaker and microphone instead of the phone SCO. Bluetooth turns back on when CarPlay ends and before the next wireless handshake. Pairing is never touched. Changes apply on the next connection.</string>
-    <string name="cluster_small_window_card_theme">Small-window turn card theme</string>
-    <string name="cluster_small_window_card_theme_follow">Follow the turn card theme</string>
-    <string name="cluster_small_window_card_size">Small-window turn card · size</string>
-    <string name="cluster_small_window_card_horizontal">Small-window turn card · left/right</string>
-    <string name="cluster_small_window_card_vertical">Small-window turn card · up/down</string>
-    <string name="cluster_small_window_card_opacity">Small-window turn card · opacity</string>
-    <string name="turn_card_theme_day">Always day</string>
-    <string name="turn_card_theme_night">Always night</string>
     <string name="settings_disable_media_key_audio_focus">Disable media-key audio focus (experimental)</string>
     <string name="settings_disable_media_key_audio_focus_description">Stops DiPlay from requesting media audio focus while CarPlay music is active. Enable this if your head unit routes its physical volume buttons to DiPlay and they no longer adjust volume. Steering-wheel play, pause and track controls may stop working on head units that require focus. Applies at the next CarPlay connection.</string>
     <string name="settings_navigation_prompt_audio_focus">Navigation prompts ask for audio focus</string>

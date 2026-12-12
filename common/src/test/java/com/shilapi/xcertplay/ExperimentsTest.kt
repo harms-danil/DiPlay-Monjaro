@@ -29,7 +29,7 @@ class ExperimentsTest {
     )
 
     /** Suffixed strings that are not a setting: the CarPlay window's own menu, and choices inside an experiment. */
-    private val notSettings = setOf("settings_swipe_advanced", "iphone_corner_mask_mode", "cluster_small_window_auto")
+    private val notSettings = setOf("settings_swipe_advanced", "iphone_corner_mask_mode")
 
     @Before @After fun clearSink() {
         SessionLogLines.sink = null
