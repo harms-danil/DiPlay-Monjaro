@@ -20,6 +20,12 @@ class WifiSingleChannelDefaultTest {
         assertEquals(Decision.RETRY_LATER, WifiSingleChannelDefault.decide(check(State.UNAVAILABLE), driverRestored = false))
     }
 
+    @Test fun aRestoreFromBeforeTheDefaultIsKept() {
+        val restored = WifiSingleChannel.Check(State.OFF, "", "", listOf(
+            WifiSingleChannel.FileState(WifiSingleChannel.FILES.first(), "0", backup = true)))
+        assertEquals(Decision.LEAVE, WifiSingleChannelDefault.decide(restored, driverRestored = false))
+    }
+
     @Test fun theDriversRestoreIsFinal() {
         assertEquals(Decision.LEAVE, WifiSingleChannelDefault.decide(check(State.OFF), driverRestored = true))
     }

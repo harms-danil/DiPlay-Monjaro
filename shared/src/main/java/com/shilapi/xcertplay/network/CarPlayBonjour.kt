@@ -695,7 +695,8 @@ class CarPlayBonjour(
         fun awaitPreviousClose(timeoutMillis: Long = PREVIOUS_CLOSE_TIMEOUT_MILLIS): Long {
             val started = System.nanoTime()
             val deadline = started + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
-            for (closer in pendingCloses.toList()) {
+            // toTypedArray, not toList: toList reads the size first, and a closer that ends in between makes it throw.
+            for (closer in pendingCloses.toTypedArray()) {
                 val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
                 if (left <= 0) break
                 try {

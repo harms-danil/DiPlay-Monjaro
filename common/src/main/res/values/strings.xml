@@ -874,7 +874,7 @@
     <string name="settings_hotspot_rejoin_wifi_details">If starting the car hotspot turns off the car\'s Wi-Fi, DiPlay turns it back on and waits for it to join its saved network, the iPhone\'s hotspot. Then it pauses the Wi-Fi search so the music does not stutter.</string>
     <string name="settings_more_details">More details</string>
     <string name="settings_wifi_single_channel_title">One Wi-Fi channel for the car hotspot (experimental)</string>
-    <string name="settings_wifi_single_channel_description">When the car hotspot and the car\'s own Wi-Fi use different channels, the single radio switches between them and CarPlay sound stutters. This sets the Qualcomm Wi-Fi driver to move the hotspot onto the Wi-Fi channel. It changes one value in two head unit system files, keeps the originals and needs ADB access, root and a restart of the head unit. Restore the original before a head unit firmware update.</string>
+    <string name="settings_wifi_single_channel_description">When the car hotspot and the car\'s own Wi-Fi use different channels, the single radio switches between them and CarPlay sound stutters. This sets the Qualcomm Wi-Fi driver to move the hotspot onto the Wi-Fi channel. It changes one value in two head unit system files, keeps the originals and needs ADB access, root and a restart of the head unit. Restore the original before a head unit firmware update. On a Geely, DiPlay makes this change once by itself. After “Restore original” it no longer does; turn it on again with “Use one channel”.</string>
     <string name="settings_wifi_single_channel_check">Check</string>
     <string name="settings_wifi_single_channel_enable">Use one channel</string>
     <string name="settings_wifi_single_channel_restore">Restore original</string>
