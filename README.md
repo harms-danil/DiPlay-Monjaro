@@ -1,3 +1,17 @@
+# DiPlay for Geely Monjaro
+
+Independent fork of [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) (GPL-3.0) for the Geely Monjaro KX11 head unit (ECARX, Android 9).
+It builds on the Geely work in [kuanysh-baltagarayev/DiPlay](https://github.com/kuanysh-baltagarayev/DiPlay).
+
+- Car builds keep the package `com.shihab.diplay`, because MConfig+ sends its DiPlay actions to that package.
+- Upstream changes are ported by hand. BYD-specific code is being phased out.
+- MFi authentication files and update tokens are never committed. Builds read them from `DIPLAY_AUTH_ASSETS_DIR` and the environment.
+- License: GPL-3.0 (see [LICENSE](LICENSE)). Original copyright notices are kept.
+
+The upstream README follows.
+
+---
+
 # DiPlay
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
