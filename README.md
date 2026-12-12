@@ -6,7 +6,7 @@ Independent fork of [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPl
 It builds on the Geely work in [kuanysh-baltagarayev/DiPlay](https://github.com/kuanysh-baltagarayev/DiPlay).
 
 - Car builds keep the package `com.shihab.diplay`, because MConfig+ sends its DiPlay actions to that package.
-- Upstream changes are ported by hand. BYD-specific code is being phased out.
+- Upstream changes are ported by hand. Features that worked only on BYD (windshield HUD and cluster output, DiLink cluster routes, ambient lighting, vehicle data over ADB) are removed.
 - MFi authentication files are never committed. Car builds read them from `DIPLAY_AUTH_ASSETS_DIR`.
 - Like upstream releases, the release APK contains the experimental accessory identity from public Carlinkit firmware (`assets/offline-mfi/`); without it the iPhone refuses to connect.
 - Version: the fork's own `MAJOR.MINOR.BUILD` (1.0.14 is build 014), set in `gradle.properties` (`diplayVersion`, `diplayBuild`). The build number grows by one with every car build; About shows the upstream version it is based on.
@@ -41,7 +41,7 @@ Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or au
 
 This is **not an Apple-certified product**. The APK bundles an experimental accessory identity recovered from public Carlinkit firmware, not a newly provisioned MFi identity for DiPlay. A bundled private key is extractable. Acceptance after future iOS updates, reliability across head units and suitability of that identity for general distribution are unresolved. This release invites community testing; it is not a guarantee of universal compatibility.
 
-Earlier releases were tested on the development DiLink5.1 car: live windshield guidance and street names work, Car hotspot now starts CarPlay, and Wi-Fi Direct performance is substantially improved. Audio underrun recovery is improved in 0.2.15; remaining cutouts need current diagnostic reports. The 0.2.16 software Opus microphone fallback was accepted on a BOS Mini A1 head unit (Android 9) with an iPhone 12 on iOS 27. The floating-map test build was installed on the development DiLink 5.1 car; feedback led to the pinch corrections in 0.2.9. Earlier wheel-speed and video contributions were tested on a BYD Tang with DiLink 5.0 and an iPhone 15 Pro on iOS 27; wheel-speed dead reckoning in tunnels remains unverified. Broader head-unit and iOS compatibility is not guaranteed. The HUD firmware scope and cleanup limits are documented in [BYD navigation](docs/BYD_NAVIGATION.md).
+Earlier releases were tested on the development DiLink5.1 car: live windshield guidance and street names work, Car hotspot now starts CarPlay, and Wi-Fi Direct performance is substantially improved. Audio underrun recovery is improved in 0.2.15; remaining cutouts need current diagnostic reports. The 0.2.16 software Opus microphone fallback was accepted on a BOS Mini A1 head unit (Android 9) with an iPhone 12 on iOS 27. The floating-map test build was installed on the development DiLink 5.1 car; feedback led to the pinch corrections in 0.2.9. Earlier wheel-speed and video contributions were tested on a BYD Tang with DiLink 5.0 and an iPhone 15 Pro on iOS 27; wheel-speed dead reckoning in tunnels remains unverified. Broader head-unit and iOS compatibility is not guaranteed. The HUD firmware scope and cleanup limits are documented in [BYD navigation](https://github.com/harms-danil/DiPlay-Monjaro/blob/593c55fe1bc4ba2f61577ec18acde523e505d800/docs/BYD_NAVIGATION.md).
 
 ## What’s new in 0.2.22
 

@@ -12,9 +12,9 @@ This public preview is an independent receiver, not an Apple-certified CarPlay a
 | Wi-Fi | Auto uses eligible saved/aligned channels; beside a 5 GHz station, explicit 2.4 GHz precedes other 5 GHz/unpinned default fallbacks. Manual channels stay explicit; no band/performance guarantee. |
 | Video | Default H.264 / 30 fps; 60 fps and HEVC increase device-specific demands |
 
-## BYD HUD and car hotspot
+## Car hotspot
 
-See [BYD navigation](BYD_NAVIGATION.md) for the exact verified firmware and lifecycle limits. Earlier car-hotspot builds started CarPlay on the development car using scoped IPv6. Current access-point endpoints prefer usable IPv4 and retain scoped IPv6 fallback. The phone must join the configured car hotspot. Neither result guarantees support on every firmware.
+Earlier car-hotspot builds started CarPlay on the development car using scoped IPv6. Current access-point endpoints prefer usable IPv4 and retain scoped IPv6 fallback. The phone must join the configured car hotspot. Neither result guarantees support on every firmware.
 
 ## Geely / Lynk & Co steering-wheel keys
 
@@ -35,7 +35,7 @@ On the same head unit the instrument cluster is an ordinary 1920x720 presentatio
 
 The process can also be killed without running `onStop` (measured: the car's SystemUI killed DiPlay about 5 s after Home), which can leave the switch on and the cluster on DiPlay's last frame. DiPlay therefore writes its claim to disk while it holds the switch and, on the next start, hands the switch back when DiPlay is not going to project — the **CarPlay map on instrument cluster** switch is off. With that switch on, DiPlay leaves the head unit alone and its next session replaces the leftover frame, because handing the switch back first would take the wheel-key map off the cluster when the map owns it.
 
-The cluster stream is the whole panel at 1920x720 and the safe area describes what the cluster keeps visible, so the scale presets and the BYD small/full-navigation stream pause do not apply there. The route is gated to the measured head unit — device `msmnile_gvmq`, product `geely_fx11` and model `CS11_A4` together, because that device name is Qualcomm's generic SA8155 board name that other brands' head units also report — and to a display that matches the panel size with the presentation flag; the existing **CarPlay map on instrument cluster** switch, off by default, is the only thing that turns it on, and every other head unit keeps its current behaviour.
+The cluster stream is the whole panel at 1920x720 and the safe area describes what the cluster keeps visible. The route is gated to the measured head unit — device `msmnile_gvmq`, product `geely_fx11` and model `CS11_A4` together, because that device name is Qualcomm's generic SA8155 board name that other brands' head units also report — and to a display that matches the panel size with the presentation flag; the existing **CarPlay map on instrument cluster** switch, off by default, is the only thing that turns it on, and every other head unit keeps its current behaviour.
 
 Four limits:
 
@@ -50,19 +50,17 @@ Tested on the car named above; other Geely/Lynk firmware is untested.
 
 The Android 9 path creates or reuses a persistent system profile with the public legacy group API, reads generated credentials and uses the firmware channel setter where available. It serializes pinning/cancellation, avoids foreign groups and removes only its owned active group; persistent profiles are not deleted. Unknown setter outcomes stop startup, and unreliable pinning/cleanup should use the manual car hotspot. See [legacy limits](ANDROID9_WIFI_DIRECT.md); the contributor's Redmi K20 Pro result does not validate every BYD Android 9 firmware.
 
-DiLink 3 call controls/dashboard cards and AAC-LC buffered music are independent default-off experiments. They appear in **Settings → Navigation → BYD navigation** (or **Advanced → Advanced vehicle data** when that card is unavailable), and **Advanced → Video and audio** for buffered music. Their corrected source has regression coverage; full call/audio/microphone/restoration and music-interruption acceptance remains device work. DiLink 4 casting/picture fixes describe the tested 2022 Seal setup, not a Qin/Seal-wide guarantee. The Android 13+ hotspot join helper requires strict user-configuration/5 GHz/API/ADB gates and explicit confirmation. See [0.2.14 release notes](RELEASE-NOTES-0.2.14.md).
+The CarPlay call, Siri and media keys and AAC-LC buffered music are independent default-off experiments. Their corrected source has regression coverage; full call/audio/microphone and music-interruption acceptance remains device work (see [Wheel keys, calls and car data](CAR_INTEGRATION.md)). The Android 13+ hotspot join helper requires strict user-configuration/5 GHz/API/ADB gates and explicit confirmation. See [0.2.14 release notes](RELEASE-NOTES-0.2.14.md).
 
 ## Current settings and opt-in limits
 
-A first launch with no saved iPhone opens the **Setup guide**; it can be skipped and reopened from **Settings → Overview**. It reads the DiLink version from the system build name (for example `DiLink3.0`), lets the driver correct it, and only offers features that apply to that generation, labelled `Tested on some cars` or `Experimental` and with an ADB badge where needed. On DiLink 3 it hides the DiLink 4 cluster route and offers to turn it off, because that route stops the DiLink 3 dashboard map. The labels summarise the reports above; they are not a certified support list.
+A first launch with no saved iPhone opens the **Setup guide**; it can be skipped and reopened from **Settings → Overview**. It recognises the Geely head unit and offers the features that apply, labelled `Tested on some cars` or `Experimental`. The labels summarise the reports above; they are not a certified support list.
 
-**Settings → Display** holds resolution, frame rate, icon/text size, appearance and Interface size; Interface size changes DiPlay controls, not CarPlay geometry. **Audio** holds routing and the ordinary music-buffer choice. **Navigation** holds location/BYD guidance, **Vehicle** holds gestures/wheel keys/car-button controls, **Connection** holds transport/startup/permissions, **Advanced** holds experimental display/media and vehicle data, and **Diagnostics** exports reports.
+**Settings → Display** holds resolution, frame rate, icon/text size, appearance and Interface size; Interface size changes DiPlay controls, not CarPlay geometry. **Audio** holds routing and the ordinary music-buffer choice. **Navigation** holds location, **Vehicle** holds gestures/wheel keys/car-button controls, **Connection** holds transport/startup/permissions, **Advanced** holds experimental display/media and vehicle data, and **Diagnostics** exports reports.
 
 **Smooth video (experimental)**, **Call echo cancellation (experimental)** and **Clearer call voices (experimental)** are off by default under **Settings → Advanced → Video and audio**. Smooth video adds adaptive pacing delay, can delay touch response, and uses a SurfaceView path without picture adjustments. Changing it reconnects a running session. The call-processing controls apply at the next connection; source/JNI tests do not establish acoustic quality on a car. Optional rotation, split-screen areas and side panel are off by default under **Advanced → Display (experimental)**. Existing opted-in settings are retained during an in-place update.
 
-The specifically observed 1280×480 DiLink 3 projection surface is now recognized by the existing cluster-map path. Actual map output still needs an on-car retest; the measured 1920×720 calibration is not applied to that smaller panel. Narrow USB framing/queue repairs and Bluetooth receive fixes have regression coverage, but they do not establish a fix for every connection report. A charging-only USB port cannot supply the data transport.
-
-On the Denza N9 (firmware `BYD-AUTO/IVI/IVI:13/TP1A.220624.014/eng.build20260705.011226:user/release-keys`), **CarPlay map on dashboard (experimental)** uses the same shared full-map and side-map layers as the measured DiLink 5.1 firmware ([#301](https://github.com/shihabal3amri/DiPlay/issues/301)). Its cluster is 2560×720, so DiPlay asks the iPhone for a 2560×720 stream and scales the measured 1920×720 positions by 4/3 across: the side map at x=1760–2560 (800 px wide) and the full map at 2560×480 from y=144. This geometry is inferred from owner photos showing the stock side map at the same relative position on the right of the cluster, not measured on the car, and has not yet been tested with DiPlay.
+Narrow USB framing/queue repairs and Bluetooth receive fixes have regression coverage, but they do not establish a fix for every connection report. A charging-only USB port cannot supply the data transport.
 
 ## Known limitations
 
