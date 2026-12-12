@@ -7033,6 +7033,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             .getOrElse { listOf("unavailable: ${it.javaClass.simpleName}") }
             .forEach { appendLine(it) }
         appendLine()
+        appendLine("--- ECARX climate probe ---")
+        runCatching { com.shilapi.xcertplay.climate.ClimateProbe.report(appContext) }
+            .getOrElse { listOf("unavailable: ${ExperimentLog.errorName(it)}") }
+            .forEach { appendLine(it) }
+        appendLine()
         appendLine("--- Current cluster display diagnostics (even when disabled) ---")
         appendLine(ClusterMapPresentation.diagnosticReport(appContext))
         appendLine()
