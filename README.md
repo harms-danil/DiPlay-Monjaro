@@ -9,7 +9,7 @@ It builds on the Geely work in [kuanysh-baltagarayev/DiPlay](https://github.com/
 - Upstream changes are ported by hand. Features that worked only on BYD (windshield HUD and cluster output, DiLink cluster routes, ambient lighting, vehicle data over ADB) are removed.
 - MFi authentication files are never committed. Car builds read them from `DIPLAY_AUTH_ASSETS_DIR`.
 - Like upstream releases, the release APK contains the experimental accessory identity from public Carlinkit firmware (`assets/offline-mfi/`); without it the iPhone refuses to connect.
-- Version: the fork's own `MAJOR.MINOR.BUILD` (1.0.14 is build 014), set in `gradle.properties` (`diplayVersion`, `diplayBuild`). The build number grows by one with every car build; About shows the upstream version it is based on.
+- Version: the fork's own `MAJOR.MINOR.BUILD` (1.0.14 is build 014), set in `gradle.properties` (`diplayVersion`, `diplayBuild`). The build number grows by one with every car build and starts again at 0 with a new `MAJOR.MINOR` (1.1.0 follows 1.0.17); About shows the upstream version it is based on.
 - Updates: the car build checks this repository's public GitHub releases every hour, without a token. A release is tagged `v1.0.14` and carries `DiPlay-1.0.14-geely.apk` and `SHA256SUMS.txt`; `scripts/publish-release.sh` publishes one with `gh`. Pre-releases are not offered to cars. Every build must be signed with the same key.
 - License: GPL-3.0 (see [LICENSE](LICENSE)). Original copyright notices are kept.
 

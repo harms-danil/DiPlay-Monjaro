@@ -13,8 +13,8 @@ val localAuthenticationAssets = providers.environmentVariable("DIPLAY_AUTH_ASSET
 val carPackage = providers.environmentVariable("DIPLAY_CAR_PACKAGE").orNull == "1"
 
 // The fork's own version, MAJOR.MINOR.BUILD: gradle.properties holds diplayVersion (MAJOR.MINOR) and the build number,
-// which grows by one with every build and never restarts (DIPLAY_BUILD_NUMBER overrides it for one build).
-// versionCode is MAJOR * 1_000_000 + MINOR * 10_000 + BUILD, so it grows with each build.
+// which grows by one with every build and starts again at 0 with a new MAJOR.MINOR (DIPLAY_BUILD_NUMBER overrides
+// it for one build). versionCode is MAJOR * 1_000_000 + MINOR * 10_000 + BUILD, so it grows with each build.
 val forkVersion = providers.gradleProperty("diplayVersion").get().trim()
 val forkVersionParts = forkVersion.split('.').map { it.toIntOrNull() }
 require(forkVersionParts.size == 2 && forkVersionParts.all { it != null && it in 0..99 }) {
