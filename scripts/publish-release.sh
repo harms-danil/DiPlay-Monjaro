@@ -50,7 +50,8 @@ SDK="${ANDROID_HOME:-$(sed -nE 's/^sdk\.dir=(.*)$/\1/p' "$HERE/local.properties"
 TOOLS="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)"
 [[ -x "$TOOLS/aapt2" && -x "$TOOLS/apksigner" ]] || { echo "Не нашёл aapt2 и apksigner в $SDK/build-tools" >&2; exit 1; }
 
-badging="$("$TOOLS/aapt2" dump badging "$APK" | head -1)"
+# sed читает вывод целиком: с pipefail обрыв канала (head) остановил бы скрипт без сообщения.
+badging="$("$TOOLS/aapt2" dump badging "$APK" | sed -n 1p)"
 apk_package="$(sed -nE "s/.*package: name='([^']+)'.*/\1/p" <<<"$badging")"
 apk_code="$(sed -nE "s/.*versionCode='([^']+)'.*/\1/p" <<<"$badging")"
 apk_name="$(sed -nE "s/.*versionName='([^']+)'.*/\1/p" <<<"$badging")"
@@ -62,7 +63,7 @@ apk_name="$(sed -nE "s/.*versionName='([^']+)'.*/\1/p" <<<"$badging")"
 # В git этих файлов нет: в APK их кладёт сборка из DIPLAY_AUTH_ASSETS_DIR.
 command -v unzip >/dev/null || { echo "Нужен unzip" >&2; exit 1; }
 for mfi in identity.pk8 certificate.p7b; do
-  size="$(unzip -p "$APK" "assets/offline-mfi/$mfi" 2>/dev/null | wc -c | tr -d ' ')"
+  size="$( { unzip -p "$APK" "assets/offline-mfi/$mfi" 2>/dev/null || true; } | wc -c | tr -d ' ')"
   [[ "$size" -gt 0 ]] || {
     echo "В APK нет assets/offline-mfi/$mfi или он пустой: соберите с DIPLAY_AUTH_ASSETS_DIR" >&2; exit 1; }
 done
