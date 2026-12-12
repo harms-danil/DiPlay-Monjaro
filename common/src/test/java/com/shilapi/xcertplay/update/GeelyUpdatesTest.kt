@@ -20,6 +20,20 @@ import org.robolectric.annotation.Config
 class GeelyUpdatesTest {
     @After fun upstreamAgain() = GeelyUpdates.configure(null)
 
+    @Test fun olderComparesTheCarBuilds() {
+        GeelyUpdates.configure("harms-danil/DiPlay-Monjaro")
+        assertTrue(GeelyUpdates.isOlder("v1.0.16", "1.0.17-geely"))
+        assertFalse(GeelyUpdates.isOlder("v1.0.17", "1.0.17-geely"))
+        assertFalse(GeelyUpdates.isOlder("v1.0.18", "1.0.17-geely"))
+        assertTrue(GeelyUpdates.isOlder("v1.0.9", "1.0.17-geely"))
+        assertFalse(GeelyUpdates.isOlder("not a version", "1.0.17-geely"))
+        assertEquals("https://api.github.com/repos/harms-danil/DiPlay-Monjaro/releases?per_page=20",
+            GeelyUpdates.previousReleasesUrl())
+        GeelyUpdates.configure(null)
+        assertFalse(GeelyUpdates.isOlder("v1.0.16", "1.0.17-geely"))
+        assertNull(GeelyUpdates.previousReleasesUrl())
+    }
+
     @Test fun withoutARepositoryTheUpstreamSourceStays() {
         GeelyUpdates.configure("")
         assertFalse(GeelyUpdates.active)

@@ -69,6 +69,9 @@ internal object GeelyUpdates {
     fun releasesUrl(): String =
         repo?.let { "https://api.github.com/repos/$it/releases?per_page=10" } ?: UpdateClient.RELEASES_URL
 
+    /** Twenty releases for the rollback list: five older published ones survive drafts and pre-releases on top. */
+    fun previousReleasesUrl(): String? = repo?.let { "https://api.github.com/repos/$it/releases?per_page=20" }
+
     /** The version the driver reads: the car build's `-geely` only tells updates and diagnostics which build runs. */
     fun shownVersion(versionName: String): String = versionName.removeSuffix(CAR_BUILD)
 
@@ -130,6 +133,14 @@ internal object GeelyUpdates {
         val target = build(remote) ?: return false
         val current = build(installed) ?: return true
         return compareValuesBy(target, current, { it[0] }, { it[1] }, { it[2] }, { it[3] }) > 0
+    }
+
+    /** Whether [remote] is an older build of this fork than [installed]; false without the fork's own source. */
+    fun isOlder(remote: String, installed: String): Boolean {
+        if (!active) return false
+        val target = build(remote) ?: return false
+        val current = build(installed) ?: return false
+        return compareValuesBy(target, current, { it[0] }, { it[1] }, { it[2] }, { it[3] }) < 0
     }
 
     /** Why a downloaded APK must not be installed over this one. */
