@@ -15,13 +15,14 @@ import java.util.concurrent.TimeUnit
  * The detailed log, a switch on the Diagnostics page. Off, nothing changes: the session log keeps its eight
  * rotating files. On, every line that reaches the session log is also kept here, with its date, in one file per
  * boot of the head unit: a reconnect, a new DiPlay process or waking from sleep continue the same file; a new
- * boot starts a new one. Files stay at least [MIN_DAYS] days while the whole log fits in [MAX_BYTES]; the
- * oldest go first. Lines arrive redacted, as the session log writes them.
+ * boot starts a new one. A file is kept at most [MAX_DAYS] days after its last line; [MAX_BYTES] is a safety
+ * limit on top, and the oldest files go first to stay under it. Lines arrive redacted, as the session log writes them.
  */
 internal object DetailedLog {
     private const val PREFS = "diplay_detailed_log"
     private const val KEY_ENABLED = "enabled"
-    const val MIN_DAYS = 14
+    /** A file whose last line is older than this goes when the next file is opened. */
+    const val MAX_DAYS = 7
     const val MAX_BYTES = 32L * 1024 * 1024
     /** A boot whose file grows past this continues in the next part of the same boot. */
     const val PART_BYTES = 4L * 1024 * 1024
@@ -53,6 +54,8 @@ internal object DetailedLog {
         if (on) {
             prefs(context).edit().putBoolean(KEY_ENABLED, true).apply()
             enabledCache = true
+            // The first line after switching on opens the file again, and that removes files past their days.
+            storeInstance?.close()
             SessionLogLines.append(context, "Detailed log: off → on")
         } else {
             // Straight into the detailed log: a line on its way through the session log would arrive after "off".
@@ -181,18 +184,32 @@ internal class DetailedLogStore(
         var part = 1
         var next = File(directory, fileName(started, part))
         while (next.exists() && next.length() + incoming > partBytes) next = File(directory, fileName(started, ++part))
-        val removedYoung = if (!next.exists()) prune(keep = next) else 0
+        val expired = removeExpired()
+        val forSize = if (!next.exists()) prune(keep = next) else 0
         size = next.length()
         file = next
         val out = FileOutputStream(next, true)
         stream = out
-        if (removedYoung > 0) {
-            val note = ("${DetailedLog.fullTime(now())}  Detailed log: removed $removedYoung files younger " +
-                "than ${DetailedLog.MIN_DAYS} days to stay under ${maxBytes / (1024 * 1024)} MB\n").toByteArray(Charsets.UTF_8)
+        val notes = listOfNotNull(
+            "removed $expired files older than ${DetailedLog.MAX_DAYS} days".takeIf { expired > 0 },
+            "removed $forSize files to stay under ${maxBytes / (1024 * 1024)} MB".takeIf { forSize > 0 },
+        )
+        for (text in notes) {
+            val note = "${DetailedLog.fullTime(now())}  Detailed log: $text\n".toByteArray(Charsets.UTF_8)
             out.write(note)
             size += note.size
         }
         return out
+    }
+
+    /**
+     * Removes every file whose last line is more than [DetailedLog.MAX_DAYS] days old. Runs whenever a file is
+     * opened: the first line of a boot or of a process, the first line after switching the log on, a new part.
+     */
+    @Synchronized
+    fun removeExpired(): Int {
+        val cutoff = now() - TimeUnit.DAYS.toMillis(DetailedLog.MAX_DAYS.toLong())
+        return files(directory).count { it.lastModified() < cutoff && it.delete() }
     }
 
     /** When this boot began, as the first process of the boot saw it; a new boot is recorded here. */
@@ -209,26 +226,23 @@ internal class DetailedLogStore(
     }
 
     /**
-     * Oldest first until the log, with room for one more part, fits in [maxBytes]. Returns how many of the removed
-     * files were younger than [DetailedLog.MIN_DAYS] days: that happens only when the log grows faster than the
-     * limit allows.
+     * The safety limit: oldest first until the log, with room for one more part, fits in [maxBytes]. Returns how
+     * many files went; that happens only when the log grows faster than [DetailedLog.MAX_DAYS] days allow.
      */
     @Synchronized
     fun prune(keep: File? = file): Int {
         val candidates = files(directory).filter { it != keep }.sortedWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
         var total = files(directory).sumOf { it.length() }
         val budget = maxBytes - partBytes
-        val minAge = TimeUnit.DAYS.toMillis(DetailedLog.MIN_DAYS.toLong())
-        var young = 0
+        var removed = 0
         for (candidate in candidates) {
             if (total <= budget) break
             val length = candidate.length()
-            val modified = candidate.lastModified()
             if (!candidate.delete()) continue
             total -= length
-            if (now() - modified < minAge) young++
+            removed++
         }
-        return young
+        return removed
     }
 
     @Synchronized

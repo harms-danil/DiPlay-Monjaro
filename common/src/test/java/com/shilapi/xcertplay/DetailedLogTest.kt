@@ -79,7 +79,7 @@ class DetailedLogTest {
     @Test fun theOldestFilesGoFirstOnceTheLogOutgrowsItsLimit() {
         val directory = folder.newFolder("detailed")
         val now = bootStart
-        val old = listOf(40, 30, 20).map { daysAgo ->
+        val old = listOf(3, 2, 1).map { daysAgo ->
             File(directory, DetailedLogStore.fileName(now - daysAgo * day, 1)).apply {
                 writeText("y".repeat(400))
                 setLastModified(now - daysAgo * day)
@@ -93,25 +93,54 @@ class DetailedLogTest {
         assertEquals(3, DetailedLogStore.files(directory).size)
     }
 
-    @Test fun youngFilesStayWhileTheLogFitsAndGoOnlyWhenItWouldNot() {
+    @Test fun filesPastSevenDaysGoWhenANewBootStartsEvenIfTheLogIsSmall() {
         val directory = folder.newFolder("detailed")
         val now = bootStart
-        val aged = File(directory, DetailedLogStore.fileName(now - 30 * day, 1)).apply {
-            writeText("a".repeat(100)); setLastModified(now - 30 * day)
+        fun file(daysAgo: Long, hoursAgo: Long = 0) = File(directory, DetailedLogStore.fileName(now - daysAgo * day, 1)).apply {
+            writeText("z".repeat(10)); setLastModified(now - daysAgo * day - hoursAgo * 3_600_000)
         }
-        val young = (1..3).map { daysAgo ->
+        val expired = file(9)
+        val justExpired = file(7, hoursAgo = 1)
+        val kept = file(6)
+        store(directory, "count:9", started = now, now = now).apply { write("new boot"); close() }
+        assertFalse(expired.exists())
+        assertFalse(justExpired.exists())
+        assertTrue(kept.exists())
+        val current = DetailedLogStore.files(directory).last()
+        assertEquals(listOf(kept, current), DetailedLogStore.files(directory))
+        assertTrue(current.readText(), current.readText().contains("Detailed log: removed 2 files older than 7 days"))
+    }
+
+    @Test fun withinSevenDaysTheSizeLimitStillRemovesTheOldestFirst() {
+        val directory = folder.newFolder("detailed")
+        val now = bootStart
+        val files = (4 downTo 1).map { daysAgo ->
             File(directory, DetailedLogStore.fileName(now - daysAgo * day, 1)).apply {
                 writeText("b".repeat(100)); setLastModified(now - daysAgo * day)
             }
         }
-        // Everything fits: nothing goes, not even the file older than 14 days.
+        // Everything fits: nothing goes.
         assertEquals(0, store(directory, "count:1", now = now, partBytes = 100, maxBytes = 10_000).prune(keep = null))
-        assertTrue(aged.exists())
-        // Over the limit: the aged file goes first, then young ones, and those are counted.
-        val removedYoung = store(directory, "count:1", now = now, partBytes = 100, maxBytes = 200).prune(keep = null)
-        assertFalse(aged.exists())
-        assertEquals(2, removedYoung)
-        assertEquals(listOf(young[0]), DetailedLogStore.files(directory))
+        assertEquals(files, DetailedLogStore.files(directory))
+        // Over the limit: oldest first, until one more part fits.
+        assertEquals(3, store(directory, "count:1", now = now, partBytes = 100, maxBytes = 200).prune(keep = null))
+        assertEquals(listOf(files.last()), DetailedLogStore.files(directory))
+    }
+
+    @Test fun theFirstLineAfterSwitchingOnRemovesExpiredFiles() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 44)
+        DetailedLog.init(context)
+        DetailedLog.setEnabled(context, true)
+        assertTrue(DetailedLog.awaitIdle())
+        DetailedLog.setEnabled(context, false)
+        val directory = DetailedLog.directory(context)
+        val stale = File(directory, DetailedLogStore.fileName(System.currentTimeMillis() - 10 * day, 1)).apply {
+            writeText("old\n"); setLastModified(System.currentTimeMillis() - 10 * day)
+        }
+        DetailedLog.setEnabled(context, true)
+        assertTrue(DetailedLog.awaitIdle())
+        assertFalse(stale.exists())
+        assertEquals(1, DetailedLogStore.files(directory).size)
     }
 
     @Test fun summaryTellsSinceWhenHowManyAndHowLarge() {

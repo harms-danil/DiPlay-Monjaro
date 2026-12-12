@@ -6074,9 +6074,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
      * Off, DiPlay logs as before: eight session files that the next sessions replace.
      */
     private fun detailedLogControls(card: LinearLayout) {
-        toggle(card, getString(R.string.settings_detailed_log_title), getString(R.string.settings_detailed_log_short),
+        toggle(card, getString(R.string.settings_detailed_log_title), getString(R.string.settings_detailed_log_short, DetailedLog.MAX_DAYS),
             DetailedLog.enabled(this), details = getString(R.string.settings_detailed_log_description,
-                DetailedLog.MIN_DAYS, DetailedLog.MAX_BYTES / (1024 * 1024))) { on ->
+                DetailedLog.MAX_DAYS, DetailedLog.MAX_BYTES / (1024 * 1024))) { on ->
             DetailedLog.setEnabled(this, on)
             refreshDetailedLogSummary()
         }
