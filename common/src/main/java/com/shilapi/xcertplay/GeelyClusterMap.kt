@@ -490,7 +490,8 @@ internal object GeelyClusterMap {
                     gravity = Gravity.CENTER
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, rect.height * 0.28f)
+                    // Each line takes about a quarter of the HUD window, whatever its display's density.
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, rect.height * 0.28f / displayContext.resources.displayMetrics.density)
                     visibility = View.GONE
                 }.also { frame.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT)) }
