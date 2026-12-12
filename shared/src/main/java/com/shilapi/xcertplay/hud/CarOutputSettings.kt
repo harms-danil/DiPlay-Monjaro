@@ -2,7 +2,7 @@ package com.shilapi.xcertplay.hud
 
 import android.content.Context
 
-/** Settings of DiPlay's optional car features that were first written for BYD head units. */
+/** Settings of DiPlay's optional car features. The file name is kept so saved choices stay. */
 object CarOutputSettings {
     private const val PREFS = "diplay_byd_outputs"
     private const val KEY_VIDEO_WHILE_PARKED = "video_while_parked"
@@ -17,7 +17,7 @@ object CarOutputSettings {
         prefs(context).edit().putBoolean(KEY_VIDEO_WHILE_PARKED, enabled).commit()
     }
 
-    /** Unverified DiLink 3 call/voice/media key handling requires a separate explicit opt-in. */
+    /** The wheel's call keys for CarPlay calls; off unless the driver turns them on. */
     fun carPlayCallControls(context: Context): Boolean =
         prefs(context).getBoolean(KEY_CARPLAY_CALL_CONTROLS, false)
 
@@ -38,21 +38,6 @@ object CarOutputSettings {
 
     fun setPhoneAudioRouteApps(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean(KEY_PHONE_AUDIO_ROUTE_APPS, enabled).apply()
-
-    /** Whether this is a BYD head unit, so settings can show BYD options. */
-    fun available(context: Context): Boolean =
-        installed(context, "com.byd.carsettings") ||
-            installed(context, "com.byd.appmgr") ||
-            installed(context, "com.byd.deviceinfo") ||
-            installed(context, "com.byd.service") ||
-            android.os.Build.FINGERPRINT.contains("BYD", ignoreCase = true) ||
-            android.os.Build.BRAND.contains("BYD", ignoreCase = true) ||
-            android.os.Build.MANUFACTURER.contains("BYD", ignoreCase = true) ||
-            android.os.Build.PRODUCT.contains("BYD", ignoreCase = true) ||
-            android.os.Build.DEVICE.contains("BYD", ignoreCase = true)
-
-    private fun installed(context: Context, pkg: String): Boolean =
-        runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

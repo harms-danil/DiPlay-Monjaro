@@ -114,7 +114,7 @@ internal enum class SettingsSection {
     DIAGNOSTICS,
     AUTOMATIC_CONNECTION,
     USB_CONNECTION,
-    BYD_ADB,
+    SYSTEM_HOTSPOT,
     HEAD_UNIT_ADB,
     DISPLAY_AND_PERFORMANCE,
     ADVANCED_DISPLAY,
@@ -141,7 +141,7 @@ internal object SettingsInformationArchitecture {
             SettingsSection.CONNECTION_SETUP,
             SettingsSection.AUTOMATIC_CONNECTION,
             SettingsSection.USB_CONNECTION,
-            SettingsSection.BYD_ADB,
+            SettingsSection.SYSTEM_HOTSPOT,
             SettingsSection.HEAD_UNIT_ADB,
             SettingsSection.PERMISSIONS_AND_HELP,
         ),
@@ -970,9 +970,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 com.shilapi.xcertplay.network.CarHotspotStatus.isEnabled(this) != true
         }
         if (startupProblem != null) {
-            // Off BYD units the access is allowed on Android's "Modify system settings" screen; ADB plays no part.
+            // The access is allowed on Android's "Modify system settings" screen; ADB plays no part.
             val allowOnSystemScreen = startupProblem == CarHotspotTethering.Result.PERMISSION_REQUIRED &&
-                !CarHotspotSetup.isBydHeadUnit(this) && CarHotspotTethering.appStartSupported()
+                CarHotspotTethering.appStartSupported()
             card.addView(label(if (allowOnSystemScreen) getString(R.string.settings_write_settings_missing)
                 else hotspotResultText(startupProblem), 15, WARNING))
             if (!compact) card.addView(
@@ -1883,7 +1883,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             card.addView(detailedNote(getString(R.string.settings_usb_charging_short),
                 getString(R.string.settings_usb_charging_description), 14))
         }
-        if (settingsSectionFilter?.contains(SettingsSection.BYD_ADB) != false) bydAdbSettings(content)
+        if (settingsSectionFilter?.contains(SettingsSection.SYSTEM_HOTSPOT) != false) systemHotspotSection(content)
         headUnitAdbSettings(content)
         filteredSection(content, SettingsSection.DISPLAY_AND_PERFORMANCE,
             getString(R.string.display_and_performance), R.drawable.ic_dp_display) { card ->
@@ -2018,7 +2018,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         filteredSection(content, SettingsSection.ADVANCED_MEDIA,
             getString(R.string.settings_advanced_media), R.drawable.ic_dp_advanced) { card ->
             if (EcarxWheelSpeed.present()) {
-                // ECARX reads the gear without ADB, so video in car needs no BYD vehicle data setup here.
+                // ECARX reads the gear without ADB, so video in car needs no setup here.
                 toggle(card, getString(R.string.video_while_parked),
                     getString(R.string.settings_ecarx_video_while_parked_short),
                     CarOutputSettings.videoWhileParked(this),
@@ -3339,7 +3339,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }, "diplay-head-unit-adb").start()
     }
 
-    private fun bydAdbSettings(parent: LinearLayout) {
+    private fun systemHotspotSection(parent: LinearLayout) {
         if (AirPlayPersistence.loadWirelessHotspotMode(this) != WirelessHotspotMode.MANUAL) return
         if (CarHotspotTethering.appStartSupported()) {
             systemHotspotSettings(parent)
@@ -3602,9 +3602,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             .setNegativeButton(getString(R.string.cancel), null).show()
     }
 
-    // BYD maps the AOSP tether action to its own hotspot screen; other firmware falls back to Wi-Fi settings.
-    // BYD shows that screen as a dialog and closes it unless its own settings or the car home screen is on top,
-    // so the home screen goes first.
     private fun repairBootStart() {
         val dialog = appDialogBuilder()
             .setTitle(getString(R.string.boot_start_repair))
@@ -3635,83 +3632,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }, "diplay-boot-repair").start()
     }
 
-    /**
-     * True on the head units this BYD settings work is for, and only those.
-     *
-     * DiLink 1.0 ships Android 7.1, the only version anyone has checked. Every BYD path below is behind
-     * this so that no other head unit changes behaviour — a stock Android build of any version has no
-     * such package to find, and an older or newer BYD build stays exactly as it is today until it can
-     * be measured on a car.
-     */
-    private val targetedByBydSettingsWork get() = Build.VERSION.SDK_INT == Build.VERSION_CODES.N_MR1
-
-    /**
-     * True when [action] is answered by BYD's decoy rather than a real settings screen.
-     *
-     * The decoy accepts sixty standard android.settings actions and answers each with "the multimedia
-     * system does not support this operation". Because startActivity succeeds when it reaches the
-     * decoy, the intent has to be resolved first: a throw is not the only way for a screen to fail to
-     * appear.
-     */
-    private fun answeredByBydDecoy(action: String): Boolean {
-        if (!targetedByBydSettingsWork) return false
-        val resolved = runCatching { packageManager.resolveActivity(Intent(action), 0) }.getOrNull()
-        val info = resolved?.activityInfo ?: return false
-        // The decoy is the only occupant of the package's "unsupport" package; BYD's real screens live
-        // beside it, so the package name alone would not identify one.
-        return info.packageName == BYD_SETTINGS_PACKAGE && info.name.contains("unsupport", ignoreCase = true)
-    }
-
-    /** Opens a BYD screen by explicit component, which intent-filter matching cannot redirect. */
-    private fun openBydScreen(component: ComponentName): Boolean =
-        runCatching { startActivity(Intent().setComponent(component)) }.isSuccess
-
-    /**
-     * Opens the head unit's Bluetooth screen.
-     *
-     * Where BYD's decoy answers android.settings.BLUETOOTH_SETTINGS, BYD's own Bluetooth manager is
-     * opened instead. Every other head unit keeps the standard action, unchanged.
-     */
+    /** Opens the head unit's Bluetooth screen. */
     private fun openBluetoothSettings() {
-        if (!answeredByBydDecoy(Settings.ACTION_BLUETOOTH_SETTINGS)) {
-            openSystem(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-            return
-        }
-        if (openBydScreen(BYD_BLUETOOTH_MANAGER)) return
-        Log.w(BYD_SETTINGS_TAG, "no Bluetooth screen on this head unit")
-        toast(getString(R.string.open_this_setting_from_your_car_s_settings_app))
+        openSystem(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
     }
 
     private fun openCarWifiSettings() {
         val tether = "com.android.settings.WIFI_TETHER_SETTINGS"
-        val target = packageManager.resolveActivity(Intent(tether), 0)?.activityInfo?.packageName
-        // Nothing opens the AOSP hotspot screen here: either no app answers the action at all, or BYD's
-        // decoy does. BYD's own screen answers android.intent.action.HOTSPOT_SETTINGS instead.
-        if (target == null || answeredByBydDecoy(tether)) {
-            if (targetedByBydSettingsWork && openBydScreen(BYD_HOTSPOT)) return
-            // Where the decoy answers the Wi-Fi settings fallback as well, taking it would only repeat
-            // the "not supported" dialog that brought the driver here. Say where the screen actually is.
-            if (answeredByBydDecoy(Settings.ACTION_WIRELESS_SETTINGS)) {
-                Log.w(BYD_SETTINGS_TAG, "no hotspot screen on this head unit")
-                toast(getString(R.string.open_this_setting_from_your_car_s_settings_app))
-                return
-            }
-            openSystem(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-            return
-        }
-        if (target == "com.byd.carsettings") {
-            runCatching { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)) }
-        }
-        if (runCatching { startActivity(Intent(tether)) }.isSuccess) return
+        // Without an app that answers the AOSP hotspot action, Wi-Fi settings are the nearest screen.
+        if (packageManager.resolveActivity(Intent(tether), 0) != null &&
+            runCatching { startActivity(Intent(tether)) }.isSuccess) return
         openSystem(Intent(Settings.ACTION_WIRELESS_SETTINGS))
     }
 
     private fun openCarClientWifiSettings() {
-        val wifi = Intent(Settings.ACTION_WIFI_SETTINGS)
-        if (packageManager.resolveActivity(wifi, 0)?.activityInfo?.packageName == "com.byd.carsettings") {
-            runCatching { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)) }
-        }
-        openSystem(wifi)
+        openSystem(Intent(Settings.ACTION_WIFI_SETTINGS))
     }
 
     private fun openSetupGuide(fromSettings: Boolean) {
@@ -5665,7 +5600,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             "connectWhenOpened=${DiPlayPreferences.autoConnect(appContext)}")
         appendLine("Car hotspot control: autoEnable=${CarHotspotSettings.enabled(appContext)} " +
             "writeSettings=${CarHotspotTethering.permitted(appContext)} " +
-            "bydHeadUnit=${runCatching { CarHotspotSetup.isBydHeadUnit(appContext) }.getOrNull()} " +
             "hotspotOn=${runCatching { com.shilapi.xcertplay.network.CarHotspotStatus.isEnabled(appContext) }.getOrNull()}")
         appendLine(DiPlayExit.report(appContext))
         appContext.resources.let { res ->
@@ -6444,20 +6378,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 !intent.hasExtra("page")
 
         private const val VEHICLE_VALIDATION_RETRY_MILLIS = 500L
-
-        // BYD's settings app answers sixty standard android.settings actions with an activity in its
-        // "unsupport" package instead of a real screen. It does nothing but report string/unsupport_tips
-        // ("the multimedia system does not support this operation"), and startActivity reports success
-        // when it reaches it, so reaching it cannot be told apart from a real screen by catching a throw.
-        private const val BYD_SETTINGS_PACKAGE = "com.byd.vehiclesettings"
-        private const val BYD_SETTINGS_TAG = "DiPlay-Settings"
-
-        // BYD's own screens. An explicit component skips intent-filter matching, so the decoy cannot
-        // answer one. Source: docs/BYD_SETTINGS_ENTRY_POINTS.md.
-        private val BYD_BLUETOOTH_MANAGER =
-            ComponentName("com.byd.btsetting", "com.byd.btsetting.BluetoothManagerDialog")
-        private val BYD_HOTSPOT =
-            ComponentName(BYD_SETTINGS_PACKAGE, "$BYD_SETTINGS_PACKAGE.system.mvp.view.link.hotspot.PerHospotActivity")
 
         private const val ADB_KEY_SAVE_WAIT_MILLIS = 500L
         private const val REPORT_VIEW_MAX_CHARS = 200_000

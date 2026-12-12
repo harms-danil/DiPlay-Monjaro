@@ -2,8 +2,6 @@ package com.shilapi.xcertplay
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
 import android.os.Looper
 import android.os.ResultReceiver
 import android.provider.Settings
@@ -96,13 +94,13 @@ class HomeHotspotAccessTest {
     private fun tap(screen: DiPlayActivity, text: Int) = descendants(screen.window.decorView)
         .filterIsInstance<TextView>().single { it.text == screen.getString(text) }.performClick()
 
-    @Test fun offBydUnitsHomeAsksForTheSystemAccessAndOpensItsScreen() {
+    @Test fun homeAsksForTheSystemAccessAndOpensItsScreen() {
         val home = openHome().get()
         awaitResult(home, CarHotspotTethering.Result.PERMISSION_REQUIRED)
         val shown = texts(home)
         assertTrue(shown.toString(), home.getString(R.string.settings_write_settings_missing) in shown)
         assertTrue(shown.toString(), home.getString(R.string.settings_write_settings_allow) in shown)
-        // The ADB sentence and the car settings button belong to BYD units.
+        // The access comes from Android's own screen, not from ADB or the car's settings.
         assertFalse(shown.toString(), home.getString(R.string.hotspot_control_missing) in shown)
         assertFalse(shown.toString(), home.getString(R.string.open_car_hotspot_settings) in shown)
 
@@ -110,22 +108,6 @@ class HomeHotspotAccessTest {
         val opened = shadowOf(home).nextStartedActivity
         assertEquals(Settings.ACTION_MANAGE_WRITE_SETTINGS, opened.action)
         assertEquals("package:${home.packageName}", opened.dataString)
-    }
-
-    @Test fun onABydUnitHomeKeepsTheAdbRoute() {
-        shadowOf(context.packageManager).installPackage(PackageInfo().apply {
-            packageName = "com.byd.carsettings"
-            applicationInfo = ApplicationInfo().apply {
-                packageName = "com.byd.carsettings"
-                flags = ApplicationInfo.FLAG_SYSTEM
-            }
-        })
-        val home = openHome().get()
-        awaitResult(home, CarHotspotTethering.Result.PERMISSION_REQUIRED)
-        val shown = texts(home)
-        assertTrue(shown.toString(), home.getString(R.string.hotspot_control_missing) in shown)
-        assertTrue(shown.toString(), home.getString(R.string.open_car_hotspot_settings) in shown)
-        assertFalse(shown.toString(), home.getString(R.string.settings_write_settings_allow) in shown)
     }
 
     @Test fun onceTheAccessIsAllowedTheHotspotIsStartedOnReturn() {

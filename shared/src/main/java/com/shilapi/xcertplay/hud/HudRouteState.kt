@@ -28,7 +28,7 @@ internal enum class HudRouteChange {
     CLEAR,
 }
 
-/** Decodes the iAP2 route-guidance subset needed by the BYD windshield HUD and cluster. */
+/** Decodes the iAP2 route-guidance subset needed by the cluster's turn guidance. */
 internal class HudRouteState(
     private val nanoTime: () -> Long = System::nanoTime,
     private val staleRouteNs: Long = STALE_ROUTE_NS,

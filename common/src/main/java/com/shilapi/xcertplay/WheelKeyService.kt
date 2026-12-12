@@ -35,7 +35,7 @@ import com.shilapi.xcertplay.hud.CarOutputSettings
  * zoom. With the joystick setting on, the joystick key (BYD's media key by default) turns the joystick on
  * and off; while it is on the keys drive CarPlay's main screen as a car's rotary knob would (see
  * [WheelJoystick]). A call always keeps the keys for the call. During a CarPlay call the call key answers on
- * the iPhone (see [CarPlayCallKeys]), and with a CarPlay session DiLink 3's CarPlay voice keys open Siri.
+ * the iPhone (see [CarPlayCallKeys]).
  * With the Siri key setting on, a key the user assigns opens Siri while CarPlay is connected.
  * Every other key passes on unchanged. On
  * the Tang the console's volume sends the same codes as the wheel's, so it zooms and moves too.
@@ -107,7 +107,6 @@ class WheelKeyService : AccessibilityService() {
         lastObservedDoubleSiriEvent = null
         running = this
         NavigationWheelSettings.recordAuthorization(this)
-        CarPlayCallKeys.install(this)
         // Lets the watcher for other apps' calls run whenever this accessibility service does.
         PhoneAudioRoute.attach(this)
         refreshEligibility()
@@ -201,17 +200,6 @@ class WheelKeyService : AccessibilityService() {
         if (navigationKeys.owns(event.keyCode, event.deviceId, event.downTime)) return navigationKey(event)
         if (CarPlayCallKeys.onKey(this, event.keyCode, down)) return true
         val key = WheelKey.of(event)
-        if (CarOutputSettings.carPlayCallControls(this) &&
-            CarPlayMediaButton.opensSiriWhileCarPlay(event.keyCode) &&
-            !(WheelZoomSettings.siriDoublePress(this) && WheelZoomSettings.isSiriKey(this, key)) &&
-            session() != null) {
-            if (!down) {
-                val sent = VoiceKeyPair.shared.allowCarPlayKey(event.eventTime) &&
-                    CarPlayBackgroundSession.snapshot()?.controller?.requestSiri() == true
-                note("CarPlay voice key ${event.keyCode}: Siri sent=$sent")
-            }
-            return true
-        }
         refreshEligibility()
         val calling = inCall(this)
         if (calling) clearLearning()
@@ -594,7 +582,7 @@ class WheelKeyService : AccessibilityService() {
 
         /**
          * The call controls need the service too: outside the CarPlay screen the call key reaches DiPlay
-         * only through it, and without it BYD's window manager opens its own phone app instead. So does the
+         * only through it, and without it the car opens its own phone app instead. So does the
          * watcher for other apps' calls, which runs only while something keeps DiPlay alive.
          */
         internal fun wanted(context: Context): Boolean = WheelZoomSettings.anyEnabled(context) ||
@@ -602,7 +590,7 @@ class WheelKeyService : AccessibilityService() {
             CarOutputSettings.phoneAudioRouteApps(context)
 
         /**
-         * Android takes the service off the allowed list when the app is force-stopped (BYD's system does
+         * Android takes the service off the allowed list when the app is force-stopped (some head units do
          * that), and an update or a crash can leave it unbound. With a wheel key setting or the call controls on, DiPlay
          * puts it back over the car's adb, already allowed, when it is still not running a few seconds after
          * a DiPlay screen opens or comes back to the front, so the keys work without a visit to the settings.
@@ -922,33 +910,6 @@ class WheelSiriKey {
         const val REPEAT_GAP_MILLIS = 400L
         const val MIN_DOUBLE_PRESS_GAP_MILLIS = 180L
         const val MAX_SECOND_PRESS_MILLIS = 1_500L
-    }
-}
-
-/**
- * One press of BYD's voice key arrives as two keys: the CarPlay pair (327 short, 328 long) for the wheel key
- * service and the generic pair (304 short, 312 long) for the CarPlay window, about half a second apart.
- * Each opens Siri, and a second request ends the Siri session the first one began, so only the first of the
- * two within [WINDOW_MILLIS] is sent. No Android types, so it is unit-tested.
- */
-class VoiceKeyPair {
-    private var carPlayKeyMillis: Long? = null
-    private var genericKeyMillis: Long? = null
-
-    fun allowCarPlayKey(nowMillis: Long): Boolean = take(nowMillis, genericKeyMillis) { carPlayKeyMillis = it }
-    fun allowGenericKey(nowMillis: Long): Boolean = take(nowMillis, carPlayKeyMillis) { genericKeyMillis = it }
-
-    private fun take(now: Long, other: Long?, record: (Long) -> Unit): Boolean {
-        if (other != null && now - other in 0 until WINDOW_MILLIS) return false
-        record(now)
-        return true
-    }
-
-    companion object {
-        const val WINDOW_MILLIS = 1_500L
-
-        /** Shared by the wheel key service and the CarPlay window, which run in the same process. */
-        val shared = VoiceKeyPair()
     }
 }
 

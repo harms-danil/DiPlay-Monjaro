@@ -37,11 +37,8 @@ class HomeScreenMonitorTest {
             isAccessible = true
         }
 
-        // Standard BYD launchers
+        // The stock launcher
         assertTrue(isHomeMethod.invoke(monitor, "com.android.launcher3") as Boolean)
-        assertTrue(isHomeMethod.invoke(monitor, "com.byd.launchermap") as Boolean)
-        assertTrue(isHomeMethod.invoke(monitor, "com.byd.naviauto") as Boolean)
-        assertTrue(isHomeMethod.invoke(monitor, "com.byd.mycar") as Boolean)
 
         // Third-party launchers
         assertTrue(isHomeMethod.invoke(monitor, "com.smg.dydesktop") as Boolean)

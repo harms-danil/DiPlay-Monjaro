@@ -15,7 +15,6 @@ import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.airplay.AirPlaySession
-import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.hud.CarPlayCalls
 import com.shilapi.xcertplay.hud.CarPlayCallState
 import com.shilapi.xcertplay.iap2.message.Iap2Messages
@@ -178,13 +177,10 @@ class WheelSiriWindowTest {
 
     @Test fun unassignedExistingVoiceKeysKeepTheirReleaseBehavior() {
         WheelZoomSettings.setSiriKey(host, false)
-        for (code in listOf(KeyEvent.KEYCODE_VOICE_ASSIST,
-            CarPlayMediaButton.KEYCODE_BYD_AUTO_MEDIA_VOICE,
-            CarPlayMediaButton.KEYCODE_BYD_AUTO_MEDIA_VOICE_LONG)) {
-            assertTrue(host.dispatchKeyEvent(key(code, true)))
-            assertTrue(host.dispatchKeyEvent(key(code, false)))
-        }
-        verify(controller, times(3)).requestSiri()
+        val code = KeyEvent.KEYCODE_VOICE_ASSIST
+        assertTrue(host.dispatchKeyEvent(key(code, true)))
+        assertTrue(host.dispatchKeyEvent(key(code, false)))
+        verify(controller, times(1)).requestSiri()
     }
 
     @Test fun assigningALegacyVoiceKeyBetweenDownAndUpKeepsTheOriginalAction() {
@@ -279,14 +275,13 @@ class WheelSiriWindowTest {
         assertTrue(delay < assignment)
     }
 
-    @Test fun nonBydUnitKeepsItsSavedJoystickControlsWithoutOfferingUnavailableMapZoom() {
+    @Test fun aSavedJoystickStaysReachableWithoutOfferingUnavailableMapZoom() {
         settings.setTheme(android.R.style.Theme_Material_NoActionBar)
         WheelZoomSettings.setSiriKey(settings, false)
         WheelZoomSettings.setJoystick(settings, true)
         val joystickKey = WheelKey(KeyEvent.KEYCODE_F8, 0, "external-wheel")
         WheelZoomSettings.assign(settings, WheelZoomSettings.Role.JOYSTICK, joystickKey)
         AirPlayPersistence.saveClusterMapEnabled(settings, false)
-        assertFalse(CarHotspotSetup.isBydHeadUnit(settings))
 
         val controls = wheelControls()
         val joystick = views(controls).filterIsInstance<Switch>().single {

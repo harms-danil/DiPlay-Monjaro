@@ -345,7 +345,6 @@
     <string name="starting">Запуск</string>
     <string name="starting_airplay_service">Запуск службы AirPlay</string>
     <string name="starting_wireless_hotspot">Запуск беспроводной точки доступа</string>
-    <string name="tap_a_number_to_test_14_driver_speaker_on_byd">Нажмите число для теста. 14 = динамик водителя в BYD.</string>
     <string name="the_head_unit_couldn_t_start_carplay_wi_fi_check_wi_fi_and">Головному устройству не удалось запустить Wi-Fi CarPlay. Проверьте Wi-Fi и закройте другие приложения проекции. Повтор…</string>
     <string name="this_ends_the_existing_wi_fi_direct_connection_including_o">Это завершит существующее подключение Wi-Fi Direct, в том числе оставшееся после переустановки. Сначала закройте другие приложения проекции. Интернет-Wi-Fi автомобиля останется включённым.</string>
     <string name="this_head_unit_cannot_use_the_smaller_size_at_this_resolut">Это головное устройство не может использовать меньший размер при этом разрешении. Используется значение по умолчанию.</string>
@@ -445,7 +444,7 @@
     <string name="widget_minutes">%1$d мин</string>
     <string name="widget_hours_minutes">%1$d ч %2$02d мин</string>
     <string name="center_map_card">Карта приборной панели на центральном экране</string>
-    <string name="center_map_card_description">Пока DiPlay в фоне, карта приборной панели также показывается карточкой на главном экране: главном экране BYD, в режиме карты или в вашем лаунчере по умолчанию. Нажмите на карточку, чтобы открыть CarPlay, перетащите её, чтобы переместить, и измените размер двумя пальцами. Приборная панель сохраняет свою карту. Нужно разрешение показывать поверх других приложений.</string>
+    <string name="center_map_card_description">Пока DiPlay в фоне, карта приборной панели также показывается карточкой на главном экране или в вашем лаунчере по умолчанию. Нажмите на карточку, чтобы открыть CarPlay, перетащите её, чтобы переместить, и измените размер двумя пальцами. Приборная панель сохраняет свою карту. Нужно разрешение показывать поверх других приложений.</string>
     <string name="center_map_follows_dashboard">Синхронизировать карту домашнего экрана с приборной панелью</string>
     <string name="center_map_follows_dashboard_description">Вкл.: карточка на домашнем экране повторяет карту панели. Выкл.: карточка скрыта, карта только на приборной панели.</string>
     <string name="center_map_overlay_allowed">Поверх других приложений: разрешено</string>
@@ -479,7 +478,7 @@
     <string name="settings_gesture_fingers">Быстрое меню · свайп %1$d пальцами (нажмите для смены)</string>
     <string name="settings_gesture_fingers_label">Быстрое меню · количество пальцев</string>
     <string name="settings_gesture_fingers_option">%1$d пальцев</string>
-    <string name="settings_gesture_fingers_hint">Выберите число пальцев, не занятое головным устройством. BYD использует свайп тремя пальцами вниз для панели кондиционера.</string>
+    <string name="settings_gesture_fingers_hint">Выберите число пальцев, не занятое головным устройством.</string>
     <string name="auto_car_hotspot_title">Автоматически включать точку доступа автомобиля</string>
     <string name="settings_car_hotspot_config_title">Импорт данных точки доступа автомобиля (экспериментально)</string>
     <string name="settings_car_hotspot_config_description">Вводить данные точки доступа вручную не нужно: данные автомобиля сначала импортируются. Если в автомобиле их нет, после подтверждения туда записываются данные DiPlay, и устройствам, использующим эту точку доступа, может потребоваться повторное подключение. На Android 11 и новее нужен ADB; на Android 8–10 недоступно.</string>
@@ -574,8 +573,8 @@
     <string name="carplay_rotation_picture">Квадратная картинка</string>
     <string name="carplay_rotation_smoother">Плавнее (1920)</string>
     <string name="carplay_rotation_sharper">Чётче (размер экрана)</string>
-    <string name="carplay_call_controls_experimental">Кнопки вызовов, Siri и мультимедиа CarPlay (экспериментально)</string>
-    <string name="carplay_call_controls_experimental_description">Кнопка телефона отвечает на входящие вызовы CarPlay; кнопки завершения вызова/режима отклоняют или завершают вызов. Во время звонка следующий трек также отвечает, а предыдущий отклоняет; после соединения эти кнопки не завершают вызов. Также включает специальные кнопки Siri и воспроизведения/паузы DiLink 3. По умолчанию выключено; совместимость с автомобилем и прошивкой нужно проверить в машине. Отображение вызовов на приборной панели настраивается отдельно.</string>
+    <string name="carplay_call_controls_experimental">Кнопки вызовов CarPlay (экспериментально)</string>
+    <string name="carplay_call_controls_experimental_description">Кнопка вызова отвечает на входящие звонки CarPlay; кнопка завершения отклоняет или завершает звонок. Пока звонок звонит, следующий трек тоже отвечает, а предыдущий отклоняет; после соединения эти кнопки звонок не завершают. По умолчанию выключено; совместимость с автомобилем и прошивкой нужно проверить в машине.</string>
     <string name="side_panel">Боковая панель рядом с CarPlay (экспериментально)</string>
     <string name="side_panel_description">CarPlay может переходить на две трети экрана, а DiPlay показывает в остальной части свою панель: со стороны пассажира на горизонтальном экране, снизу на вертикальном (часы и заряд, если он считан). Показывайте и скрывайте её из меню во время сеанса. Применяется со следующего подключения.</string>
     <string name="side_panel_show">Боковая панель</string>
@@ -648,7 +647,7 @@
     <string name="settings_background_update_checks">Проверять обновления в фоне</string>
     <string name="settings_background_update_checks_description">Раз в час DiPlay проверяет GitHub на новую версию и показывает её на главном экране. Загрузка начинается только после вашего нажатия.</string>
     <string name="setup_guide">Мастер настройки</string>
-    <string name="setup_guide_description">Определите версию DiLink, выберите подключение и включите функции, подходящие вашему автомобилю.</string>
+    <string name="setup_guide_description">Проверьте автомобиль, выберите подключение и включите подходящие ему функции.</string>
     <string name="setup_step_of">ШАГ %1$d ИЗ %2$d</string>
     <string name="setup_skip">Пропустить настройку</string>
     <string name="setup_next">Далее</string>
@@ -677,7 +676,6 @@
     <string name="bt_suspend_during_carplay">Приостановить Bluetooth автомобиля при CarPlay · нужен ADB</string>
     <string name="bt_suspend_during_carplay_description">Телефон держит hands-free связь с автомобилем, поэтому входящий звонок звонит и в телефоне автомобиля, и в CarPlay. При включении: Bluetooth автомобиля приостанавливается через ADB на время сеанса CarPlay — звонки идут только в CarPlay; пока Bluetooth выключен, звонки CarPlay идут через динамик и микрофон автомобиля. Включается обратно после сеанса и перед следующим беспроводным соединением. Сопряжение не затрагивается. Применится при следующем подключении.</string>
 
-    <!-- Optional BYD ambient lighting. -->
     <string name="settings_disable_media_key_audio_focus">Отключить аудиофокус медиакнопок (экспериментально)</string>
     <string name="settings_disable_media_key_audio_focus_description">Запрещает DiPlay запрашивать аудиофокус мультимедиа во время воспроизведения музыки CarPlay. Включите, если головное устройство перенаправляет физические кнопки громкости в DiPlay и они перестают регулировать громкость. Кнопки воспроизведения, паузы и смены трека на руле могут перестать работать на устройствах, которым нужен аудиофокус. Применяется при следующем подключении CarPlay.</string>
     <string name="settings_navigation_prompt_audio_focus">Подсказки навигации запрашивают аудиофокус</string>
@@ -685,7 +683,7 @@
     <string name="settings_harman_fullscreen_experimental">Полный экран Harman (экспериментально)</string>
     <string name="settings_harman_fullscreen_experimental_description">Позволяет CarPlay занять область штатной боковой панели на совместимых устройствах Harman. Применяется при следующем открытии окна CarPlay; на других прошивках возможны ошибки отображения.</string>
     <string name="settings_carplay_same_task">CarPlay в карточке лаунчера (экспериментально)</string>
-    <string name="settings_carplay_same_task_description">Для лаунчеров, которые показывают DiPlay в карточке или окне «картинка в картинке», например рабочего стола DiYou от BYD. CarPlay открывается в собственном окне DiPlay, как в версии 0.2.11 и раньше, а не в отдельном полноэкранном. Применяется при следующем открытии CarPlay, без отключения.</string>
+    <string name="settings_carplay_same_task_description">Для лаунчеров, которые показывают DiPlay в карточке или окне «картинка в картинке». CarPlay открывается в собственном окне DiPlay, как в версии 0.2.11 и раньше, а не в отдельном полноэкранном. Применяется при следующем открытии CarPlay, без отключения.</string>
     <string name="settings_hotspot_name_non_english">Если в имени есть китайские или другие нелатинские символы, CarPlay может остановиться на «Подготовка CarPlay…»: некоторые головные устройства передают такое имя в виде, который iPhone не находит. В этом случае переименуйте точку доступа автомобиля латинскими буквами и цифрами.</string>
     <string name="settings_speech_without_low_rates">Более чёткий голос навигации по USB (экспериментально)</string>
     <string name="settings_speech_without_low_rates_description">По USB iPhone может передавать подсказки навигации и ответы Siri в телефонном качестве 8 кГц. Этот параметр перестаёт предлагать 8 и 16 кГц для такого звука, и iPhone выбирает более высокую частоту. Если подсказки пропадут, выключите его. Переподключает CarPlay.</string>
@@ -784,7 +782,7 @@
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Выберите подключение и включите функции, подходящие вашему Geely.</string>
     <string name="setup_car_geely">DiPlay определил головное устройство Geely / ECARX. Если это не так, выберите машину ниже.</string>
-    <string name="setup_car_geely_note">Версии DiLink относятся к машинам BYD, поэтому DiPlay оставляет обычную маршрутизацию звука Android и функции Geely.</string>
+    <string name="setup_car_geely_note">DiPlay оставляет обычную маршрутизацию звука Android и предлагает функции Geely.</string>
     <string name="setup_geely_adb_hint">Необязательно. С ADB по сети DiPlay сам настраивает свои разрешения. Это можно сделать позже: Настройки → Подключение → Доступ ADB.</string>
     <string name="settings_car_make_title">Автомобиль</string>
     <string name="settings_car_make_description">DiPlay показывает только настройки, которые работают в этой машине. Кнопка машины в CarPlay поменяется при следующем подключении.</string>

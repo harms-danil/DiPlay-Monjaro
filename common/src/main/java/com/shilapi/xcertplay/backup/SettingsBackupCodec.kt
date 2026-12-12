@@ -53,7 +53,6 @@ object SettingsBackupCodec {
         "default_connection_mode",
         "settings_force_full_layout",
         "app_appearance_button",
-        "byd_vehicle_advanced",
         "picture_controls",
         "settings_gesture_fingers",
     )

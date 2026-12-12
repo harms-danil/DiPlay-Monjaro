@@ -20,9 +20,9 @@ class CarMakeTest {
         assertNull(CarMake.fromKey(null))
     }
 
-    @Test fun theCarButtonNamesTheCarAndKeepsBydForOtherCars() {
+    @Test fun theCarButtonNamesTheCar() {
         assertEquals("Geely", CarMake.GEELY.carButtonLabel)
-        assertEquals("BYD", CarMake.OTHER.carButtonLabel)
+        assertEquals("Car", CarMake.OTHER.carButtonLabel)
     }
 
     @Test fun geelyHidesBydOnlyCardsAndAnotherCarKeepsEveryCard() {

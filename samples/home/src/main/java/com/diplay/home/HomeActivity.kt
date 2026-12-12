@@ -20,14 +20,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 
 /**
  * DiPlay Home: the live CarPlay map, any Android widgets and the app list on one screen. An
- * ordinary app, so it can be the home screen without BYD's system privileges; BYD's own home
- * stays installed and one button away.
+ * ordinary app, so it can be the home screen without system privileges.
  */
 class HomeActivity : ComponentActivity() {
     private lateinit var mapPanel: DiPlayMapPanel
@@ -53,7 +51,6 @@ class HomeActivity : ComponentActivity() {
             addView(LinearLayout(context).apply {
                 addView(pill(getString(R.string.home_apps)) { showApps(true) }, weighted())
                 addView(pill("CarPlay") { mapPanel.openCarPlay() }, weighted())
-                addView(pill(getString(R.string.home_byd_home)) { openBydHome() }, weighted())
             }, LinearLayout.LayoutParams(-1, dp(72)).apply { topMargin = dp(16) })
         }
         editButton = pill(getString(R.string.home_edit)) { setEditing(!board.editing) }
@@ -128,13 +125,6 @@ class HomeActivity : ComponentActivity() {
         editButton.setText(if (editing) R.string.home_done else R.string.home_edit)
     }
 
-    private fun openBydHome() {
-        val byd = Intent().setClassName(BYD_HOME_PACKAGE, BYD_HOME_ACTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { startActivity(byd) }.isFailure) {
-            Toast.makeText(this, R.string.home_byd_unavailable, Toast.LENGTH_LONG).show()
-        }
-    }
-
     private fun showApps(show: Boolean) {
         if (show) appsAdapter.load()
         appsOverlay.visibility = if (show) View.VISIBLE else View.GONE
@@ -205,8 +195,6 @@ class HomeActivity : ComponentActivity() {
     private companion object {
         val BACKGROUND = Color.rgb(14, 19, 26)
         val MUTED = Color.rgb(150, 162, 178)
-        const val BYD_HOME_PACKAGE = "com.android.launcher3"
-        const val BYD_HOME_ACTIVITY = "com.android.launcher3.home.MainActivity"
     }
 }
 

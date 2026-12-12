@@ -43,30 +43,21 @@ With **Settings → Vehicle → Wheel keys → CarPlay joystick on the wheel** t
 
 The wheel's dashboard-menu key would be the natural back key, but BYD takes it before the input filter (keycode 309, consumed while queueing), and even read from the input device the dashboard still opens its own menu on the same press. So the custom key goes back instead.
 
-## CarPlay calls: wheel call keys (DiLink 3)
+## CarPlay calls: wheel call keys
 
-BYD's own CarPlay app (`com.byd.carplay.ui`) answers CarPlay calls from the wheel and shows them on the instrument cluster and the HUD. It relies on `sys.carplay.*` properties that only BYD's root CarPlay daemon can set, so with DiPlay BYD's window manager treats the call key as a Bluetooth phone key. Read from the firmware (`PhoneWindowManager.interceptKeyBeforeQueueing`, `BinderCarplayServer.CarplayNotifyInstrumentCallState`):
-
-- the call key (313) is handled while queueing, before the input filter: BYD opens its Bluetooth phone screen on release, but the key still reaches the focused app and the wheel key service;
-- the hang-up key (314) and the multifunction "menu" key (309) reach no app; on release BYD sends `com.byd.btcall.action.CLOSE_BLUETOOTHSETTING` with the key code to the current user;
-- the CarPlay voice keys (327 short, 328 long) reach the wheel key service before BYD's window manager keeps them.
-
-DiPlay follows the iPhone's calls from iAP2 CallStateUpdate (0x4155, already subscribed). The separate
-**CarPlay call, Siri and media keys (experimental)** setting is disabled by default and requires explicit opt-in.
+DiPlay follows the iPhone's calls from iAP2 CallStateUpdate (0x4155, already subscribed).
+The **CarPlay call keys (experimental)** setting is disabled by default and requires explicit opt-in.
 
 With that setting enabled and a CarPlay session active:
 
-- the phone key (313) answers a ringing call with CarPlay's telephony HID Hook Switch, and is consumed without hanging up during a connected call. It reaches DiPlay through the focused CarPlay screen or the wheel key service; outside the CarPlay screen, the service is needed. Since BYD has already opened its phone screen by the key's release, DiPlay brings CarPlay back to the front;
-- the hang-up key (314) and multifunction mode/menu key (309) end or decline the call (telephony HID Drop), through BYD's broadcast. This path requires the call-key setting to be enabled, but does not depend on the wheel key service;
-- next track answers and previous track declines only while a call rings. Neither track key ends a connected call;
-- with a CarPlay session, the CarPlay voice keys open Siri through the wheel key service. DiLink 3's play/pause key (331) toggles CarPlay playback. One press of the wheel's voice key also sends the generic voice key (304 short, 312 long) about half a second later, which the CarPlay screen would turn into a second Siri request that ends the first; only the first key within 1.5 s opens Siri. Without the wheel key service, BYD's window manager treats CarPlay as not connected (DiPlay does not set `sys.carplay.connected`) and opens its Bluetooth page on the long press (328).
+- Android's call key (`KEYCODE_CALL`) answers a ringing call with CarPlay's telephony HID Hook Switch, and is consumed
+  without hanging up during a connected call. It reaches DiPlay through the focused CarPlay screen or the wheel key
+  service; outside the CarPlay screen, the service is needed;
+- Android's end-call key (`KEYCODE_ENDCALL`) ends or declines the call (telephony HID Drop);
+- next track answers and previous track declines only while a call rings. Neither track key ends a connected call.
 
-The Siri and media support above applies specifically to DiLink 3 keys 327/328 and 331. This setting
-does not control ordinary media-key mappings or the separate configurable wheel-key settings.
-With this setting disabled, these experimental call-key and dedicated Siri/play-pause mappings are not applied.
-Outside a CarPlay call every call key keeps BYD's action. The exported hang-up receiver requires
-the sender's `android.permission.DUMP`; BYD's system-server window manager can send it, while an
-ordinary third-party app cannot. Actual sender/key behavior still requires vehicle acceptance.
+Outside a CarPlay call every call key keeps the car's action. The BYD key codes, BYD's hang-up broadcast and the
+DiLink 3 Siri and play/pause keys are removed from this fork.
 
 The microphone already follows the iPhone's stream type: a call records with `VOICE_COMMUNICATION` and the platform's echo canceller and noise suppressor in communication mode, Siri with `VOICE_RECOGNITION`.
 

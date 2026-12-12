@@ -20,7 +20,6 @@ object GeelyEcarxHeadUnit {
     private val BUILD_NAMES = listOf("geely", "lynk", "ecarx", "kx11")
 
     fun detect(
-        bydFirmware: Boolean,
         buildIds: List<String>,
         geelyBuild: Boolean,
         ecarxCarSdk: Boolean,
@@ -28,13 +27,11 @@ object GeelyEcarxHeadUnit {
         preview: Boolean,
     ): Boolean {
         if (preview) return true
-        if (bydFirmware) return false
         val namedGeely = buildIds.any { id -> BUILD_NAMES.any { id.lowercase().contains(it) } }
         return geelyBuild || namedGeely || ecarxCarSdk || ecarxDimSdk
     }
 
     fun detected(context: Context): Boolean = detect(
-        bydFirmware = runCatching { CarHotspotSetup.isBydHeadUnit(context) }.getOrDefault(false),
         buildIds = runCatching { listOf(Build.PRODUCT, Build.DEVICE, Build.MODEL, Build.BOARD) }
             .getOrDefault(emptyList()).filterNotNull(),
         geelyBuild = GeelyHeadUnit.detected,

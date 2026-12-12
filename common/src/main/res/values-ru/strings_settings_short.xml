@@ -19,7 +19,7 @@
     <string name="settings_car_button_short">Значок в CarPlay для возврата к экрану машины. Со следующего подключения.</string>
     <string name="settings_car_hotspot_config_short">Берёт данные точки доступа из машины: вводить их не нужно.</string>
     <string name="settings_car_hotspot_scan_pause_short">Без поиска сетей во время CarPlay, музыка без провалов. Со следующего подключения.</string>
-    <string name="settings_carplay_call_keys_short">Кнопки руля принимают и отклоняют звонки CarPlay; Siri и пауза на DiLink 3.</string>
+    <string name="settings_carplay_call_keys_short">Кнопки руля принимают и отклоняют звонки CarPlay.</string>
     <string name="settings_carplay_dock_short">Где CarPlay показывает приложения и часы. «Автоматически» — после переподключения.</string>
     <string name="settings_carplay_rotation_short">Поворот экрана без переподключения CarPlay. Со следующего подключения.</string>
     <string name="settings_carplay_same_task_short">CarPlay открывается в окне DiPlay: для лаунчеров с карточками и окнами.</string>

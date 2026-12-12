@@ -394,7 +394,6 @@
     <string name="starting">Starting</string>
     <string name="starting_airplay_service">Starting AirPlay service</string>
     <string name="starting_wireless_hotspot">Starting wireless hotspot</string>
-    <string name="tap_a_number_to_test_14_driver_speaker_on_byd">Tap a number to test. 14 = driver speaker on BYD.</string>
     <string name="the_head_unit_couldn_t_start_carplay_wi_fi_check_wi_fi_and">The head unit couldn’t start CarPlay Wi-Fi. Check Wi-Fi and close other projection apps. Retrying…</string>
     <string name="this_ends_the_existing_wi_fi_direct_connection_including_o">This ends the existing Wi-Fi Direct connection, including one left behind after reinstalling. Close other projection apps first. Your car’s internet Wi-Fi stays on.</string>
     <string name="this_head_unit_cannot_use_the_smaller_size_at_this_resolut">This head unit cannot use the smaller size at this resolution. Using Default.</string>
@@ -522,7 +521,7 @@
     <string name="center_map_auto_hide_description">Automatically hides the floating card in music players, reverse camera and settings, restoring it on the launcher</string>
     <string name="center_map_auto_hide_active">Auto-hide when leaving home screen: Active</string>
     <string name="center_map_auto_hide_needed">Auto-hide when leaving home screen: Not active. Grant Usage Access via ADB or Accessibility service.</string>
-    <string name="center_map_card_description">While DiPlay is in the background, the dashboard map also shows as a card on the home screen: BYD home, map home or your default launcher. Tap the card to open CarPlay, drag it to move it, and pinch it to resize it. The dashboard keeps its map. Needs permission to draw over other apps.</string>
+    <string name="center_map_card_description">While DiPlay is in the background, the dashboard map also shows as a card on the home screen or in your default launcher. Tap the card to open CarPlay, drag it to move it, and pinch it to resize it. The dashboard keeps its map. Needs permission to draw over other apps.</string>
     <string name="center_map_overlay_allowed">Draw over other apps: allowed</string>
     <string name="center_map_overlay_missing">Draw over other apps: not allowed. Allow it in the app settings, or over ADB: adb shell appops set %1$s SYSTEM_ALERT_WINDOW allow</string>
     <string name="center_map_usage_allowed">Usage Access: allowed, the card shows only on the home screen</string>
@@ -551,7 +550,7 @@
     <string name="settings_gesture_fingers">Quick menu · swipe with %1$d fingers (tap to change)</string>
     <string name="settings_gesture_fingers_label">Quick menu · swipe-down fingers</string>
     <string name="settings_gesture_fingers_option">%1$d fingers</string>
-    <string name="settings_gesture_fingers_hint">Pick a finger count your head unit does not already use. BYD takes three-finger swipe-down for its air-conditioning panel.</string>
+    <string name="settings_gesture_fingers_hint">Pick a finger count your head unit does not already use.</string>
     <string name="auto_car_hotspot_title">Automatically turn on the car hotspot</string>
     <string name="settings_car_hotspot_config_title">Import the car hotspot details (experimental)</string>
     <string name="settings_car_hotspot_config_description">Nothing to type: the car hotspot settings are imported; when the car has none, DiPlay writes its own details there after your confirmation, and devices using this hotspot may have to reconnect. Needs ADB on Android 11 and newer; not available on Android 8 to 10.</string>
@@ -655,8 +654,8 @@
     <string name="carplay_rotation_smoother">Smoother (1920)</string>
     <string name="carplay_rotation_sharper">Sharper (the screen\'s size)</string>
     <string name="auto_grant_incomplete">Setup did not verify every requested permission. Check each status below; enable network ADB and retry, or use the manual setup. Existing permissions are kept.</string>
-    <string name="carplay_call_controls_experimental">CarPlay call, Siri and media keys (experimental)</string>
-    <string name="carplay_call_controls_experimental_description">The phone key answers incoming CarPlay calls; hang-up/mode keys decline or end calls. While a call rings, next track also answers and previous track declines; neither ends a connected call. Also enables DiLink 3-specific Siri and play/pause keys. Disabled by default; support must be checked on your vehicle and firmware. Dashboard call cards are a separate setting.</string>
+    <string name="carplay_call_controls_experimental">CarPlay call keys (experimental)</string>
+    <string name="carplay_call_controls_experimental_description">The call key answers incoming CarPlay calls; the end-call key declines or ends them. While a call rings, next track also answers and previous track declines; neither ends a connected call. Disabled by default; support must be checked on your vehicle and firmware.</string>
     <string name="side_panel">Side panel next to CarPlay (experimental)</string>
     <string name="side_panel_description">CarPlay can move to two thirds of the screen while DiPlay shows a panel in the rest: on the passenger\'s side of a landscape screen, at the bottom of a portrait one (clock and, where it is read, the battery). Show and hide it from the in-session menu. Applies at the next connection.</string>
     <string name="side_panel_show">Side panel</string>
@@ -695,7 +694,6 @@
     <string name="car_button_saved_next_connection">Saved. CarPlay shows the new icon and name the next time it connects.</string>
     <string name="this_head_unit_has_no_image_picker">This head unit has no image picker.</string>
 
-    <!-- Optional BYD ambient lighting. -->
     <string name="settings_interface_size">Interface size</string>
     <string name="settings_interface_size_auto">Automatic</string>
     <string name="settings_interface_size_hint">Size of text and controls on DiPlay\'s own screens. Automatic enlarges them on large screens with a low density. CarPlay is not affected.</string>
@@ -735,7 +733,7 @@
     <string name="settings_background_update_checks">Check for updates in the background</string>
     <string name="settings_background_update_checks_description">Every hour, DiPlay checks GitHub for a new version and shows it on the home screen. It never downloads without your tap.</string>
     <string name="setup_guide">Setup guide</string>
-    <string name="setup_guide_description">Find your DiLink version, choose a connection and turn on the features that suit your car.</string>
+    <string name="setup_guide_description">Check your car, choose a connection and turn on the features that suit it.</string>
     <string name="setup_step_of">STEP %1$d OF %2$d</string>
     <string name="setup_skip">Skip setup</string>
     <string name="setup_next">Next</string>
@@ -770,7 +768,7 @@
     <string name="settings_harman_fullscreen_experimental">Harman head-unit full screen (experimental)</string>
     <string name="settings_harman_fullscreen_experimental_description">Let CarPlay occupy the OEM side-panel area on supported Harman head units. Applies when the CarPlay window next opens; other firmware may display incorrectly.</string>
     <string name="settings_carplay_same_task">Keep CarPlay in the launcher card (experimental)</string>
-    <string name="settings_carplay_same_task_description">For launchers that show DiPlay in a card or picture-in-picture window, such as BYD\'s DiYou desktop. CarPlay opens in DiPlay\'s own window, as in 0.2.11 and earlier, instead of a separate full-screen one. Applies the next time CarPlay opens, without disconnecting.</string>
+    <string name="settings_carplay_same_task_description">For launchers that show DiPlay in a card or picture-in-picture window. CarPlay opens in DiPlay\'s own window, as in 0.2.11 and earlier, instead of a separate full-screen one. Applies the next time CarPlay opens, without disconnecting.</string>
     <string name="settings_hotspot_name_non_english">Names with Chinese or other non-English characters can leave CarPlay on “Getting CarPlay ready…”: some head units broadcast them in a form the iPhone doesn’t find. If that happens, rename the car hotspot with English letters and digits.</string>
     <string name="settings_speech_without_low_rates">Clearer navigation voice over USB (experimental)</string>
     <string name="settings_speech_without_low_rates_description">Over USB the iPhone can send navigation prompts and Siri’s spoken replies as 8 kHz phone-quality audio. This stops offering 8 and 16 kHz for that audio so the iPhone picks a higher rate. If prompts go silent, turn it off. Reconnects CarPlay.</string>
@@ -869,7 +867,7 @@
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Choose a connection and turn on the features that suit your Geely.</string>
     <string name="setup_car_geely">DiPlay recognised a Geely / ECARX head unit. If that is wrong, choose your car below.</string>
-    <string name="setup_car_geely_note">DiLink versions belong to BYD cars, so DiPlay keeps Android\'s own sound routing and the Geely features.</string>
+    <string name="setup_car_geely_note">DiPlay keeps Android\'s own sound routing and offers the Geely features.</string>
     <string name="setup_geely_adb_hint">Optional. With ADB over the network, DiPlay sets up its own permissions. Find it later in Settings → Connection → ADB access.</string>
     <string name="settings_car_make_title">Car</string>
     <string name="settings_car_make_description">DiPlay shows only the settings that work in this car. The CarPlay car button follows it at the next connection.</string>

@@ -12,8 +12,8 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
- * Whether a home screen is in front (BYD's normal home, map home or MyCar, or whichever
- * launcher is the default home, such as a third-party car launcher), from the newest resumed
+ * Whether a home screen is in front (the stock launcher or whichever launcher is the default
+ * home, such as a third-party car launcher), from the newest resumed
  * activity in the owner's Usage Access events or Accessibility events.
  * Overlays and panels are not activities, so they leave the answer as it is.
  */
@@ -107,8 +107,8 @@ internal class HomeScreenMonitor(context: Context, private val onChange: (Boolea
             foregroundListener?.invoke(pkg)
         }
 
-        // BYD's home list (Launcher3 HomeHelper): MyCar, the normal home, and the map home.
-        val HOME_PACKAGES = setOf("com.android.launcher3", "com.byd.launchermap", "com.byd.naviauto", "com.byd.mycar")
+        // The stock AOSP launcher; the default home is found at start.
+        val HOME_PACKAGES = setOf("com.android.launcher3")
 
         // Known third-party car launchers
         val KNOWN_CAR_LAUNCHERS = setOf(
@@ -117,7 +117,6 @@ internal class HomeScreenMonitor(context: Context, private val onChange: (Boolea
             "com.dy.launcher",            // 迪友桌面 (部分渠道)
             "com.king.dyzm",              // 迪友桌面
             "com.king.diyou",
-            "com.byd.diyou",
             "com.dudu.android.launcher",  // 嘟嘟桌面
             "com.dudu.android.launcher.mini",
             "com.tencent.autolauncher",   // 腾讯车联

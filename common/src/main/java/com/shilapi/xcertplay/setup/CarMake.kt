@@ -14,7 +14,7 @@ enum class CarMake(val key: String) {
     /** The name on CarPlay's "back to the car" button unless the driver typed their own. */
     val carButtonLabel: String get() = when (this) {
         GEELY -> "Geely"
-        OTHER -> "BYD"
+        OTHER -> "Car"
     }
 
     /** The packaged picture on CarPlay's "back to the car" button unless the driver chose their own. */

@@ -1,12 +1,10 @@
 <resources>
     <string name="home_apps">Apps</string>
-    <string name="home_byd_home">BYD home</string>
     <string name="home_edit">Edit</string>
     <string name="home_done">Done</string>
     <string name="home_widgets">Widgets</string>
     <string name="home_add">＋ Add</string>
     <string name="home_close">Close</string>
-    <string name="home_byd_unavailable">BYD home is not available</string>
     <string name="home_no_widgets">No widgets installed</string>
     <string name="home_add_widget">Add a widget</string>
     <string name="home_allow_widgets">Allow widgets</string>

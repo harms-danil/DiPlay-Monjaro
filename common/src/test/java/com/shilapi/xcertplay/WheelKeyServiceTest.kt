@@ -220,37 +220,6 @@ class WheelKeyServiceTest {
         assertTrue(knobs.isEmpty())
     }
 
-    @Test fun experimentalVoiceKeysRemainWithTheCarUntilOptIn() {
-        service.session = { "active-phone" }
-        CarOutputSettings.setCarPlayCallControls(service, false)
-        assertEquals(false to false, press(327))
-        assertEquals(false to false, press(328))
-        CarOutputSettings.setCarPlayCallControls(service, true)
-        assertEquals(true to true, press(327))
-        assertEquals(true to true, press(328))
-        CarOutputSettings.setCarPlayCallControls(service, false)
-        assertEquals(false to false, press(327))
-    }
-
-    @Test fun anAssignedBydVoiceKeyStillUsesVoiceKeyPairWhenDoublePressIsOff() {
-        val code = CarPlayMediaButton.KEYCODE_BYD_CARPLAY_VOICE
-        service.session = { "active-phone" }
-        CarOutputSettings.setCarPlayCallControls(service, true)
-        WheelZoomSettings.setSiriKey(service, true)
-        WheelZoomSettings.assign(service, WheelZoomSettings.Role.SIRI, WheelKey(code, 0, "?"))
-        WheelZoomSettings.setSiriDoublePress(service, false)
-        val controller = mock(CarPlayController::class.java)
-        `when`(controller.requestSiri()).thenReturn(true)
-        CarPlayBackgroundSession.store(controller, mock(AndroidMediaSink::class.java), 1, 1,
-            this, mock(CarPlaySessionDisplay::class.java)) { it() }
-
-        assertTrue(key(code, true, time = 10_000))
-        assertTrue(key(code, false, time = 10_000))
-
-        verify(controller, times(1)).requestSiri()
-        assertFalse(VoiceKeyPair.shared.allowGenericKey(10_460))
-    }
-
     @Test
     fun theAllowedListKeepsOtherServicesAndRebindsAListedButStoppedService() {
         val ours = "com.shihab.diplay/com.shilapi.xcertplay.WheelKeyService"

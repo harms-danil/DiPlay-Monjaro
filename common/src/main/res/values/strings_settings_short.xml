@@ -19,7 +19,7 @@
     <string name="settings_car_button_short">An icon in CarPlay that takes you back to the car. From the next connection.</string>
     <string name="settings_car_hotspot_config_short">Takes the hotspot details from the car, so you type nothing.</string>
     <string name="settings_car_hotspot_scan_pause_short">No network scans during CarPlay, so music has no gaps. From the next connection.</string>
-    <string name="settings_carplay_call_keys_short">Wheel keys answer and decline CarPlay calls; Siri and pause on DiLink 3.</string>
+    <string name="settings_carplay_call_keys_short">Wheel keys answer and decline CarPlay calls.</string>
     <string name="settings_carplay_dock_short">Where CarPlay shows apps and the clock. Automatic applies after a reconnect.</string>
     <string name="settings_carplay_rotation_short">Turn the screen without reconnecting CarPlay. From the next connection.</string>
     <string name="settings_carplay_same_task_short">CarPlay opens in DiPlay\'s window, for launchers with cards or windows.</string>

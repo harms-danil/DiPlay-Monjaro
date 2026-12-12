@@ -26,7 +26,7 @@ class CarPlayCallControlsOptInTest {
 
     @Test fun newCallKeysCannotConsumeOrSendAnythingWithoutOptIn() {
         val controller = mock(CarPlayController::class.java)
-        for (code in listOf(313, 314, 309)) {
+        for (code in listOf(android.view.KeyEvent.KEYCODE_CALL, android.view.KeyEvent.KEYCODE_ENDCALL)) {
             assertFalse(CarPlayCallKeys.onKey(app, code, true, controller))
             assertFalse(CarPlayCallKeys.onKey(app, code, false, controller))
         }
@@ -40,11 +40,11 @@ class CarPlayCallControlsOptInTest {
             u8(2, 2); string(4, "incoming-call")
         })
         CarOutputSettings.setCarPlayCallControls(app, true)
-        assertTrue(CarPlayCallKeys.onKey(app, 313, true, controller))
-        assertTrue(CarPlayCallKeys.onKey(app, 313, false, controller))
+        assertTrue(CarPlayCallKeys.onKey(app, android.view.KeyEvent.KEYCODE_CALL, true, controller))
+        assertTrue(CarPlayCallKeys.onKey(app, android.view.KeyEvent.KEYCODE_CALL, false, controller))
         verify(controller).answerCall()
         CarOutputSettings.setCarPlayCallControls(app, false)
-        assertFalse(CarPlayCallKeys.onKey(app, 314, false, controller))
+        assertFalse(CarPlayCallKeys.onKey(app, android.view.KeyEvent.KEYCODE_ENDCALL, false, controller))
         verify(controller, never()).endCall()
     }
 }

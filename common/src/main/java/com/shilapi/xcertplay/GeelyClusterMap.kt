@@ -119,8 +119,6 @@ internal object GeelyClusterMap {
     private const val KEY_HELD = "dim_held"
     /** ECARX names every extra display "HDMI", so the canvas that reaches the cluster is found by id. */
     private const val DISPLAY_ID = 2
-    /** BYD's own cluster display; DiPlay's BYD cluster output owns those head units. */
-    private const val BYD_CLUSTER_DISPLAY = "fission_bg"
     private const val MIRROR_KEY = "geely-cluster"
     /** ECARX keeps the cluster's navigation mode here; 3 is the map mode DiPlay switches to. */
     private const val NAVI_MODE_SETTING = "NaviMode"
@@ -440,7 +438,7 @@ internal object GeelyClusterMap {
         val displays = (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.displays
             ?: return false
         val canvas = displays.firstOrNull { it.displayId == DISPLAY_ID } ?: return false
-        displays.none { it.name?.contains(BYD_CLUSTER_DISPLAY) == true } && !ownCluster(canvas)
+        !ownCluster(canvas)
     }.getOrDefault(false)
 
     /**

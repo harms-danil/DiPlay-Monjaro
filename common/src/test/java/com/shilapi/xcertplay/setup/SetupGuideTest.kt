@@ -22,13 +22,12 @@ class SetupGuideTest {
     }
 
     private fun geely(
-        bydFirmware: Boolean = false,
         buildIds: List<String> = emptyList(),
         geelyBuild: Boolean = false,
         ecarxCarSdk: Boolean = false,
         ecarxDimSdk: Boolean = false,
         preview: Boolean = false,
-    ) = GeelyEcarxHeadUnit.detect(bydFirmware, buildIds, geelyBuild, ecarxCarSdk, ecarxDimSdk, preview)
+    ) = GeelyEcarxHeadUnit.detect(buildIds, geelyBuild, ecarxCarSdk, ecarxDimSdk, preview)
 
     @Test fun monjaroKx11IsGeelyByItsBuildNameOrEcarxSdk() {
         // The KX11 reports QUALCOMM KX11 / kx11_high: no "geely" in any build field.
@@ -38,9 +37,8 @@ class SetupGuideTest {
         assertTrue(geely(geelyBuild = true))
     }
 
-    @Test fun aGenericOrBydHeadUnitIsNotGeely() {
+    @Test fun aGenericHeadUnitIsNotGeely() {
         assertFalse(geely(buildIds = listOf("sdk_phone_arm64", "generic_arm64", "msmnile")))
-        assertFalse(geely(bydFirmware = true, buildIds = listOf("msmnile"), ecarxCarSdk = true))
     }
 
     @Test fun thePreviewPropertyShowsTheGeelyGuideAnywhere() {

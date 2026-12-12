@@ -3,8 +3,6 @@ package com.shilapi.xcertplay
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
 import android.graphics.drawable.ColorDrawable
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -535,8 +533,7 @@ class AdaptiveSettingsUiTest {
 
     @Test
     @Config(shadows = [HotspotSearchProbe::class])
-    fun hotspotSearchKeepsTheCarHotspotAudienceGateAndNeedsNoAdbOffBydUnits() {
-        installBydSettingsPackage()
+    fun hotspotSearchKeepsTheCarHotspotAudienceGateAndNeedsNoAdb() {
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.EXISTING_WIFI)
         HotspotSearchProbe.workers.clear()
         HotspotSearchProbe.entered = CountDownLatch(1)
@@ -547,15 +544,14 @@ class AdaptiveSettingsUiTest {
 
         assertFalse(index().any { it.title == title })
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
-        shadowOf(context.packageManager).removePackage("com.byd.carsettings")
-        // Other head units up to Android 10 get the switch through "Modify system settings" access instead of ADB.
+        // Head units up to Android 10 get the switch through "Modify system settings" access instead of ADB.
         assertEquals(SettingsCategory.CONNECTION, index().single { it.title == title }.category)
         assertTrue(HotspotSearchProbe.workers.isEmpty())
     }
 
     @Test
     @Config(sdk = [25, 33], shadows = [HotspotSearchProbe::class])
-    fun hotspotSwitchStaysHiddenOffBydUnitsWhereAndroidLetsNoAppStartTethering() {
+    fun hotspotSwitchStaysHiddenWhereAndroidLetsNoAppStartTethering() {
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         HotspotSearchProbe.workers.clear()
         HotspotSearchProbe.entered = CountDownLatch(1)
@@ -1386,16 +1382,6 @@ class AdaptiveSettingsUiTest {
         assertEquals(gap, (advanced.layoutParams as LinearLayout.LayoutParams).bottomMargin)
         assertEquals(gap, (experiments.layoutParams as LinearLayout.LayoutParams).bottomMargin)
     }
-    private fun installBydSettingsPackage() {
-        shadowOf(context.packageManager).installPackage(PackageInfo().apply {
-            packageName = "com.byd.carsettings"
-            applicationInfo = ApplicationInfo().apply {
-                packageName = "com.byd.carsettings"
-                flags = ApplicationInfo.FLAG_SYSTEM
-            }
-        })
-    }
-
     @Implements(CarHotspotSetup::class, isInAndroidSdk = false)
     class HotspotSearchProbe {
         @Implementation fun check(context: Context, adb: LocalAdb): LocalAdb.Access {

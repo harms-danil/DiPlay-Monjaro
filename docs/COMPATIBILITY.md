@@ -50,7 +50,7 @@ Tested on the car named above; other Geely/Lynk firmware is untested.
 
 The Android 9 path creates or reuses a persistent system profile with the public legacy group API, reads generated credentials and uses the firmware channel setter where available. It serializes pinning/cancellation, avoids foreign groups and removes only its owned active group; persistent profiles are not deleted. Unknown setter outcomes stop startup, and unreliable pinning/cleanup should use the manual car hotspot. See [legacy limits](ANDROID9_WIFI_DIRECT.md); the contributor's Redmi K20 Pro result does not validate every BYD Android 9 firmware.
 
-The CarPlay call, Siri and media keys and AAC-LC buffered music are independent default-off experiments. Their corrected source has regression coverage; full call/audio/microphone and music-interruption acceptance remains device work (see [Wheel keys, calls and car data](CAR_INTEGRATION.md)). The Android 13+ hotspot join helper requires strict user-configuration/5 GHz/API/ADB gates and explicit confirmation. See [0.2.14 release notes](RELEASE-NOTES-0.2.14.md).
+The CarPlay call keys and AAC-LC buffered music are independent default-off experiments. Their corrected source has regression coverage; full call/audio/microphone and music-interruption acceptance remains device work (see [Wheel keys, calls and car data](CAR_INTEGRATION.md)). The Android 13+ hotspot join helper requires strict user-configuration/5 GHz/API/ADB gates and explicit confirmation. See [0.2.14 release notes](RELEASE-NOTES-0.2.14.md).
 
 ## Current settings and opt-in limits
 

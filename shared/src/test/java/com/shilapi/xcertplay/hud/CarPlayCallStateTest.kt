@@ -80,23 +80,20 @@ class CarPlayCallKeyPolicyTest {
 
     @Test
     fun theCallKeyAnswersARingingCarPlayCall() {
-        assertEquals(Action.CONSUME to Action.ANSWER, press(313, ringing))
         assertEquals(Action.CONSUME to Action.ANSWER, press(KeyEvent.KEYCODE_CALL, ringing))
-        // During the call it must not open BYD's phone app over CarPlay, and does not hang up.
-        assertEquals(Action.CONSUME to Action.CONSUME, press(313, active))
+        // During the call it must not open the car's phone app over CarPlay, and does not hang up.
+        assertEquals(Action.CONSUME to Action.CONSUME, press(KeyEvent.KEYCODE_CALL, active))
     }
 
     @Test
-    fun theHangUpKeysEndOrDecline() {
+    fun theEndCallKeyEndsOrDeclines() {
         assertEquals(Action.CONSUME to Action.END, press(KeyEvent.KEYCODE_ENDCALL, ringing))
-        assertEquals(Action.CONSUME to Action.END, press(314, active))
-        assertEquals(Action.END, CarPlayCallKeyPolicy.onHangUpBroadcast(314, active, session = true))
-        assertEquals(Action.END, CarPlayCallKeyPolicy.onHangUpBroadcast(309, ringing, session = true))
+        assertEquals(Action.CONSUME to Action.END, press(KeyEvent.KEYCODE_ENDCALL, active))
     }
 
     @Test
     fun trackKeysAnswerAndDeclineOnlyWhileACallRings() {
-        // #272: the Song Pro DM-i's wheel has only previous/next for calls.
+        // #272: some wheels have only previous/next for calls.
         assertEquals(Action.CONSUME to Action.ANSWER, press(KeyEvent.KEYCODE_MEDIA_NEXT, ringing))
         assertEquals(Action.CONSUME to Action.END, press(KeyEvent.KEYCODE_MEDIA_PREVIOUS, ringing))
         assertEquals(Action.PASS to Action.PASS, press(KeyEvent.KEYCODE_MEDIA_NEXT, active))
@@ -105,10 +102,8 @@ class CarPlayCallKeyPolicyTest {
 
     @Test
     fun withoutACarPlayCallTheCarKeepsItsKeys() {
-        assertEquals(Action.PASS to Action.PASS, press(313, null))
-        assertEquals(Action.PASS to Action.PASS, press(313, ringing, session = false))
+        assertEquals(Action.PASS to Action.PASS, press(KeyEvent.KEYCODE_CALL, null))
+        assertEquals(Action.PASS to Action.PASS, press(KeyEvent.KEYCODE_CALL, ringing, session = false))
         assertEquals(Action.PASS to Action.PASS, press(KeyEvent.KEYCODE_VOLUME_UP, ringing))
-        assertEquals(Action.PASS, CarPlayCallKeyPolicy.onHangUpBroadcast(314, null, session = true))
-        assertEquals(Action.PASS, CarPlayCallKeyPolicy.onHangUpBroadcast(305, active, session = true))
     }
 }

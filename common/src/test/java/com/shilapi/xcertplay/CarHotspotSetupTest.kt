@@ -30,22 +30,6 @@ class CarHotspotSetupTest {
         assertFalse(eligible())
     }
 
-    @Test fun qualcommBydIsRecognisedByItsSystemSettingsApp() {
-        ShadowBuild.setManufacturer("QUALCOMM")
-        ShadowBuild.setBrand("qti")
-        installPackage("com.byd.carsettings", system = true)
-        assertTrue(CarHotspotSetup.isBydHeadUnit(context))
-    }
-
-    @Test fun userInstalledLookalikeDoesNotIdentifyABydHeadUnit() {
-        installPackage("com.byd.carsettings", system = false)
-        assertFalse(CarHotspotSetup.isBydHeadUnit(context))
-    }
-
-    @Test fun aGenericHeadUnitIsNotABydHeadUnit() {
-        assertFalse(CarHotspotSetup.isBydHeadUnit(context))
-    }
-
     @Test fun startupNeedsValidCredentialsAndNoExistingSession() {
         CarHotspotSettings.setEnabled(context, true)
         assertFalse(eligible())
