@@ -3414,6 +3414,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "refused=${problem.diagnostic}")
                     updateMessage = getString(when (problem) {
                         GeelyUpdates.ApkProblem.NOT_NEWER -> R.string.update_apk_not_newer
+                        GeelyUpdates.ApkProblem.NOT_OLDER -> R.string.settings_rollback_not_older
                         GeelyUpdates.ApkProblem.OTHER_SIGNER -> R.string.update_apk_other_signer
                         GeelyUpdates.ApkProblem.NOT_APK, GeelyUpdates.ApkProblem.OTHER_PACKAGE -> R.string.update_apk_not_diplay
                     })

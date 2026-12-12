@@ -129,6 +129,34 @@ class GeelyUpdatesTest {
         assertTrue(install >= 0 && service > install && reopen > service)
     }
 
+    @Test fun theRollbackScriptAllowsTheDowngradeAndTheUpdateScriptDoesNot() {
+        val apk = File("/sdcard/update/DiPlay-1.0.16-geely.apk")
+        val log = File("/sdcard/update/install.log")
+        val lines = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log, rollback = true).lines()
+        val install = lines.indexOfFirst { it.trim().startsWith("pm install -r -d /data/local/tmp/diplay-update.apk") }
+        val check = lines.indexOfFirst { "sha256sum /data/local/tmp/diplay-update.apk" in it }
+        val service = lines.indexOfFirst { "com.shihab.diplay/com.shilapi.xcertplay.UsbAutoConfirmService" in it }
+        val reopen = lines.indexOfFirst { it.startsWith("am start -n 'com.shihab.diplay/com.shilapi.xcertplay.DiPlayActivity'") }
+        assertTrue(check >= 0 && install > check && service > install && reopen > service)
+        val update = GeelyUpdates.script("com.shihab.diplay", apk, "ab".repeat(32), log).lines()
+            .single { it.trim().startsWith("pm install") }
+        assertFalse(update, " -d " in update)
+    }
+
+    @Test fun aRollbackTakesOnlyAnOlderBuildOfThisPackageWithTheSameKey() {
+        val pkg = "com.shihab.diplay"
+        val key = setOf("ab".repeat(32))
+        assertNull(GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_016, key, rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.NOT_OLDER, GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_017, key, rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.NOT_OLDER, GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_018, key, rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.OTHER_SIGNER,
+            GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_016, setOf("cd".repeat(32)), rollback = true))
+        assertEquals(GeelyUpdates.ApkProblem.OTHER_PACKAGE,
+            GeelyUpdates.apkProblem(pkg, 1_000_017, key, "$pkg.hudtest", 1_000_016, key, rollback = true))
+        // The update path still refuses an older build.
+        assertEquals(GeelyUpdates.ApkProblem.NOT_NEWER, GeelyUpdates.apkProblem(pkg, 1_000_017, key, pkg, 1_000_016, key))
+    }
+
     @Test fun onlyANewerBuildOfThisPackageWithTheSameKeyIsInstalled() {
         val pkg = "com.shihab.diplay"
         val key = setOf("ab".repeat(32))

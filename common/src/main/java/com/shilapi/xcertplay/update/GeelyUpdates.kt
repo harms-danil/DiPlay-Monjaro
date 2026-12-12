@@ -148,6 +148,7 @@ internal object GeelyUpdates {
         NOT_APK("the downloaded file is not a readable APK"),
         OTHER_PACKAGE("the APK is another app"),
         NOT_NEWER("the APK's build is not newer than the installed one"),
+        NOT_OLDER("the APK's build is not older than the installed one"),
         OTHER_SIGNER("the APK is signed with another key than the installed DiPlay"),
     }
 
@@ -156,27 +157,29 @@ internal object GeelyUpdates {
      * the APK holds would otherwise be reinstalled at every check: `pm install -r` accepts the same versionCode, and the
      * installed version name never reaches the tag. Android refuses another signer anyway; checking first names it.
      * Signers are SHA-256 hashes of the current signing certificates. An empty set could not be read: then `pm`
-     * decides, and it refuses another signer itself.
+     * decides, and it refuses another signer itself. A [rollback] takes only an older build instead.
      */
     internal fun apkProblem(
         installedPackage: String, installedCode: Long, installedSigners: Set<String>,
-        apkPackage: String?, apkCode: Long?, apkSigners: Set<String>,
+        apkPackage: String?, apkCode: Long?, apkSigners: Set<String>, rollback: Boolean = false,
     ): ApkProblem? = when {
         apkPackage == null || apkCode == null -> ApkProblem.NOT_APK
         apkPackage != installedPackage -> ApkProblem.OTHER_PACKAGE
-        apkCode <= installedCode -> ApkProblem.NOT_NEWER
+        rollback && apkCode >= installedCode -> ApkProblem.NOT_OLDER
+        !rollback && apkCode <= installedCode -> ApkProblem.NOT_NEWER
         installedSigners.isNotEmpty() && apkSigners.isNotEmpty() && apkSigners != installedSigners -> ApkProblem.OTHER_SIGNER
         else -> null
     }
 
     /** [apkProblem] for this app and [apk]. Blocking: run it off the main thread. */
-    fun apkProblem(context: Context, apk: File): ApkProblem? {
+    fun apkProblem(context: Context, apk: File, rollback: Boolean = false): ApkProblem? {
         val manager = context.packageManager
         val installed = runCatching { manager.getPackageInfo(context.packageName, signatureFlags()) }.getOrNull()
             ?: return null
         val archive = runCatching { manager.getPackageArchiveInfo(apk.absolutePath, signatureFlags()) }.getOrNull()
         return apkProblem(context.packageName, PackageInfoCompat.getLongVersionCode(installed), signers(installed),
-            archive?.packageName, archive?.let { PackageInfoCompat.getLongVersionCode(it) }, archive?.let(::signers).orEmpty())
+            archive?.packageName, archive?.let { PackageInfoCompat.getLongVersionCode(it) }, archive?.let(::signers).orEmpty(),
+            rollback)
     }
 
     /**
@@ -204,10 +207,11 @@ internal object GeelyUpdates {
 
     /**
      * Starts the install through adbd, or returns false when DiPlay has no approved access to it and
-     * the system installer has to ask instead. Blocking: run it off the main thread.
+     * the system installer has to ask instead. A [rollback] installs an older build with `pm install -d`, which Android
+     * allows for a debuggable package such as the car build. Blocking: run it off the main thread.
      */
     @Synchronized
-    fun installQuietly(context: Context, apk: File): Boolean {
+    fun installQuietly(context: Context, apk: File, rollback: Boolean = false): Boolean {
         if (!active) return false
         // A second tap while the first install runs would start another one.
         if (System.currentTimeMillis() - installStartedAt < INSTALL_GUARD_MILLIS) return true
@@ -224,7 +228,7 @@ internal object GeelyUpdates {
             val local = LocalAdb(AdbKeys.load(context)).also { adb = it }
             if (local.connect(mayAsk = false) != LocalAdb.Access.READY) return false
             // Detached: installing the package ends this process, and adbd closes the stream with it.
-            val body = quote(script(context.packageName, copy, hash, log))
+            val body = quote(script(context.packageName, copy, hash, log, rollback))
             val started = local.shell("(command -v setsid >/dev/null && setsid sh -c $body || nohup sh -c $body) </dev/null >/dev/null 2>&1 &") != null
             if (started) installStartedAt = System.currentTimeMillis()
             started
@@ -246,7 +250,7 @@ internal object GeelyUpdates {
         return lines.lastOrNull { it.startsWith("Failure") || it.startsWith("Error") } ?: "pm=$status"
     }
 
-    internal fun script(packageName: String, apk: File, sha256: String, log: File): String {
+    internal fun script(packageName: String, apk: File, sha256: String, log: File, rollback: Boolean = false): String {
         val accessibility = UsbPermissionSetup.command(UsbPermissionSetup.Permission.ACCESSIBILITY, packageName)
         val logPath = quote(log.absolutePath)
         return """
@@ -255,7 +259,7 @@ internal object GeelyUpdates {
             rm -f $TMP_APK
             cp ${quote(apk.absolutePath)} $TMP_APK
             if [ "${'$'}(sha256sum $TMP_APK | cut -d' ' -f1)" = "$sha256" ]; then
-              pm install -r $TMP_APK >> $logPath 2>&1
+              pm install -r ${if (rollback) "-d " else ""}$TMP_APK >> $logPath 2>&1
               echo "pm=${'$'}?" >> $logPath
             else
               echo "Failure [checksum of the copied APK does not match]" >> $logPath
