@@ -57,8 +57,8 @@
     <string name="settings_turn_card_overlay_short" formatted="false">Карточка поверх карты, шаг 2 %. Применяется сразу.</string>
     <string name="settings_usb_auto_confirm_short">Сам подтверждает доступ к USB, когда iPhone подключён кабелем.</string>
     <string name="settings_usb_charging_short">Если проводной CarPlay обрывается, попробуйте ток пониже. Со следующего USB-подключения.</string>
-    <string name="settings_wheel_joystick_short">Кнопка медиа BYD включает джойстик для экрана CarPlay.</string>
-    <string name="settings_wheel_map_zoom_short">Кастомная кнопка BYD переключает громкость на масштаб карты на приборке.</string>
+    <string name="settings_wheel_joystick_short">Кнопка «джойстик» включает джойстик для экрана CarPlay.</string>
+    <string name="settings_wheel_map_zoom_short">Кнопка «режим» переключает громкость на масштаб карты на приборке.</string>
     <string name="settings_wheel_media_play_pause_short">Выбранная кнопка руля ставит CarPlay на паузу и продолжает.</string>
     <string name="settings_wheel_siri_double_press_short">Siri по двойному нажатию, одиночное остаётся машине.</string>
     <string name="settings_wheel_siri_key_short">Выбранная кнопка руля открывает Siri.</string>

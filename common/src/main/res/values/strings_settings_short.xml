@@ -57,8 +57,8 @@
     <string name="settings_turn_card_overlay_short" formatted="false">A card over the map, in 2 % steps. Applies at once.</string>
     <string name="settings_usb_auto_confirm_short">Accepts USB access by itself when the iPhone is plugged in.</string>
     <string name="settings_usb_charging_short">If wired CarPlay keeps dropping, try a lower current. From the next USB connection.</string>
-    <string name="settings_wheel_joystick_short">BYD\'s media key turns on a joystick for the CarPlay screen.</string>
-    <string name="settings_wheel_map_zoom_short">BYD\'s custom key switches the volume keys to cluster map zoom.</string>
+    <string name="settings_wheel_joystick_short">The joystick key turns on a joystick for the CarPlay screen.</string>
+    <string name="settings_wheel_map_zoom_short">The mode key switches the volume keys to cluster map zoom.</string>
     <string name="settings_wheel_media_play_pause_short">A wheel key you choose pauses and plays CarPlay.</string>
     <string name="settings_wheel_siri_double_press_short">Siri on a double press; a single press stays with the car.</string>
     <string name="settings_wheel_siri_key_short">A wheel key you choose opens Siri.</string>
