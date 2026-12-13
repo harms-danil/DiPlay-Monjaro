@@ -26,7 +26,7 @@ The square picture for turning screens was removed in 1.2.0. CarPlay uses the sc
 
 ## 3. Smooth video (experimental)
 
-**Settings → Display and performance → Smooth video (experimental)**, off by default.
+**Settings → Experiments → Smooth video (experimental)**, off by default.
 
 By default DiPlay shows each frame as soon as the decoder releases it. On the Tang, the decoder's output timing depended on later input:
 

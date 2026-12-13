@@ -91,7 +91,7 @@ While the CarPlay call holds the state, DiPlay records the call from `VOICE_RECO
 
 ## Wheel speed for tunnels (Geely/ECARX)
 
-"Use the car’s GPS in CarPlay" (Settings → Location) sends the head unit's position as `$GPGGA` + `$GPRMC` in iAP2 LocationInformation (`0xFFFB`). In a tunnel or car park there is no fix, and the iPhone has only its own motion sensors. On the Geely/ECARX head unit DiPlay adds the car's speed and gear while location reporting is on, so the iPhone can keep the position moving:
+"Use the car’s GPS in CarPlay" (Settings → Navigation) sends the head unit's position as `$GPGGA` + `$GPRMC` in iAP2 LocationInformation (`0xFFFB`). In a tunnel or car park there is no fix, and the iPhone has only its own motion sensors. On the Geely/ECARX head unit DiPlay adds the car's speed and gear while location reporting is on, so the iPhone can keep the position moving:
 
 - DiPlay also sets VehicleSpeedData (id 20) in the LocationInformation identification component. It sends `$PASCD` only if the iPhone selects it (id 4) in StartLocationInformation (`0xFFFA`); the log shows the ids the iPhone asked for (`components=[…]`).
 - Every LocationInformation (about once a second) carries the samples since the previous one, even without a GPS fix: `$PASCD,<first sample, s since boot>,C,<P/R/N/D>,0,<n>,<offset s>,<speed m/s>,…*CS`. The layout copies a production head unit's log; what `C` and `0` stand for is not public.
