@@ -104,7 +104,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal enum class SettingsCategory {
-    OVERVIEW, CONNECTION, DISPLAY, AUDIO, NAVIGATION, VEHICLE, LANGUAGE, DIAGNOSTICS, ADVANCED, EXPERIMENTS, ABOUT,
+    OVERVIEW, CONNECTION, DISPLAY, AUDIO, NAVIGATION, VEHICLE, LANGUAGE, DIAGNOSTICS, EXPERIMENTS, ABOUT,
 }
 
 /** A settings card. Every entry needs one category in [SettingsInformationArchitecture]; see AGENTS.md. */
@@ -120,10 +120,9 @@ internal enum class SettingsSection {
     SYSTEM_HOTSPOT,
     HEAD_UNIT_ADB,
     DISPLAY_AND_PERFORMANCE,
-    ADVANCED_DISPLAY,
-    ADVANCED_MEDIA,
-    ADVANCED_MFI,
+    MFI_CERTIFICATE,
     CAR_BUTTON,
+    CAR_BLUETOOTH,
     AUDIO_ROUTING,
     LOCATION,
     LAUNCHER_BUBBLE,
@@ -146,6 +145,7 @@ internal object SettingsInformationArchitecture {
             SettingsSection.AUTOMATIC_CONNECTION,
             SettingsSection.WIRELESS_CONNECTION,
             SettingsSection.USB_CONNECTION,
+            SettingsSection.MFI_CERTIFICATE,
             SettingsSection.SYSTEM_HOTSPOT,
             SettingsSection.HEAD_UNIT_ADB,
             SettingsSection.PERMISSIONS_AND_HELP,
@@ -158,10 +158,9 @@ internal object SettingsInformationArchitecture {
             SettingsSection.CARPLAY_CONTROLS,
             SettingsSection.WHEEL_KEYS,
             SettingsSection.CAR_BUTTON,
+            SettingsSection.CAR_BLUETOOTH,
         ),
         SettingsCategory.DIAGNOSTICS to setOf(SettingsSection.DIAGNOSTICS),
-        SettingsCategory.ADVANCED to setOf(SettingsSection.ADVANCED_DISPLAY, SettingsSection.ADVANCED_MEDIA,
-            SettingsSection.ADVANCED_MFI),
         SettingsCategory.EXPERIMENTS to setOf(
             SettingsSection.EXPERIMENTS_CONNECTION,
             SettingsSection.EXPERIMENTS_DISPLAY,
@@ -1255,7 +1254,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         SettingsCategory.NAVIGATION -> R.drawable.ic_dp_navigation
         SettingsCategory.VEHICLE -> R.drawable.ic_dp_car
         SettingsCategory.DIAGNOSTICS -> R.drawable.ic_dp_diagnostics
-        SettingsCategory.ADVANCED -> R.drawable.ic_dp_advanced
         SettingsCategory.EXPERIMENTS -> R.drawable.ic_dp_experiments
         SettingsCategory.LANGUAGE -> R.drawable.ic_dp_language
         SettingsCategory.ABOUT -> R.drawable.ic_dp_about
@@ -1269,7 +1267,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         SettingsCategory.NAVIGATION -> R.string.settings_navigation
         SettingsCategory.VEHICLE -> R.string.settings_vehicle
         SettingsCategory.DIAGNOSTICS -> R.string.diagnostics
-        SettingsCategory.ADVANCED -> R.string.settings_advanced
         SettingsCategory.EXPERIMENTS -> R.string.settings_experiments
         SettingsCategory.LANGUAGE -> R.string.language_section_title
         SettingsCategory.ABOUT -> R.string.about
@@ -1284,7 +1281,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             SettingsCategory.NAVIGATION -> navigationSettings(content)
             SettingsCategory.VEHICLE -> vehicleSettings(content)
             SettingsCategory.DIAGNOSTICS -> diagnosticsSettings(content)
-            SettingsCategory.ADVANCED -> advancedSettings(content)
             SettingsCategory.EXPERIMENTS -> experimentsSettings(content)
             SettingsCategory.LANGUAGE -> {
                 settingsPageTitle(content, getString(R.string.language_section_title), getString(R.string.settings_language_summary))
@@ -1333,7 +1329,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             SettingsCategory.LANGUAGE to R.string.settings_language_summary,
             SettingsCategory.ABOUT to R.string.about_diplay,
             SettingsCategory.DIAGNOSTICS to R.string.settings_diagnostics_summary,
-            SettingsCategory.ADVANCED to R.string.settings_advanced_subtitle,
             SettingsCategory.EXPERIMENTS to R.string.settings_experiments_summary,
         )
         val categoryGap = dp(SETTINGS_BLOCK_GAP_DP)
@@ -2076,25 +2071,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         else keyboard.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    private fun advancedSettings(content: LinearLayout) {
-        settingsPageTitle(content, getString(R.string.settings_advanced), getString(R.string.settings_advanced_subtitle))
-        val caution = card().apply {
-            addView(label(getString(R.string.settings_advanced_caution_title), 18, WARNING, true))
-            addView(label(getString(R.string.settings_advanced_caution_description), 14, MUTED).apply {
-                setPadding(0, dp(6), 0, 0)
-            })
-        }
-        content.addView(caution, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-        renderSections(content, SettingsInformationArchitecture.sectionsByCategory.getValue(SettingsCategory.ADVANCED))
-        advancedVehicleDataSettings(content)
-    }
-
-    private fun advancedVehicleDataSettings(content: LinearLayout) {
-        section(content, getString(R.string.settings_vehicle), R.drawable.ic_dp_dashboard) { card ->
-            bluetoothSuspendControls(card)
-        }
-    }
-
     private fun renderSections(
         content: LinearLayout,
         sections: Set<SettingsSection>,
@@ -2234,6 +2210,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 card.addView(detailedNote(getString(R.string.settings_usb_charging_short),
                     getString(R.string.settings_usb_charging_description), 14))
             }
+            // Only for drivers with a CH341 adapter: plugged in now, or chosen before. The adapter is USB.
+            if (mfiChoiceNeeded()) filteredSection(group, SettingsSection.MFI_CERTIFICATE,
+                getString(R.string.mfi_certificate_signing_target), R.drawable.ic_dp_usb) { card ->
+                val mfiTargets = listOf(MfiTarget.LOCAL, MfiTarget.USB_CH341)
+                choice(card, getString(R.string.mfi_certificate_signing_target), listOf(
+                    getString(R.string.local_offline),
+                    getString(R.string.usb_ch341),
+                ), mfiTargets.indexOf(AirPlayPersistence.loadMfiTarget(this))) { index -> saveMfiTarget(mfiTargets[index]) }
+                card.addView(detailedNote(getString(R.string.settings_mfi_target_short),
+                    getString(R.string.settings_mfi_target_description), 14))
+            }
         }
         filteredSection(content, SettingsSection.DISPLAY_AND_PERFORMANCE,
             getString(R.string.display_and_performance), R.drawable.ic_dp_display) { card ->
@@ -2328,6 +2315,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 details = getString(R.string.adapt_pip_resolution_description)) {
                 AirPlayPersistence.saveAdaptPipResolution(this, it)
             }
+            toggle(card, getString(R.string.split_screen_areas), getString(R.string.settings_split_screen_areas_short),
+                SplitScreenSettings.enabled(this), details = getString(R.string.split_screen_areas_description)) {
+                SplitScreenSettings.setEnabled(this, it)
+                markReconnectNeeded()
+            }
+            if (EcarxWheelSpeed.present()) {
+                // ECARX reads the gear without ADB, so video in car needs no setup here.
+                toggle(card, getString(R.string.video_while_parked),
+                    getString(R.string.settings_ecarx_video_while_parked_short),
+                    CarOutputSettings.videoWhileParked(this),
+                    details = getString(R.string.settings_ecarx_video_while_parked_description)) {
+                    CarOutputSettings.setVideoWhileParked(this, it)
+                    markReconnectNeeded()
+                }
+            }
             card.addView(button("${getString(R.string.settings_interface_size)} · ${InterfaceSize.displayName(this, InterfaceSize.preference(this))}", false) {
                 InterfaceSize.showPicker(this)
             }, matchButton(12, 60))
@@ -2340,66 +2342,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 render()
             }
         }
-        // Only for drivers with a CH341 adapter: plugged in now, or chosen before.
-        if (mfiChoiceNeeded()) filteredSection(content, SettingsSection.ADVANCED_MFI,
-            getString(R.string.mfi_certificate_signing_target), R.drawable.ic_dp_advanced) { card ->
-            val mfiTargets = listOf(MfiTarget.LOCAL, MfiTarget.USB_CH341)
-            choice(card, getString(R.string.mfi_certificate_signing_target), listOf(
-                getString(R.string.local_offline),
-                getString(R.string.usb_ch341),
-            ), mfiTargets.indexOf(AirPlayPersistence.loadMfiTarget(this))) { index -> saveMfiTarget(mfiTargets[index]) }
-            card.addView(detailedNote(getString(R.string.settings_mfi_target_short),
-                getString(R.string.settings_mfi_target_description), 14))
-        }
-        filteredSection(content, SettingsSection.ADVANCED_DISPLAY,
-            getString(R.string.settings_display), R.drawable.ic_dp_display) { card ->
-            toggle(card, getString(R.string.split_screen_areas), getString(R.string.settings_split_screen_areas_short),
-                SplitScreenSettings.enabled(this), details = getString(R.string.split_screen_areas_description)) {
-                SplitScreenSettings.setEnabled(this, it)
-                markReconnectNeeded()
-            }
-        }
-        // Opt-in controls that can cost sound or video on some head units.
-        filteredSection(content, SettingsSection.ADVANCED_MEDIA,
-            getString(R.string.settings_advanced_media), R.drawable.ic_dp_advanced) { card ->
-            if (EcarxWheelSpeed.present()) {
-                // ECARX reads the gear without ADB, so video in car needs no setup here.
-                toggle(card, getString(R.string.video_while_parked),
-                    getString(R.string.settings_ecarx_video_while_parked_short),
-                    CarOutputSettings.videoWhileParked(this),
-                    details = getString(R.string.settings_ecarx_video_while_parked_description)) {
-                    CarOutputSettings.setVideoWhileParked(this, it)
-                    markReconnectNeeded()
-                }
-            }
-            // Only where the map can open: the DIM SDK and display 2.
-            if (GeelyClusterMap.available(this)) {
-                toggle(card, getString(R.string.settings_hud_map_mode),
-                    getString(R.string.settings_hud_map_mode_short),
-                    GeelyClusterMap.hudMode(this), details = getString(R.string.settings_hud_map_mode_description)) {
-                    GeelyClusterMap.saveHudMode(this, it)
-                    markReconnectNeeded()
-                    render()
-                }
-            }
-            if (GeelyClusterMap.available(this) && GeelyClusterMap.hudMode(this)) {
-                toggle(card, getString(R.string.settings_hud_map_auto),
-                    getString(R.string.settings_hud_map_auto_short),
-                    GeelyClusterMap.hudAuto(this),
-                    details = getString(R.string.settings_hud_map_auto_description)) { GeelyClusterMap.saveHudAuto(this, it) }
-            }
-            audioFocusControls(card)
-            if (resources.getBoolean(R.bool.config_advanced_audio_channel_mapping)) {
-                toggle(card, getString(R.string.advanced_audio_channel_mapping),
-                    getString(R.string.use_usage_content_type_routing_instead_of_stream_type),
-                    AirPlayPersistence.loadAdvancedAudioChannelMapping(this)) {
-                    AirPlayPersistence.saveAdvancedAudioChannelMapping(this, it)
-                    markReconnectNeeded()
-                }
-            }
-        }
         filteredSection(content, SettingsSection.CAR_BUTTON,
             getString(R.string.car_button_in_carplay), R.drawable.ic_dp_car) { card -> carButtonCard = card; carButtonControls(card) }
+        filteredSection(content, SettingsSection.CAR_BLUETOOTH,
+            getString(R.string.settings_car_bluetooth), R.drawable.ic_dp_car, ::bluetoothSuspendControls)
         filteredSection(content, SettingsSection.AUDIO_ROUTING,
             getString(R.string.audio_routing), R.drawable.ic_dp_audio) { card ->
             mediaChannelControl(card)
@@ -2426,6 +2372,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 details = getString(R.string.settings_car_phone_calls_only_details)) {
                 AirPlayPersistence.saveCarPhoneCallsOnly(this, it)
                 CarPhoneAudioWatch.settingChanged(it)
+            }
+            audioFocusControls(card)
+            if (resources.getBoolean(R.bool.config_advanced_audio_channel_mapping)) {
+                // Stored under its old name: only CarPlay's "compatibility" stream moves from guidance to music.
+                toggle(card, getString(R.string.settings_other_sound_as_music),
+                    getString(R.string.settings_other_sound_as_music_short),
+                    AirPlayPersistence.loadAdvancedAudioChannelMapping(this),
+                    details = getString(R.string.settings_other_sound_as_music_description)) {
+                    AirPlayPersistence.saveAdvancedAudioChannelMapping(this, it)
+                    markReconnectNeeded()
+                }
             }
         }
         filteredSection(content, SettingsSection.LOCATION,
@@ -2887,6 +2844,20 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 else R.string.shows_the_iphone_s_cluster_map_virtual_stream_description)) {
             AirPlayPersistence.saveClusterMapEnabled(this, it)
             render()
+        }
+        if (clusterMapEnabled && GeelyClusterMap.available(this)) {
+            experimentToggle(card, ExperimentKeys.HUD_MAP, getString(R.string.settings_hud_map_mode_short),
+                value = GeelyClusterMap.hudMode(this), details = getString(R.string.settings_hud_map_mode_description)) {
+                GeelyClusterMap.saveHudMode(this, it)
+                markReconnectNeeded()
+                render()
+            }
+            if (GeelyClusterMap.hudMode(this)) {
+                toggle(card, getString(R.string.settings_hud_map_auto),
+                    getString(R.string.settings_hud_map_auto_short),
+                    GeelyClusterMap.hudAuto(this),
+                    details = getString(R.string.settings_hud_map_auto_description)) { GeelyClusterMap.saveHudAuto(this, it) }
+            }
         }
         if (clusterMapEnabled) {
             clusterMusicControls(card)
@@ -3939,7 +3910,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val app = applicationContext
         adbSwitchChangePending = true
         updateAdbSwitches()
-        if (page == "settings" && settingsCategory == SettingsCategory.ADVANCED) render()
+        if (page == "settings" && settingsCategory == SettingsCategory.VEHICLE) render()
         Thread({
             var access = LocalAdb.Access.UNREACHABLE
             val ready = runCatching {
@@ -3961,7 +3932,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 updateAdbSwitches()
                 toast(getString(message))
                 // Re-enable the vehicle controls disabled while this authorization was outstanding.
-                if (page == "settings" && settingsCategory == SettingsCategory.ADVANCED) render()
+                if (page == "settings" && settingsCategory == SettingsCategory.VEHICLE) render()
             }
         }, "diplay-adb-switch").start()
     }
@@ -4369,9 +4340,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     AirPlayPersistence.saveClusterMapEnabled(this, it)
                     render()
                 }
-                SetupGuide.Feature.GEELY_HUD_MAP -> toggle(card, getString(R.string.settings_hud_map_mode),
+                // The HUD takes the dashboard map's window: without that map on it would do nothing.
+                SetupGuide.Feature.GEELY_HUD_MAP -> if (AirPlayPersistence.loadClusterMapEnabled(this)) toggle(card,
+                    getString(R.string.settings_hud_map_mode),
                     getString(R.string.settings_hud_map_mode_short), GeelyClusterMap.hudMode(this),
                     details = getString(R.string.settings_hud_map_mode_description)) {
+                    ExperimentLog.toggled(this, ExperimentKeys.HUD_MAP, it, reason = "setup guide")
                     GeelyClusterMap.saveHudMode(this, it)
                     markReconnectNeeded()
                 }

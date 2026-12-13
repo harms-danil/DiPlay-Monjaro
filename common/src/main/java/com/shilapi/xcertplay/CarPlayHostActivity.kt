@@ -1421,6 +1421,8 @@ open class CarPlayHostActivity : ComponentActivity() {
                     MapMirrors.streamAspect = it.widthPixels.toDouble() / it.heightPixels
                     appendLog("HUD map (Geely): requesting ${it.widthPixels}x${it.heightPixels} for a ${rect.width}x${rect.height} window, " +
                         "content=${view.content} marker=${view.markerX},${view.markerY} edge=${view.edge}% safeArea=${it.safeArea}")
+                    experimentLog(ExperimentKeys.HUD_MAP, "applied: stream ${it.widthPixels}x${it.heightPixels} " +
+                        "for a ${rect.width}x${rect.height} window")
                 }
             }
             // The stream has the size of the map window between the cluster's own readings.
@@ -2655,13 +2657,14 @@ open class CarPlayHostActivity : ComponentActivity() {
             clipToOutline = true
             elevation = dp(SWIPE_PANEL_ELEVATION_DP).toFloat()
         }
-        val categories = listOf(
+        // As in DiPlay's Settings; Audio only where this build has a sound setting for this menu.
+        val categories = listOfNotNull(
             "connection" to R.string.connection,
             "display" to R.string.settings_display,
+            ("audio" to R.string.audio).takeIf { advancedAudioChannelMappingSupported },
             "navigation" to R.string.settings_navigation,
             "vehicle" to R.string.settings_vehicle,
             "diagnostics" to R.string.diagnostics,
-            "advanced" to R.string.settings_advanced,
             "more" to R.string.settings_more,
         )
         val pages = LinkedHashMap<String, LinearLayout>()
@@ -2672,15 +2675,14 @@ open class CarPlayHostActivity : ComponentActivity() {
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CONTENT_TOP_PADDING_DP),
                     dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CONTENT_BOTTOM_PADDING_DP))
-                addView(settingsCategoryHeader(getString(if (key == "advanced")
-                    R.string.settings_swipe_advanced else title)), LinearLayout.LayoutParams(
+                addView(settingsCategoryHeader(getString(title)), LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
         }
         fun pageFor(key: String) = pages.getValue(key)
         var content = pageFor("connection")
         if (sessionDisplay?.viewAreas?.sidePanel() != null) {
-            pageFor("advanced").addView(DiPlayButton(this).apply {
+            pageFor("display").addView(DiPlayButton(this).apply {
                 text = getString(if (sidePanelShown) R.string.side_panel_full_screen else R.string.side_panel_show)
                 textSize = 17f
                 minHeight = dp(52)
@@ -2778,16 +2780,17 @@ open class CarPlayHostActivity : ComponentActivity() {
         )
 
         if (advancedAudioChannelMappingSupported) {
-            content = pageFor("advanced")
+            content = pageFor("audio")
             content.addView(
                 settingsSwitchRow(
-                    label = getString(R.string.advanced_audio_channel_mapping),
+                    label = getString(R.string.settings_other_sound_as_music),
                     checked = advancedAudioChannelMapping,
-                    description = getString(R.string.use_usage_content_type_routing_instead_of_stream_type),
+                    description = getString(R.string.settings_other_sound_as_music_short),
+                    details = getString(R.string.settings_other_sound_as_music_description),
                 ) { checked ->
                     advancedAudioChannelMapping = checked
                     appendLog(
-                        "Advanced audio channel mapping ${if (checked) "enabled" else "disabled"}; " +
+                        "Other iPhone sound as music ${if (checked) "enabled" else "disabled"}; " +
                             "applies when settings close",
                     )
                     updateResolutionMenu()
@@ -2920,7 +2923,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             )
             updateResolutionMenu()
         }
-        pageFor("advanced").addView(
+        pageFor("display").addView(
             hevcRow.rowView,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2942,7 +2945,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             updateResolutionMenu()
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            pageFor("advanced").addView(
+            pageFor("display").addView(
                 softwareHevcRow.rowView,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2986,7 +2989,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         )
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            content = pageFor("advanced")
+            content = pageFor("display")
             content.addView(
                 settingsCategoryHeader(getString(R.string.android_9_compatibility)),
                 LinearLayout.LayoutParams(
@@ -3934,7 +3937,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             },
         ) { label, checked, onChanged ->
             section.addView(
-                settingsSwitchRow(getString(label), checked, getString(label), onChanged),
+                settingsSwitchRow(getString(label), checked, getString(label), onChanged = onChanged),
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -4169,6 +4172,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         label: String,
         checked: Boolean,
         description: String,
+        details: String? = null,
         onChanged: (Boolean) -> Unit,
     ): View = SettingsWidgets.createSwitchRow(
         context = this,
@@ -4177,8 +4181,19 @@ open class CarPlayHostActivity : ComponentActivity() {
         checked = checked,
         theme = settingsOverlayTheme,
         contentDescription = description,
+        onDetails = details?.let { text -> { showSettingsDetails(label, text) } },
+        detailsDescription = getString(R.string.settings_more_details),
         onChanged = onChanged,
     ).rowView
+
+    /** The "i" of a menu row: its whole explanation, in the menu's light or dark palette. */
+    private fun showSettingsDetails(title: String, text: String) {
+        AlertDialog.Builder(this, if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
+            .setTitle(title)
+            .setMessage(text)
+            .setPositiveButton(getString(R.string.close), null)
+            .show()
+    }
 
     private fun afterTextChanged(onChanged: (String) -> Unit): TextWatcher =
         object : TextWatcher {

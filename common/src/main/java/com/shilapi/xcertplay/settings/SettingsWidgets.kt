@@ -108,7 +108,7 @@ object SettingsWidgets {
         contentDescription: String = label,
         enabled: Boolean = true,
         labelSizeSp: Float = 18f,
-        /** Opens the longer explanation; adds an "i" button before the switch. Card rows only. */
+        /** Opens the longer explanation; adds an "i" button before the switch. */
         onDetails: (() -> Unit)? = null,
         detailsDescription: String = "",
         onChanged: (Boolean) -> Unit,
@@ -134,6 +134,11 @@ object SettingsWidgets {
                 applyTextStyle(context, theme)
             }
             row.addView(labelView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (onDetails != null) {
+                val size = detailsButtonSize(context, theme)
+                row.addView(createDetailsButton(context, theme, detailsDescription, onDetails),
+                    LinearLayout.LayoutParams(size, size).apply { marginEnd = theme.dp(context, 8) })
+            }
             row.addView(switch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         } else {
             row.setPadding(0, theme.dp(context, 12), 0, theme.dp(context, 12))

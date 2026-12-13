@@ -64,13 +64,13 @@
     <string name="preview_fullscreen">Fullscreen:\u0020</string>
     <string name="preview_video_transport">Video transport:\u0020</string>
     <string name="preview_location_reporting">Car GPS:\u0020</string>
-    <string name="preview_audio_channel_mapping">Audio channel mapping:\u0020</string>
+    <string name="preview_audio_channel_mapping">Other iPhone sound:\u0020</string>
     <string name="driving_side_right">right</string>
     <string name="driving_side_left">left</string>
     <string name="enabled_value">enabled</string>
     <string name="disabled_value">disabled</string>
-    <string name="mapping_aaos_buses">AAOS buses</string>
-    <string name="mapping_mobile_compatible">Mobile compatible</string>
+    <string name="mapping_aaos_buses">as music</string>
+    <string name="mapping_mobile_compatible">as prompts</string>
     <string name="status_hotspot_ready">Hotspot ready: %1$s, %2$s, %3$s, channel %4$s</string>
     <string name="status_waiting_reenumeration">Waiting for iPhone re-enumeration</string>
     <string name="status_attaching_ncm">Attaching NCM/AirPlay network</string>
@@ -101,7 +101,6 @@
     <string name="about">About</string>
     <string name="about_diplay">About DiPlay</string>
     <string name="active">Active</string>
-    <string name="advanced_audio_channel_mapping">Advanced audio channel mapping</string>
     <string name="airplay_icon">AirPlay icon</string>
     <string name="allow_carplay_ui_outside_the_safe_area">Allow CarPlay UI outside the safe area</string>
     <string name="allow_nearby_devices_and_on_older_android_versions_locatio">Allow Nearby devices and, on older Android versions, Location before resetting CarPlay Wi-Fi.</string>
@@ -355,12 +354,8 @@
     <string name="settings_display">Display</string>
     <string name="settings_navigation">Navigation</string>
     <string name="settings_vehicle">Vehicle</string>
-    <string name="settings_advanced">Advanced</string>
+    <string name="settings_car_bluetooth">Car Bluetooth</string>
     <string name="settings_more">More</string>
-    <string name="settings_swipe_advanced">Advanced (experimental)</string>
-    <string name="settings_advanced_subtitle">Firmware-specific and rarely changed controls for experienced users</string>
-    <string name="settings_advanced_caution_title">Change with care</string>
-    <string name="settings_advanced_caution_description">These controls can depend on vehicle firmware or ADB access. Everyday settings are in the categories above; features under test are in Experiments.</string>
     <string name="settings_search">Search</string>
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_empty">No setting matches. Try another word.</string>
@@ -376,10 +371,9 @@
     <string name="settings_display_summary">Appearance, full screen, resolution and frame rate</string>
     <string name="settings_audio_summary">Speaker routing and music buffering</string>
     <string name="settings_navigation_summary">The car’s GPS in CarPlay and supported dashboard guidance</string>
-    <string name="settings_vehicle_summary">Driving side, wheel keys, car button and CarPlay gestures</string>
+    <string name="settings_vehicle_summary">Driving side, wheel keys, car button, car Bluetooth and CarPlay gestures</string>
     <string name="settings_reconnect_pending">Saved. Some changes apply when CarPlay reconnects.</string>
     <string name="settings_reconnect_now">Reconnect now</string>
-    <string name="settings_advanced_media">Video and audio</string>
     <string name="settings_wheel_keys">Wheel keys</string>
     <string name="settings_diagnostics_summary">Save a local report when troubleshooting a connection</string>
     <string name="settings_full_screen_description">Hide the status and navigation bars in DiPlay and CarPlay.</string>
@@ -412,7 +406,6 @@
     <string name="iphone_usb_mode_rejected">Your iPhone didn’t switch to wired CarPlay. Unlock it and reconnect the cable. On iOS 15 or earlier, update iOS or use wireless CarPlay.</string>
     <string name="use_hevc_leave_off_for_the_widest_head_unit_compatibility">Use HEVC. Leave off for the widest head-unit compatibility.</string>
     <string name="use_software_hevc_decoder">Use software HEVC decoder</string>
-    <string name="use_usage_content_type_routing_instead_of_stream_type">Use usage / content-type routing instead of stream type</string>
     <string name="use_your_last_connection_type_and_selected_iphone">Use your last connection type and selected iPhone.</string>
     <string name="vpn_authorization_adb_unusable">This head unit cannot open VPN authorization, and DiPlay cannot use its ADB over network to allow the VPN itself.</string>
     <string name="vpn_authorization_adb_not_approved">This head unit cannot open VPN authorization, and its ADB has not approved DiPlay, so DiPlay cannot allow the VPN itself.</string>
@@ -850,7 +843,7 @@
     <string name="hud_info_km">km</string>
     <string name="settings_hud_map_auto">HUD map with navigation</string>
     <string name="settings_hud_map_auto_description">Opens the small CarPlay map on the windshield HUD by itself when the iPhone starts guiding a route, and closes it at the end. Off by default: then the map is opened and closed with a button (the MConfig+ SRC key: action 38, or a custom Intent com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE for com.shihab.diplay); with this switch on, the key overrides the route until the next route. Applies at once.</string>
-    <string name="settings_hud_map_mode">Map on the HUD instead of the cluster</string>
+    <string name="settings_hud_map_mode">Map on the HUD instead of the cluster (experimental)</string>
     <string name="settings_hud_map_mode_description">The SRC key (MConfig+ action 38) opens the CarPlay map on the windshield HUD, in a small window, instead of the full-width map on the instrument cluster. Off by default: the map opens on the cluster. Applies at the next connection.</string>
     <string name="settings_head_unit_adb_title">ADB access</string>
     <string name="settings_head_unit_adb_description">With ADB over the network turned on, DiPlay can set up its own permissions: iPhone USB access, usage access, drawing over other apps, a Wi-Fi scan pause during wireless CarPlay and quiet updates. CarPlay itself works without ADB.</string>
@@ -963,4 +956,6 @@
     <string name="settings_wireless_help_existing_wifi">Mode: existing Wi-Fi network. Connect both the car and the iPhone to that network in their Wi-Fi settings. DiPlay needs its exact name and password, WPA2 or WPA2/WPA3. The router must let its devices see each other: turn client isolation off.</string>
     <string name="settings_wireless_help_direct">Mode: Wi-Fi Direct. The car and the iPhone connect without a hotspot. If another projection app left its connection running, reset CarPlay Wi-Fi below and connect again; the car’s internet Wi-Fi stays on.</string>
     <string name="settings_wireless_help_still_fails">Still no CarPlay? On the iPhone, open Settings → General → CarPlay, forget this car, and connect again. If that does not help, save a diagnostic report.</string>
+    <string name="settings_other_sound_as_music">Other iPhone sound as music</string>
+    <string name="settings_other_sound_as_music_description">CarPlay sends music, calls, Siri and navigation prompts as separate streams. Other sound comes in its own stream (CarPlay calls it “compatibility”), for example from apps that do not say what they play. Off (default): DiPlay plays that sound like a navigation prompt, in the prompt channel over the music. On: it plays like music, in the music channel with its buffer and volume. Try it if such sound is too quiet, cut short or comes from the wrong speakers. Applies at the next connection.</string>
 </resources>

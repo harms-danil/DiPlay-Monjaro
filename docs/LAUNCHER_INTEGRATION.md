@@ -156,7 +156,7 @@ drag it anywhere. It is an overlay window, not a widget and not a launcher entry
 on a head unit whose launcher lists only its own cards and would never show a normally installed app
 (#650).
 
-Turn it on under **Advanced → Home-screen bubble (experimental)** and allow **Display over other
+Turn it on under **Settings → Display → App icon on the home screen** and allow **Display over other
 apps**. The settings card says whether that permission is granted, and it can be given over ADB:
 
 ```bash

@@ -335,6 +335,7 @@ internal object GeelyClusterMap {
         val next = clampHudRect(intent.getIntExtra("x", old.x), intent.getIntExtra("y", old.y),
             intent.getIntExtra("w", old.width), intent.getIntExtra("h", old.height))
         val on = if (intent.hasExtra("on")) intent.getBooleanExtra("on", true) else hudMode(app)
+        if (on != hudMode(app)) ExperimentLog.toggled(app, ExperimentKeys.HUD_MAP, on, reason = "intent")
         val stream = hudStream(app)
         val content = when (intent.getStringExtra("content")?.lowercase()) {
             "map" -> CarPlayClusterDisplay.Content.MAP
@@ -516,7 +517,7 @@ internal object GeelyClusterMap {
                 root = frame
                 ownsDim = false
                 Log.i(TAG, "HUD map window $rect shown on display $DISPLAY_ID")
-                experimentEvent("applied: HUD window ${rect.width}x${rect.height}")
+                experimentEvent("applied: window ${rect.width}x${rect.height}")
                 announceHud()
                 return@runCatching
             }
@@ -549,8 +550,14 @@ internal object GeelyClusterMap {
         }.isSuccess
     }
 
+    /**
+     * Under the HUD map's key while the window is the HUD's, else under the dashboard map's. A session latches
+     * the mode; between sessions the saved one counts, as the next session will use it.
+     */
     private fun experimentEvent(event: String) {
-        context?.let { ExperimentLog.event(it, ExperimentKeys.CLUSTER_MAP, event) }
+        val app = context ?: return
+        val hud = if (connected || root != null) activeHud else hudMode(app)
+        ExperimentLog.event(app, if (hud) ExperimentKeys.HUD_MAP else ExperimentKeys.CLUSTER_MAP, event)
     }
 
     private fun experimentDetail(event: String) {

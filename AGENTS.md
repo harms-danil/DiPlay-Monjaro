@@ -27,19 +27,17 @@ Ask which goal the driver has when they look for the setting. Use the first row 
 
 | Category | Put a setting here when it controls… | Examples |
 | --- | --- | --- |
-| Connection | how the iPhone connects and how DiPlay starts | connection setup, connect on open, start with the car and its early start, USB permissions, car hotspot automation, iPhone choice, Android permissions |
-| Display | how CarPlay and DiPlay look on the head-unit screen | day/night mode, picture, size, resolution, frame rate, dock, system bars, multi-window resolution, HEVC video, app icon on the home screen |
-| Audio | what the driver hears | media and navigation streams, music buffer |
+| Connection | how the iPhone connects and how DiPlay starts | connection setup, connect on open, start with the car and its early start, USB permissions, car hotspot automation, iPhone choice, MFi certificate (CH341), Android permissions |
+| Display | how CarPlay and DiPlay look on the head-unit screen | day/night mode, picture, size, resolution, frame rate, dock, system bars, multi-window resolution, split screen, video while parked, HEVC video, app icon on the home screen |
+| Audio | what the driver hears | media and navigation streams, music buffer, audio focus, other iPhone sound as music |
 | Navigation | location and turn-by-turn guidance | location to iPhone |
-| Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, joystick and map zoom), car button, gestures that conflict with the head unit |
+| Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, joystick and map zoom), car button, car Bluetooth pause, gestures that conflict with the head unit |
 | Diagnostics | troubleshooting evidence | diagnostic reports |
-| Advanced | firmware-specific or rarely changed behavior that is not experimental | split screen, audio focus, audio channel mapping, video while parked, HUD map |
-| Experiments | every feature under test, and only those | dashboard map, buffered music, smooth video, car hotspot import, wheel navigation volume |
+| Experiments | every feature under test, and only those | dashboard map, HUD map, buffered music, smooth video, car hotspot import, wheel navigation volume |
 | Overview | nothing new | see "Overview" below |
 
-A setting goes to Advanced when it depends on specific firmware, or is a rarely changed opt-in that can break sound, video or the connection on some head units.
-An experimental setting goes to Experiments, never to Advanced (see "Experiments" below).
-A control that fixes a common problem and is safe at its default (for example the audio stream choice) stays in its category.
+There is no "Advanced" page: a rarely changed or firmware-specific setting that is not experimental goes to the category of its goal, with its risk in the "i" details.
+An experimental setting goes to Experiments (see "Experiments" below).
 Exception: a gated control that only its own audience sees, and that completes an everyday goal, stays in that goal's category.
 Example: auto car hotspot needs ADB but appears only for car-hotspot users, so it is in Connection.
 
@@ -59,6 +57,8 @@ A title carries the suffix if and only if the setting is on the Experiments page
    An event MUST NOT contain a hotspot name, a password or other words that `DiagnosticRedactor` drops.
 4. Hide an experiment that only works on another make in `SettingsInformationArchitecture.hiddenExperiments`.
 5. Its sub-settings (sizes, positions, choices) move with it and carry no suffix of their own.
+6. The setup guide MAY offer an experiment beside the page, with an "Experimental" badge.
+   Its switch uses the experiment's title and logs `ExperimentLog.toggled(..., reason = "setup guide")`.
 
 To promote a feature out of Experiments: remove the suffix in both languages, remove it from `Experiments.all`, and move its control to the category that fits.
 `ExperimentsTest` and `AdaptiveSettingsUiTest.experimentalTitlesLiveOnlyOnTheExperimentsPage` fail when the suffix and the page disagree.

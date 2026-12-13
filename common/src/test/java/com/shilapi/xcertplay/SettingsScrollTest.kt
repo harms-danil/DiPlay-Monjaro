@@ -70,7 +70,7 @@ class SettingsScrollTest {
             DiPlayActivity::class.java,
             Intent(context, DiPlayActivity::class.java).putExtra("page", "settings"),
         ).setup()
-        val description = activity.getString(R.string.settings_open_category, activity.getString(R.string.settings_advanced))
+        val description = activity.getString(R.string.settings_open_category, activity.getString(R.string.settings_display))
         var target = descendants(activity.window.decorView).firstOrNull { it.contentDescription == description }
         if (target == null) {
             activity.onBackPressedDispatcher.onBackPressed()

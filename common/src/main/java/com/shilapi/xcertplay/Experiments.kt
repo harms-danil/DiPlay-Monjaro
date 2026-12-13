@@ -98,6 +98,10 @@ internal object Experiments {
 
         switch(Key.CLUSTER_MAP, R.string.carplay_map_on_instrument_cluster_experimental, ExperimentGroup.DASHBOARD,
             AirPlayPersistence::loadClusterMapEnabled, AirPlayPersistence::saveClusterMapEnabled),
+        // The HUD takes the dashboard map's window and stream, so only with that map on and where it can open.
+        switch(Key.HUD_MAP, R.string.settings_hud_map_mode, ExperimentGroup.DASHBOARD,
+            GeelyClusterMap::hudMode, GeelyClusterMap::saveHudMode,
+            available = { clusterMap(it) && GeelyClusterMap.available(it) }),
         switch(Key.CLUSTER_MUSIC, R.string.settings_cluster_music, ExperimentGroup.DASHBOARD,
             ClusterMusicSettings::enabled, ClusterMusicSettings::saveEnabled, available = ::clusterMap),
         switch(Key.CALL_CARD, R.string.settings_call_card_title, ExperimentGroup.DASHBOARD,

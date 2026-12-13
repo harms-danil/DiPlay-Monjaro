@@ -649,9 +649,22 @@ class AdaptiveSettingsUiTest {
     @Test fun searchNamesOpenTheirOwnCategoryNotACardThatLinksToIt() {
         val screen = openSettings()
         val index = ReflectionHelpers.callInstanceMethod<List<Any>>(screen, "buildSettingsSearchIndex")
-        val advanced = index.single { ReflectionHelpers.getField<String>(it, "title") == screen.getString(R.string.settings_advanced) }
+        // Vehicle has a card named Experiments that only links there.
+        val experiments = index.single { ReflectionHelpers.getField<String>(it, "title") == screen.getString(R.string.settings_experiments) }
 
-        assertEquals(SettingsCategory.ADVANCED, ReflectionHelpers.getField<SettingsCategory>(advanced, "category"))
+        assertEquals(SettingsCategory.EXPERIMENTS, ReflectionHelpers.getField<SettingsCategory>(experiments, "category"))
+    }
+
+    @Test fun searchFindsTheFormerAdvancedSettingsOnTheirNewPages() {
+        val screen = openSettings()
+        val index = ReflectionHelpers.callInstanceMethod<List<Any>>(screen, "buildSettingsSearchIndex")
+        fun categoryOf(title: Int) = index.single { ReflectionHelpers.getField<String>(it, "title") == screen.getString(title) }
+            .let { ReflectionHelpers.getField<SettingsCategory>(it, "category") }
+
+        assertEquals(SettingsCategory.DISPLAY, categoryOf(R.string.split_screen_areas))
+        assertEquals(SettingsCategory.AUDIO, categoryOf(R.string.contrib_audio_home_toggle_audio_focus))
+        assertEquals(SettingsCategory.VEHICLE, categoryOf(R.string.bt_suspend_during_carplay))
+        assertEquals(SettingsCategory.VEHICLE, categoryOf(R.string.settings_car_bluetooth))
     }
 
     @Test fun aRowBeforeAButtonKeepsTheGap() {
@@ -775,28 +788,6 @@ class AdaptiveSettingsUiTest {
         assertEquals("home", ReflectionHelpers.getField<String>(screen, "page"))
     }
 
-    @Test fun advancedContainsOnlyExpertSections() {
-        val screen = openSettings()
-        descendants(screen.window.decorView)
-            .single { candidate ->
-                candidate.contentDescription == screen.getString(
-                    R.string.settings_open_category,
-                    screen.getString(R.string.settings_advanced),
-                ) && descendants(candidate).filterIsInstance<TextView>().count() == 2
-            }
-            .performClick()
-
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_advanced_caution_title) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.carplay_map_on_instrument_cluster_experimental) })
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.split_screen_areas) })
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.bt_suspend_during_carplay) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.automatic_connection) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.display_and_performance) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.audio_routing) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.location) })
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.diagnostics) })
-    }
-
     @Test fun displayOpensPictureAdjustments() {
         val screen = openSettings()
         descendants(screen.window.decorView)
@@ -821,22 +812,17 @@ class AdaptiveSettingsUiTest {
         val display = visibleIn(R.string.settings_display)
         val audio = visibleIn(R.string.audio)
         val vehicle = visibleIn(R.string.settings_vehicle)
-        val advanced = visibleIn(R.string.settings_advanced)
         val experiments = visibleIn(R.string.settings_experiments)
         val connection = visibleIn(R.string.connection)
 
         assertTrue(display.any { it.startsWith(text(R.string.carplay_dock)) })
         // The home-screen icon is how DiPlay shows on the head unit's screen, no longer an experiment.
         assertTrue(text(R.string.settings_launcher_bubble) in display)
-        assertFalse(text(R.string.settings_launcher_bubble) in advanced)
         assertTrue(text(R.string.efficient_video) in display)
-        assertFalse(text(R.string.efficient_video) in advanced)
         assertFalse(vehicle.any { it.startsWith(text(R.string.carplay_dock)) })
 
         assertTrue(connection.any { it.startsWith(text(R.string.settings_usb_charging)) })
-        assertFalse(advanced.any { it.startsWith(text(R.string.settings_usb_charging)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_navigation_attenuation)) })
-        assertFalse(advanced.any { it.startsWith(text(R.string.settings_navigation_attenuation)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wireless)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wired)) })
         // Experiments live on their own page and nowhere else.
@@ -846,12 +832,14 @@ class AdaptiveSettingsUiTest {
             R.string.settings_external_controller, R.string.carplay_map_on_instrument_cluster_experimental,
             R.string.boot_start_repair).forEach {
             assertTrue(text(it), text(it) in experiments)
-            listOf(display, audio, vehicle, advanced, connection).forEach { page -> assertFalse(text(it), text(it) in page) }
+            listOf(display, audio, vehicle, connection).forEach { page -> assertFalse(text(it), text(it) in page) }
         }
-        // Rarely changed but not experimental: still in Advanced.
-        listOf(R.string.contrib_audio_home_toggle_audio_focus, R.string.split_screen_areas).forEach {
-            assertTrue(text(it), text(it) in advanced)
-            assertFalse(text(it), text(it) in experiments)
+        // Rarely changed but not experimental: on the page of the driver's goal, and only there.
+        mapOf(R.string.split_screen_areas to display, R.string.contrib_audio_home_toggle_audio_focus to audio,
+            R.string.bt_suspend_during_carplay to vehicle).forEach { (id, home) ->
+            assertTrue(text(id), text(id) in home)
+            listOf(display, audio, vehicle, connection, experiments).filter { it !== home }
+                .forEach { page -> assertFalse(text(id), text(id) in page) }
         }
         assertTrue(text(R.string.right_hand_drive) in vehicle)
         assertTrue(vehicle.any { it.startsWith(text(R.string.settings_car_make_title) + " · ") })
@@ -862,9 +850,49 @@ class AdaptiveSettingsUiTest {
         assertTrue(display.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(audio.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(vehicle.any { it.startsWith(text(R.string.settings_app_appearance)) })
-        assertFalse(advanced.any { it.startsWith(text(R.string.settings_app_appearance)) })
-        listOf(R.string.right_hand_drive, R.string.car_button_in_carplay, R.string.split_screen_areas).forEach {
+        listOf(R.string.right_hand_drive, R.string.car_button_in_carplay).forEach {
             assertFalse(text(it), text(it) in display)
+        }
+    }
+
+    @Test fun theHudMapIsAnExperimentBesideTheDashboardMap() {
+        // Robolectric has no display 2: claim the Geely map can open, as on a Monjaro.
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(context, true)
+            GeelyClusterMap.saveHudMode(context, false)
+            val screen = openSettings()
+            fun page(category: SettingsCategory): List<String> {
+                ReflectionHelpers.setField(screen, "settingsCategory", category)
+                ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+                return texts(screen).map { it.text.toString() }.toList()
+            }
+            val hud = screen.getString(R.string.settings_hud_map_mode)
+            val auto = screen.getString(R.string.settings_hud_map_auto)
+            val experiments = page(SettingsCategory.EXPERIMENTS)
+            // Right under the dashboard map's row (its title and description), before the cluster music.
+            val map = experiments.indexOf(screen.getString(R.string.carplay_map_on_instrument_cluster_experimental))
+            assertTrue(experiments.toString(), map >= 0 && experiments.indexOf(hud) in map + 1..map + 3)
+            assertTrue(experiments.indexOf(hud) < experiments.indexOf(screen.getString(R.string.settings_cluster_music)))
+            assertFalse(auto in experiments)
+            SettingsCategory.entries.filter { it != SettingsCategory.EXPERIMENTS }.forEach {
+                assertFalse(it.name, hud in page(it))
+            }
+            assertTrue(Experiments.shown(context, CarMake.GEELY).any { it.key == ExperimentKeys.HUD_MAP })
+
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+            descendants(screen.window.decorView).filterIsInstance<Switch>().single { it.contentDescription == hud }.performClick()
+            assertTrue(GeelyClusterMap.hudMode(context))
+            assertTrue(auto in page(SettingsCategory.EXPERIMENTS))
+            assertTrue(Experiments.enabled(context, CarMake.GEELY).any { it.key == ExperimentKeys.HUD_MAP })
+
+            // Without the dashboard map the HUD has no window to take: neither the page nor the count shows it.
+            AirPlayPersistence.saveClusterMapEnabled(context, false)
+            assertFalse(hud in page(SettingsCategory.EXPERIMENTS))
+            assertFalse(Experiments.enabled(context, CarMake.GEELY).any { it.key == ExperimentKeys.HUD_MAP })
+        } finally {
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
         }
     }
 
@@ -1001,9 +1029,9 @@ class AdaptiveSettingsUiTest {
         val titles = descendants(rail).mapNotNull { it.contentDescription?.toString() }.toList()
         assertFalse(screen.getString(R.string.settings_open_category, screen.getString(R.string.language_section_title)) in titles)
         val experiments = screen.getString(R.string.settings_open_category, screen.getString(R.string.settings_experiments))
-        val advanced = screen.getString(R.string.settings_open_category, screen.getString(R.string.settings_advanced))
+        val diagnostics = screen.getString(R.string.settings_open_category, screen.getString(R.string.diagnostics))
         val about = screen.getString(R.string.settings_open_category, screen.getString(R.string.about))
-        assertEquals(titles.indexOf(advanced) + 1, titles.indexOf(experiments))
+        assertEquals(titles.indexOf(diagnostics) + 1, titles.indexOf(experiments))
         assertEquals(titles.indexOf(experiments) + 1, titles.indexOf(about))
     }
 
@@ -1283,7 +1311,7 @@ class AdaptiveSettingsUiTest {
             CarPlaySessionDisplay(800, 480, Surface.ROTATION_0, false, false, 800, 480)) { stops++ }
         CarPlayBackgroundSession.active = true
         try {
-            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.ADVANCED)
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.AUDIO)
             PendingReconnect.clear()
             ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
             val setting = descendants(screen.window.decorView).filterIsInstance<Switch>()
@@ -1328,7 +1356,8 @@ class AdaptiveSettingsUiTest {
                 destination.contentDescription?.endsWith(" settings") == true &&
                 descendants(destination).filterIsInstance<ImageView>().count() == 1
         }.toList()
-        assertEquals(10, destinations.size)
+        // Every category but Language, which Overview links to.
+        assertEquals(9, destinations.size)
         destinations.forEach { destination ->
             assertEquals(1, descendants(destination).filterIsInstance<ImageView>().count())
         }
@@ -1442,15 +1471,15 @@ class AdaptiveSettingsUiTest {
             root.layout(0, 0, width, height)
         }
         fun rail() = ReflectionHelpers.getField<ScrollView>(screen, "settingsRailScroll")
-        fun advanced(scroll: ScrollView) = descendants(scroll).single {
+        fun experiments(scroll: ScrollView) = descendants(scroll).single {
             it.contentDescription == screen.getString(R.string.settings_open_category,
-                screen.getString(R.string.settings_advanced))
+                screen.getString(R.string.settings_experiments))
         }
         layout()
         val previousRail = rail()
         previousRail.scrollTo(0, previousRail.getChildAt(0).height)
         assertTrue("This window must require rail scrolling", previousRail.scrollY > 0)
-        val destination = advanced(previousRail)
+        val destination = experiments(previousRail)
         assertTrue(destination.requestFocus())
         assertTrue(previousRail.hasFocus())
 
@@ -1458,7 +1487,7 @@ class AdaptiveSettingsUiTest {
         layout()
 
         val currentRail = rail()
-        val selected = advanced(currentRail)
+        val selected = experiments(currentRail)
         assertFalse(previousRail === currentRail)
         assertTrue(selected.isSelected)
         assertTrue("D-pad focus must follow the selected category", selected.isFocused)
@@ -1487,17 +1516,14 @@ class AdaptiveSettingsUiTest {
         }
         val about = categoryCard(R.string.about)
         val diagnostics = categoryCard(R.string.diagnostics)
-        val advanced = categoryCard(R.string.settings_advanced)
+        val experiments = categoryCard(R.string.settings_experiments)
         assertSame(about.parent, diagnostics.parent)
-        assertSame(diagnostics.parent, advanced.parent)
+        assertSame(diagnostics.parent, experiments.parent)
         val categories = about.parent as LinearLayout
         assertEquals(categories.indexOfChild(about) + 1, categories.indexOfChild(diagnostics))
-        assertEquals(categories.indexOfChild(diagnostics) + 1, categories.indexOfChild(advanced))
-        val experiments = categoryCard(R.string.settings_experiments)
-        assertEquals(categories.indexOfChild(advanced) + 1, categories.indexOfChild(experiments))
+        assertEquals(categories.indexOfChild(diagnostics) + 1, categories.indexOfChild(experiments))
         val gap = Math.round(16 * screen.resources.displayMetrics.density)
         assertEquals(gap, (diagnostics.layoutParams as LinearLayout.LayoutParams).bottomMargin)
-        assertEquals(gap, (advanced.layoutParams as LinearLayout.LayoutParams).bottomMargin)
         assertEquals(gap, (experiments.layoutParams as LinearLayout.LayoutParams).bottomMargin)
     }
     @Implements(CarHotspotSetup::class, isInAndroidSdk = false)

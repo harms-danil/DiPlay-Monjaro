@@ -66,4 +66,5 @@
     <string name="settings_wifi_direct_channel_short">«Авто» выбирает канал сам. Со следующего подключения Wi-Fi Direct.</string>
     <string name="settings_wifi_direct_scan_pause_short">Без поиска сетей во время CarPlay, без рывков. Со следующего подключения.</string>
     <string name="settings_wifi_single_channel_short">Точка доступа на канале Wi-Fi машины, чтобы звук не заикался. Нужны root и перезагрузка.</string>
+    <string name="settings_other_sound_as_music_short">Поток CarPlay «compatibility» играет как музыка, а не как подсказка. Со следующего подключения.</string>
 </resources>

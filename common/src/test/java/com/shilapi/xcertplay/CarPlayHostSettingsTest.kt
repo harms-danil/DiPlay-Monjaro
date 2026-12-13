@@ -231,6 +231,36 @@ class CarPlayHostSettingsTest {
         }
     }
 
+    private fun settingsMenuPages(): ViewGroup {
+        invoke("openSettingsMenu")
+        val panel = (menu() as ViewGroup).getChildAt(0)
+        return views(panel).filterIsInstance<ScrollView>().first { it.getChildAt(0) is android.widget.FrameLayout }
+            .getChildAt(0) as ViewGroup
+    }
+
+    @Test fun withoutTheSoundSettingTheMenuHasNoEmptyAudioPage() {
+        // This module's config leaves "other iPhone sound as music" out.
+        val pages = settingsMenuPages()
+        assertTrue((0 until pages.childCount).none { pages.getChildAt(it).tag == "audio" })
+    }
+
+    @Test fun otherSoundAsMusicHasItsOwnAudioPageWithDetails() {
+        setField("advancedAudioChannelMappingSupported", true)
+        val pages = settingsMenuPages()
+        val keys = (0 until pages.childCount).map { pages.getChildAt(it).tag }
+        assertEquals(keys.indexOf("display") + 1, keys.indexOf("audio"))
+        val audio = pages.getChildAt(keys.indexOf("audio"))
+        val title = activity.getString(R.string.settings_other_sound_as_music)
+        assertTrue(views(audio).filterIsInstance<TextView>().any { it.text == title })
+        val more = activity.getString(R.string.settings_more_details)
+        // The menu's own row shows the "i", not only the cards of DiPlay's settings screen.
+        views(audio).single { it.contentDescription?.toString() == more }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertEquals(title, shadowOf(dialog).title)
+        assertEquals(activity.getString(R.string.settings_other_sound_as_music_description), shadowOf(dialog).message)
+    }
+
     @Test fun categoryNavigationShowsOnePageAndKeepsSavePinned() {
         invoke("openSettingsMenu")
         val panel = (menu() as ViewGroup).getChildAt(0)
@@ -256,8 +286,9 @@ class CarPlayHostSettingsTest {
         assertTrue(views(page("display")).filterIsInstance<TextView>().any {
             it.text == activity.getString(R.string.carplay_dock)
         })
-        assertFalse(views(page("display")).filterIsInstance<TextView>().any { it.text == "HEVC (H.265)" })
-        assertTrue(views(page("advanced")).filterIsInstance<TextView>().any { it.text == "HEVC (H.265)" })
+        // HEVC sits with the picture, as in DiPlay's Display settings; the menu has no Advanced page.
+        assertTrue(views(page("display")).filterIsInstance<TextView>().any { it.text == "HEVC (H.265)" })
+        assertTrue(pages.childCount > 0 && (0 until pages.childCount).none { pages.getChildAt(it).tag == "advanced" })
         assertTrue(views(page("vehicle")).filterIsInstance<Button>().any {
             it.text == activity.getString(R.string.settings_gesture_fingers, 3)
         })

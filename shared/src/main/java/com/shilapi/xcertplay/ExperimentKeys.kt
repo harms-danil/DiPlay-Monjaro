@@ -26,6 +26,7 @@ object ExperimentKeys {
     const val CLUSTER_MAP = "cluster_map"
     const val CLUSTER_MUSIC = "cluster_music"
     const val CALL_CARD = "call_card"
+    const val HUD_MAP = "hud_map"
     const val NAVIGATION_WHEEL_VOLUME = "navigation_wheel_volume"
     const val EXTERNAL_CONTROLLER = "external_controller"
     const val CALL_KEYS = "call_keys"

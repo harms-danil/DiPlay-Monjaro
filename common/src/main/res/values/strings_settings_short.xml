@@ -66,4 +66,5 @@
     <string name="settings_wifi_direct_channel_short">Auto picks the channel. From the next Wi-Fi Direct connection.</string>
     <string name="settings_wifi_direct_scan_pause_short">No network scans during CarPlay, so no stutter. From the next connection.</string>
     <string name="settings_wifi_single_channel_short">Puts the hotspot on the car\'s Wi-Fi channel so sound does not stutter. Needs root and a restart.</string>
+    <string name="settings_other_sound_as_music_short">CarPlay\'s “compatibility” sound plays as music, not as a prompt. From the next connection.</string>
 </resources>

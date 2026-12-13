@@ -59,19 +59,15 @@ class MfiTargetSettingsTest {
 
     @Test fun theBuiltInCertificateWithoutAnAdapterShowsNoChoice() {
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.LOCAL)
-        render(SettingsCategory.ADVANCED)
-        assertTrue(views(page).filterIsInstance<Button>().none {
-            it.text.startsWith(activity.getString(R.string.mfi_certificate_signing_target))
-        })
         render(SettingsCategory.CONNECTION)
         assertTrue(views(page).filterIsInstance<Button>().none {
             it.text.startsWith(activity.getString(R.string.mfi_certificate_signing_target))
         })
     }
 
-    @Test fun advancedSwitchesFromCh341BackToBuiltInWithoutConnecting() {
+    @Test fun connectionSwitchesFromCh341BackToBuiltInWithoutConnecting() {
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.USB_CH341)
-        render(SettingsCategory.ADVANCED)
+        render(SettingsCategory.CONNECTION)
         assertEquals("${activity.getString(R.string.mfi_certificate_signing_target)} · ${activity.getString(R.string.usb_ch341)}",
             targetButton().text.toString())
         assertTrue(views(page).filterIsInstance<TextView>().any {
@@ -101,7 +97,7 @@ class MfiTargetSettingsTest {
 
     @Test fun expertTargetsSetOutsideTheTwoChoicesAreNotOverwritten() {
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.REMOTE)
-        render(SettingsCategory.ADVANCED)
+        render(SettingsCategory.CONNECTION)
 
         assertTrue(views(page).filterIsInstance<Button>().none {
             it.text.startsWith(activity.getString(R.string.mfi_certificate_signing_target))
