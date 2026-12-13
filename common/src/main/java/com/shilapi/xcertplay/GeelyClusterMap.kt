@@ -149,6 +149,7 @@ internal object GeelyClusterMap {
     private var turnCard: ClusterTurnCardView? = null // main thread
     private var call: CallCardLines? = null // main thread, experiment call_card
     private var hudCall: HudCallPlate? = null // main thread: the call over the small HUD map
+    private var testPattern: View? = null // main thread: emulator only, under the map until a stream comes
     private var card = TurnCard(null, 0, 0, 0, 0, false) // main thread
     private var ownSwitchAt = 0L // main thread, elapsedRealtime of DiPlay's last DIM switch
     private var ownsDim = false // main thread: DiPlay switched the cluster to map mode for this window
@@ -257,7 +258,10 @@ internal object GeelyClusterMap {
         releaseStale(app)
         NavigationOutputs.clusterUiFilter = { requested -> requested && wanted }
         CarPlayGlance.addConnectionListener { next -> main.post { onConnected(next) } }
-        MapMirrors.addStreamListener { active -> if (active && !wanted) control(false) }
+        MapMirrors.addStreamListener { active ->
+            if (active && !wanted) control(false)
+            testPattern?.visibility = if (active) View.GONE else View.VISIBLE
+        }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
@@ -370,7 +374,11 @@ internal object GeelyClusterMap {
     }
 
     private fun showRequested() {
-        when (clusterMapRequest(connected, mapEnabled)) {
+        val emulator = EmulatorCluster.active()
+        // Without a session nothing latches the mode, so the emulator takes the saved one at each show.
+        if (emulator && !connected && root == null) activeHud = context?.let { hudMode(it) } ?: false
+        val enabled = mapEnabled || (emulator && context?.let { AirPlayPersistence.loadClusterMapEnabled(it) } == true)
+        when (clusterMapRequest(connected || emulator, enabled)) {
             ClusterMapRequest.NO_SESSION -> {
                 Log.i(TAG, "cluster map asked for without a CarPlay session; ignored")
                 experimentEvent("refused: asked for without a CarPlay session")
@@ -442,11 +450,12 @@ internal object GeelyClusterMap {
     }
 
     private fun detect(context: Context): Boolean = runCatching {
-        if (!GeelyHudBroadcasts.installed(context) || !EcarxDim.present()) return false
+        val emulator = EmulatorCluster.active()
+        if (!emulator && (!GeelyHudBroadcasts.installed(context) || !EcarxDim.present())) return false
         val displays = (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.displays
             ?: return false
         val canvas = displays.firstOrNull { it.displayId == DISPLAY_ID } ?: return false
-        !ownCluster(canvas)
+        emulator || !ownCluster(canvas)
     }.getOrDefault(false)
 
     /**
@@ -483,6 +492,15 @@ internal object GeelyClusterMap {
             val frame = FrameLayout(displayContext).apply { setBackgroundColor(Color.BLACK) }
             frame.addView(TextureView(displayContext).apply { surfaceTextureListener = MirrorSurface() },
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            if (EmulatorCluster.active()) {
+                val place = if (activeHud) hudRect(app).let { it.x to it.y } else layout(app).let { it.x to it.y }
+                val title = if (activeHud) "DiPlay HUD map (emulator)" else "DiPlay cluster map (emulator)"
+                testPattern = EmulatorCluster.TestPattern(displayContext, place.first, place.second, title).also {
+                    it.visibility = if (MapMirrors.streamActive) View.GONE else View.VISIBLE
+                    frame.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT))
+                }
+            }
             if (activeHud) {
                 val rect = hudRect(app)
                 // During a call two lines cover the small map: the name, then the state or time.
@@ -609,6 +627,7 @@ internal object GeelyClusterMap {
         window = null
         turnCard = null
         hudCall = null
+        testPattern = null
         val owned = ownsDim
         ownsDim = false
         main.removeCallbacks(raiseHud)

@@ -36,6 +36,10 @@ internal object EcarxDim {
 
     /** Shows display 2 on the cluster ([show] = true) or gives the cluster its stock view back. */
     fun switch(context: Context, show: Boolean) {
+        if (EmulatorCluster.active()) {
+            Log.i(TAG, "emulator: cluster ${if (show) "map" else "stock"} mode not switched (no DIM)")
+            return
+        }
         main.post {
             val app = context.applicationContext ?: context
             val mode = if (show) NAVI_MODE_FULL else NAVI_MODE_OFF
