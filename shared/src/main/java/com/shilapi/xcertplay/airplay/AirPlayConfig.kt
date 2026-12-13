@@ -104,4 +104,9 @@ data class AirPlayConfig(
      * restricted the same way, because the iPhone picks one format for both directions.
      */
     val callAtCallRate: Boolean = false,
+    /**
+     * [com.shilapi.xcertplay.ExperimentKeys.VOICE_LOSS_CONCEALMENT], over Wi-Fi: the car declares the latency of
+     * its voice path (call and Siri), so the iPhone sends voice a little ahead and a guessed packet has time.
+     */
+    val voiceLatencies: Boolean = false,
 )

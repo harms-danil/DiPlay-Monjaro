@@ -246,6 +246,8 @@ class AndroidMediaSink(
     private val callEchoCancellation: Boolean = false,
     /** Cut the bass that head units add when they play a call as music. */
     private val callVoiceFilter: Boolean = false,
+    /** [ExperimentKeys.VOICE_LOSS_CONCEALMENT]: Opus calls and Siri decoded in software, lost packets guessed. */
+    private val voiceLossConcealment: Boolean = false,
     /** Read at each call: a phone or tablet used as the head unit plays calls on its loudspeaker (#701). */
     private val callSpeakerphone: () -> Boolean = { false },
     /**
@@ -829,6 +831,9 @@ class AndroidMediaSink(
             voiceFilter = callVoiceFilter && format.audioType == TELEPHONY_AUDIO_TYPE,
         ).also {
             if (format.audioType == TELEPHONY_AUDIO_TYPE) it.callBufferMillis = callBufferMillis
+            if (voiceLossConcealment && format.codec == AudioCodecKind.OPUS && format.audioType in VOICE_AUDIO_TYPES) {
+                it.voiceLossConcealment = true
+            }
             it.setNavigationAttenuationDb(navigationAttenuationDb)
             if (format.audioType == TELEPHONY_AUDIO_TYPE) it.onRoutedToEarpiece = { moveCallToLoudspeaker(id) }
             audioRenderers[id] = it
@@ -839,6 +844,8 @@ class AndroidMediaSink(
 
     private companion object {
         const val TELEPHONY_AUDIO_TYPE = "telephony"
+        /** A call and Siri: the voice streams that loss concealment and the voice latencies concern. */
+        val VOICE_AUDIO_TYPES = setOf(TELEPHONY_AUDIO_TYPE, "speechRecognition")
     }
 }
 
@@ -1922,7 +1929,8 @@ private class AudioRenderer(
     @Volatile private var newestRtpSample = 0
     private var lagRecoveryReports = 0
     private val lostMusicFill = if (format.audioType == "media") LostMusicFill(format.sampleRate) else null
-    private val sequenceGap = if (lostMusicFill != null) RtpSequenceGap() else null
+    /** Music fills lost packets with silence; voice with [voiceLossConcealment] guesses them. */
+    private val sequenceGap = RtpSequenceGap()
     private var underrunsAfterLastWrite = 0
     private var silence = ByteArray(0)
     private var lostFramesFilled = 0L
@@ -1949,6 +1957,12 @@ private class AudioRenderer(
      * constructor parameter: tests find the constructor by its parameter count.
      */
     var callBufferMillis = 0
+    /**
+     * [ExperimentKeys.VOICE_LOSS_CONCEALMENT]: decode an Opus call or Siri in software and guess lost packets.
+     * Set before [start], like [callBufferMillis].
+     */
+    var voiceLossConcealment = false
+    private var concealer: VoiceLossConcealer? = null
     private var decoderUnavailablePackets = 0
     private var outputBuffers = 0
     private var firstPcmLogged = false
@@ -2013,7 +2027,7 @@ private class AudioRenderer(
                 }
             }
         }
-        if (!started || !queue.offer(AudioPacket(rtp, sample, now).apply { lostBefore = sequenceGap?.lostBefore(rtp) ?: 0 })) {
+        if (!started || !queue.offer(AudioPacket(rtp, sample, now).apply { lostBefore = sequenceGap.lostBefore(rtp) })) {
             if (started) {
                 packetsDropped.incrementAndGet()
                 packetsDroppedTotal.incrementAndGet()
@@ -2044,7 +2058,7 @@ private class AudioRenderer(
                 "mediaChannel=$mediaChannel navigationChannel=$navigationChannel focus=$audioFocusEnabled") }
             when (format.codec) {
                 AudioCodecKind.AAC_LC -> configureCodec(MediaFormat.MIMETYPE_AUDIO_AAC)
-                AudioCodecKind.OPUS -> configureCodec(MediaFormat.MIMETYPE_AUDIO_OPUS)
+                AudioCodecKind.OPUS -> if (!startConcealer()) configureCodec(MediaFormat.MIMETYPE_AUDIO_OPUS)
                 AudioCodecKind.LPCM -> Unit
             }
             createTrack()
@@ -2077,8 +2091,45 @@ private class AudioRenderer(
             throw error
         } finally {
             runCatching { logStatsIfDue(force = true) }
+            concealer?.let { reportConcealer(it, "ended") }
             release()
         }
+    }
+
+    /** Software Opus with loss concealment, when the experiment is on and the rate is one Opus decodes. */
+    private fun startConcealer(): Boolean {
+        if (!voiceLossConcealment) return false
+        val key = ExperimentKeys.VOICE_LOSS_CONCEALMENT
+        if (!VoiceLossConcealer.supports(format.sampleRate, pcmChannels)) {
+            report(ExperimentKeys.line(key, "refused: audioType=${format.audioType} rate=${format.sampleRate} is not an Opus rate"))
+            return false
+        }
+        concealer = try {
+            VoiceLossConcealer(format.sampleRate, pcmChannels)
+        } catch (error: Exception) {
+            report(ExperimentKeys.line(key, "fallback hardware decoder: ${error.javaClass.simpleName}"))
+            return false
+        } catch (error: AssertionError) {
+            report(ExperimentKeys.line(key, "fallback hardware decoder: ${error.javaClass.simpleName}"))
+            return false
+        }
+        report(ExperimentKeys.line(key, "applied audioType=${format.audioType} rate=${format.sampleRate} channels=$pcmChannels"))
+        return true
+    }
+
+    private fun reportConcealer(concealer: VoiceLossConcealer, why: String) {
+        report(ExperimentKeys.line(ExperimentKeys.VOICE_LOSS_CONCEALMENT, "$why audioType=${format.audioType} " +
+            "decoded=${concealer.decoded} concealed=${concealer.concealed} errors=${concealer.failures}"))
+    }
+
+    /** Decodes one voice packet in software; after too many errors the hardware decoder takes the rest of the stream. */
+    private fun concealAndWrite(concealer: VoiceLossConcealer, rtp: ByteArray, lostBefore: Int) {
+        diagnosticStage = "voice-concealment"
+        concealer.decode(rtp, RTP_HEADER_BYTES, rtp.size - RTP_HEADER_BYTES, lostBefore)?.let { writePcm(it) }
+        if (!concealer.gaveUp) return
+        reportConcealer(concealer, "fallback hardware decoder after errors")
+        this.concealer = null
+        configureCodec(MediaFormat.MIMETYPE_AUDIO_OPUS)
     }
 
     private fun configureCodec(mime: String) {
@@ -2417,6 +2468,7 @@ private class AudioRenderer(
                     }
                     return
                 }
+                concealer?.let { concealAndWrite(it, rtp, packet.lostBefore); return }
                 feedCodec(accessUnit, timestampUs)
             }
         }
@@ -2845,6 +2897,7 @@ private class AudioRenderer(
         const val TAG = "xcertplay-usb"
         const val AAC_OBJECT_TYPE_LC = 2
         const val MIN_OPUS_PACKET_BYTES = 4
+        const val RTP_HEADER_BYTES = 12
         const val OPUS_CODEC_DELAY_NANOS = 6_500_000L
         const val OPUS_SEEK_PRE_ROLL_NANOS = 80_000_000L
         const val INPUT_TIMEOUT_US = 10_000L

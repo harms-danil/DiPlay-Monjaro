@@ -15,6 +15,7 @@
     <string name="settings_call_music_pause_short">Ставит музыку на паузу на время звонка и продолжает после.</string>
     <string name="settings_call_speakerphone_short">Для телефона или планшета в роли головного устройства: звонки на громкую связь.</string>
     <string name="settings_call_voice_filter_short">Убирает басы в звонках. Со следующего подключения.</string>
+    <string name="settings_voice_loss_concealment_short">Заполняет потерянные пакеты голоса в звонках и Siri по Wi-Fi. Со следующего подключения.</string>
     <string name="settings_car_button_short">Значок в CarPlay для возврата к экрану машины. Со следующего подключения.</string>
     <string name="settings_car_hotspot_config_short">Берёт данные точки доступа из машины: вводить их не нужно.</string>
     <string name="settings_car_hotspot_scan_pause_short">Без поиска сетей во время CarPlay, музыка без провалов. Со следующего подключения.</string>

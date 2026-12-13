@@ -4831,6 +4831,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             mainBufferedAudio = AirPlayPersistence.loadMainBufferedAudio(this),
             speechWithout8And16Khz = AirPlayPersistence.loadSpeechWithout8And16Khz(this),
             callAtCallRate = AirPlayPersistence.loadCallAtCallRate(this),
+            voiceLatencies = AirPlayPersistence.loadVoiceLossConcealment(this),
         )
     }
 
@@ -5048,6 +5049,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             onMediaAudioChanged = CarPlayMediaKeys::onMediaAudioChanged,
             callEchoCancellation = AirPlayPersistence.loadCallEchoCancellation(this),
             callVoiceFilter = AirPlayPersistence.loadCallVoiceFilter(this),
+            // Wi-Fi loses voice packets; a cable does not, and keeps the hardware decoder.
+            voiceLossConcealment = AirPlayPersistence.loadVoiceLossConcealment(this) && wirelessEnabled,
             callSpeakerphone = { AirPlayPersistence.loadCallSpeakerphone(this) },
             // Only a SurfaceView honours release timestamps; smooth video always selects one.
             videoPacingDelayMillis = if (smoothVideo) smoothVideoDelayMillis(fps) else 0,
@@ -5386,6 +5389,18 @@ open class CarPlayHostActivity : ComponentActivity() {
             } else {
                 if (it.callAtCallRate) experimentLog(ExperimentKeys.CALL_AT_CALL_RATE, "offered PCM at 8–32 kHz")
                 it
+            }
+        }.let {
+            when {
+                !it.voiceLatencies -> it
+                config.transport != CarPlayTransport.WIRELESS -> {
+                    experimentLog(ExperimentKeys.VOICE_LOSS_CONCEALMENT, "refused: Wi-Fi only, this session is wired")
+                    it.copy(voiceLatencies = false)
+                }
+                else -> {
+                    experimentLog(ExperimentKeys.VOICE_LOSS_CONCEALMENT, "applied: voice latencies declared")
+                    it
+                }
             }
         }
         val locationProvider: Iap2LocationProvider? =

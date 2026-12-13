@@ -28,6 +28,20 @@ class AirPlayInfoPlistTest {
     }
 
     @Test
+    fun voiceLatenciesAreDeclaredForCallsAndSiriOnlyWhenAsked() {
+        val base = AirPlayConfig(deviceName = "test", deviceId = "02:00:00:00:00:02", btMac = "02:00:00:00:00:02",
+            sourceVersion = "366.0", main = AirPlayDisplayConfig(widthPixels = 1280, heightPixels = 720))
+        fun latencies(config: AirPlayConfig) = (AirPlayInfoPlist.build(config)["audioLatencies"] as List<*>)
+            .map { it as Map<*, *> }
+        assertTrue(latencies(base).all { it["inputLatencyMicros"] == 0L && it["outputLatencyMicros"] == 0L })
+        val voice = latencies(base.copy(voiceLatencies = true))
+        val declared = voice.filter { it["inputLatencyMicros"] != 0L }
+        assertEquals(listOf("telephony", "speechRecognition"), declared.map { it["audioType"] })
+        assertTrue(declared.all { it["type"] == 100 && it["inputLatencyMicros"] == 60_000L && it["outputLatencyMicros"] == 35_000L })
+        assertEquals(latencies(base).size, voice.size)
+    }
+
+    @Test
     fun defaultDisplayIncludesFullViewAndSafeAreas() {
         val info = AirPlayInfoPlist.build(
             AirPlayConfig(

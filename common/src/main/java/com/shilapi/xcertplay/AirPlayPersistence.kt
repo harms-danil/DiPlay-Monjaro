@@ -77,6 +77,7 @@ object AirPlayPersistence {
     private const val KEY_MAIN_BUFFERED_AUDIO = "main_buffered_audio"
     private const val KEY_SPEECH_WITHOUT_8_16_KHZ = "speech_without_8_16_khz"
     private const val KEY_CALL_AT_CALL_RATE = "call_at_call_rate"
+    private const val KEY_VOICE_LOSS_CONCEALMENT = "voice_loss_concealment"
     private const val KEY_CAR_PHONE_CALLS_ONLY = "car_phone_calls_only"
     private const val KEY_CALL_ECHO_CANCELLATION = "call_echo_cancellation"
     private const val KEY_CALL_VOICE_FILTER = "call_voice_filter"
@@ -770,6 +771,14 @@ object AirPlayPersistence {
 
     fun saveCallEchoCancellation(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CALL_ECHO_CANCELLATION, enabled).apply()
+    }
+
+    /** Experimental software Opus with loss concealment for calls and Siri over Wi-Fi; opt-in, applies at reconnect. */
+    fun loadVoiceLossConcealment(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_VOICE_LOSS_CONCEALMENT, false)
+
+    fun saveVoiceLossConcealment(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_VOICE_LOSS_CONCEALMENT, enabled).apply()
     }
 
     /** Experimental bass cut on CarPlay call audio; opt-in, applies at reconnect. */

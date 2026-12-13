@@ -89,6 +89,8 @@ internal object Experiments {
             AirPlayPersistence::loadCallEchoCancellation, AirPlayPersistence::saveCallEchoCancellation),
         switch(Key.VOICE_FILTER, R.string.call_voice_filter, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadCallVoiceFilter, AirPlayPersistence::saveCallVoiceFilter),
+        switch(Key.VOICE_LOSS_CONCEALMENT, R.string.settings_voice_loss_concealment, ExperimentGroup.AUDIO,
+            AirPlayPersistence::loadVoiceLossConcealment, AirPlayPersistence::saveVoiceLossConcealment),
         switch(Key.PHONE_AUDIO_ROUTE, R.string.phone_audio_route, ExperimentGroup.AUDIO,
             CarOutputSettings::phoneAudioRoute, CarOutputSettings::setPhoneAudioRoute),
         switch(Key.PHONE_AUDIO_ROUTE_APPS, R.string.phone_audio_route_apps, ExperimentGroup.AUDIO,

@@ -643,6 +643,8 @@
     <string name="call_echo_cancellation">Call echo cancellation (experimental)</string>
     <string name="call_echo_cancellation_description">Tries to reduce speaker echo sent to the other person during CarPlay calls. Results depend on the head unit. Applies at the next CarPlay connection.</string>
     <string name="call_voice_filter">Clearer call voices (experimental)</string>
+    <string name="settings_voice_loss_concealment">Smoother voice over Wi-Fi (experimental)</string>
+    <string name="settings_voice_loss_concealment_description">Over Wi-Fi a call or Siri loses a packet now and then, and the car plays the gap as a click. DiPlay then decodes the voice itself and fills each lost packet with a guess from the speech before it. The car also tells the iPhone that its voice path adds a delay (60 ms in, 35 ms out), which leaves time for a guess. If DiPlay cannot decode the voice, the car\'s decoder takes over. Over a cable nothing changes. Applies at the next connection.</string>
     <string name="call_voice_filter_description">Cuts bass from CarPlay call audio. This may change how voices sound. Applies at the next CarPlay connection.</string>
     <string name="phone_audio_route">Car phone audio for CarPlay calls (experimental)</string>
     <string name="phone_audio_route_description">Holds a Telecom call during CarPlay calls so the car switches to its phone audio state and its own echo cancellation works. DiPlay’s echo canceller stays out of those calls. Your voice can come out louder or distorted. Off by default; applies at the next call.</string>

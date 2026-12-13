@@ -15,6 +15,7 @@
     <string name="settings_call_music_pause_short">Pauses the music during a call and plays it again afterwards.</string>
     <string name="settings_call_speakerphone_short">For a phone or tablet used as the head unit: calls on the loudspeaker.</string>
     <string name="settings_call_voice_filter_short">Cuts bass in calls. From the next connection.</string>
+    <string name="settings_voice_loss_concealment_short">Fills lost voice packets in calls and Siri over Wi-Fi. From the next connection.</string>
     <string name="settings_car_button_short">An icon in CarPlay that takes you back to the car. From the next connection.</string>
     <string name="settings_car_hotspot_config_short">Takes the hotspot details from the car, so you type nothing.</string>
     <string name="settings_car_hotspot_scan_pause_short">No network scans during CarPlay, so music has no gaps. From the next connection.</string>

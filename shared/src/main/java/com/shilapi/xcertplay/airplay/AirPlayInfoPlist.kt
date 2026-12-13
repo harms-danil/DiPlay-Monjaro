@@ -11,6 +11,10 @@ object AirPlayInfoPlist {
     const val ALT_UUID = "b7e6c5a0-2222-4000-8000-000000000002"
 
     private const val STREAM_TYPE_MAIN_SCREEN = 110
+    private val VOICE_AUDIO_TYPES = setOf("telephony", "speechRecognition")
+    /** The voice latencies declared with loss concealment: room for a guessed packet and the software decoder. */
+    internal const val VOICE_INPUT_LATENCY_MICROS = 60_000L
+    internal const val VOICE_OUTPUT_LATENCY_MICROS = 35_000L
     private const val STREAM_TYPE_ALT_SCREEN = 111
     private const val DISPLAY_FEATURE_KNOBS = 0x02
     private const val DISPLAY_FEATURE_HIGH_FIDELITY_TOUCH = 0x08
@@ -45,7 +49,7 @@ object AirPlayInfoPlist {
             "keepAliveSendStatsAsBody" to false,
             "modes" to modes(),
         )
-        info["audioLatencies"] = audioLatencies()
+        info["audioLatencies"] = audioLatencies(config.voiceLatencies)
         info["audioFormats"] = audioFormats(config.entertainmentSampleRate, config.microphone, config.mainBufferedAudio, config.microphoneOpus,
             config.speechWithout8And16Khz, config.callAtCallRate)
         info["extendedFeatures"] = listOf("vocoderInfo", "enhancedRequestCarUI")
@@ -97,12 +101,13 @@ object AirPlayInfoPlist {
         ),
     )
 
-    private fun audioLatencies(): List<Map<String, Any?>> {
+    private fun audioLatencies(voice: Boolean): List<Map<String, Any?>> {
         fun base(type: Int, audioType: String? = null): Map<String, Any?> {
+            val declared = voice && type == 100 && audioType in VOICE_AUDIO_TYPES
             val entry = linkedMapOf<String, Any?>(
                 "type" to type,
-                "inputLatencyMicros" to 0L,
-                "outputLatencyMicros" to 0L,
+                "inputLatencyMicros" to if (declared) VOICE_INPUT_LATENCY_MICROS else 0L,
+                "outputLatencyMicros" to if (declared) VOICE_OUTPUT_LATENCY_MICROS else 0L,
             )
             if (audioType != null) entry["audioType"] = audioType
             return entry

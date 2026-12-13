@@ -2802,6 +2802,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             AirPlayPersistence.saveCallVoiceFilter(this, it)
             markReconnectNeeded()
         }
+        experimentToggle(card, ExperimentKeys.VOICE_LOSS_CONCEALMENT, getString(R.string.settings_voice_loss_concealment_short),
+            details = getString(R.string.settings_voice_loss_concealment_description)) {
+            AirPlayPersistence.saveVoiceLossConcealment(this, it)
+            markReconnectNeeded()
+        }
         experimentToggle(card, ExperimentKeys.PHONE_AUDIO_ROUTE, getString(R.string.settings_phone_audio_route_short),
             details = getString(R.string.phone_audio_route_description)) {
             CarOutputSettings.setPhoneAudioRoute(this, it)

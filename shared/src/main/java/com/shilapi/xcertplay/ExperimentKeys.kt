@@ -30,6 +30,7 @@ object ExperimentKeys {
     const val NAVIGATION_WHEEL_VOLUME = "navigation_wheel_volume"
     const val EXTERNAL_CONTROLLER = "external_controller"
     const val CALL_KEYS = "call_keys"
+    const val VOICE_LOSS_CONCEALMENT = "voice_loss_concealment"
 
     /** The log line for [event] of the feature [key]: `exp <key>: <event>`. */
     fun line(key: String, event: String): String = "exp $key: $event"
