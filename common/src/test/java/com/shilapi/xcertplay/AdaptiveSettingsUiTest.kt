@@ -1072,6 +1072,33 @@ class AdaptiveSettingsUiTest {
         }
     }
 
+    // Overview's status card says how the live session runs: link, picture, frame rate and time.
+    @Test fun overviewDescribesTheLiveSession() {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(13))
+        val session = mock(CarPlayController::class.java)
+        CarPlayBackgroundSession.store(session, mock(AndroidMediaSink::class.java), 1920, 720, Any(),
+            CarPlaySessionDisplay(1920, 720, Surface.ROTATION_0, false, false, 1920, 720)) { it() }
+        CarPlayBackgroundSession.kind = CarPlayBackgroundSession.Kind(wireless = true, fps = 60)
+        CarPlayBackgroundSession.activeSinceMillis = android.os.SystemClock.elapsedRealtime() - 12 * 60_000L
+        CarPlayBackgroundSession.active = true
+        try {
+            val screen = openSettings()
+            // The test build has no CarPlay authentication: without this, the card would report that instead.
+            ReflectionHelpers.setField(screen, "setupError", null)
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+            val line = descendants(screen.window.decorView).filterIsInstance<TextView>()
+                .single { it.tag == DiPlayActivity.OVERVIEW_SESSION_SUMMARY_TAG }
+            assertEquals("Wireless · 1920×720 · 60 fps · 12 min", line.text.toString())
+
+            CarPlayBackgroundSession.active = false
+            CarPlayBackgroundSession.activeSinceMillis = 0L
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+            assertTrue(descendants(screen.window.decorView).none { it.tag == DiPlayActivity.OVERVIEW_SESSION_SUMMARY_TAG && it.isShown })
+        } finally {
+            CarPlayBackgroundSession.clear()
+        }
+    }
+
     @Test fun usbChargingIsSavedForTheNextWiredConnectionWithoutDroppingTheSession() {
         AirPlayPersistence.saveWirelessEnabled(context, false)
         val screen = openSettings()

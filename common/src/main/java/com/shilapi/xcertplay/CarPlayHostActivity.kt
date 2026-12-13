@@ -5082,6 +5082,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                     if (pending?.first === session) {
                         installIphoneCornerMask(session, pending.second.first, pending.second.second)
                     } else clearIphoneCornerMask()
+                    CarPlayBackgroundSession.activeSinceMillis = android.os.SystemClock.elapsedRealtime()
                     CarPlayBackgroundSession.active = true
                     LastConnectionProblem.clear(this@CarPlayHostActivity)
                     showConnectionHelp(null)
@@ -5126,6 +5127,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                     clusterSurface?.let { sink?.clearSurface(SCREEN_TYPE_ALT, it) }
                     clearIphoneCornerMask()
                     CarPlayBackgroundSession.active = false
+                    CarPlayBackgroundSession.activeSinceMillis = 0L
                     if (menuOpen) {
                         recoveryPendingAfterMenu = true
                         return@runOnUiThread
@@ -5444,6 +5446,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         )
         sessionDisplay = display
         videoView?.let { updateVideoLayout(it.width, it.height) }
+        CarPlayBackgroundSession.kind = CarPlayBackgroundSession.Kind(wirelessEnabled, airPlayConfig.main.fps)
         CarPlayBackgroundSession.store(next, renderer, size.width, size.height, this, display) { completion ->
             runOnUiThread {
                 shutdown(terminateProcess = false, reason = "DiPlay disconnect: ${CarPlayBackgroundSession.stopReason}",
@@ -6948,6 +6951,14 @@ internal object CarPlayBackgroundSession {
         }
     }
 
+    /** How the session started, for Overview: over Wi-Fi or a cable, and the frame rate offered to the iPhone. */
+    data class Kind(val wireless: Boolean, val fps: Int)
+
+    /** Set with each new session, kept when another screen adopts it. */
+    @Volatile var kind: Kind? = null
+    /** When the iPhone's session last became active ([android.os.SystemClock.elapsedRealtime]); 0 while it is not. */
+    @Volatile var activeSinceMillis = 0L
+
     data class Snapshot(
         val controller: CarPlayController,
         val sink: AndroidMediaSink,
@@ -6996,5 +7007,7 @@ internal object CarPlayBackgroundSession {
         width = 0
         height = 0
         display = null
+        kind = null
+        activeSinceMillis = 0L
     }
 }

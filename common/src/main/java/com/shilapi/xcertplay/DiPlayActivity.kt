@@ -688,6 +688,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         status = null; homeLastProblem = null; connectButton = null; disconnectButton = null; lastRunning = null; carButtonCard = null
         reconnectBar = null
         readinessCard = null
+        sessionSummaryView = null
         phoneLinksCard = null
         attentionCard = null
         exportButton = null
@@ -1537,12 +1538,39 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         card.visibility = if (card.childCount == 0) View.GONE else View.VISIBLE
     }
 
+    /** The session line under "CarPlay connected": its minutes change while the state does not. */
+    private var sessionSummaryView: TextView? = null
+
+    private fun currentSessionSummary(): String? {
+        if (!CarPlayBackgroundSession.active) return null
+        val since = CarPlayBackgroundSession.activeSinceMillis.takeIf { it > 0 } ?: return null
+        val snapshot = CarPlayBackgroundSession.snapshot()
+        val words = SessionSummary.Words(
+            wireless = getString(R.string.settings_session_wireless),
+            usb = getString(R.string.settings_session_usb),
+            fps = { resources.getQuantityString(R.plurals.settings_session_fps, it, it) },
+            underMinute = getString(R.string.settings_session_under_minute),
+            minutes = getString(R.string.settings_session_minutes),
+            hoursMinutes = getString(R.string.settings_session_hours_minutes),
+        )
+        return SessionSummary.line(words, CarPlayBackgroundSession.kind, snapshot?.width ?: 0, snapshot?.height ?: 0,
+            android.os.SystemClock.elapsedRealtime() - since)
+    }
+
+    private fun refreshSessionSummary() {
+        val view = sessionSummaryView ?: return
+        val line = currentSessionSummary()
+        view.visibility = if (line == null) View.GONE else View.VISIBLE
+        if (line != null && view.text.toString() != line) view.text = line
+    }
+
     private fun refreshReadiness() {
         val card = readinessCard ?: return
         val state = currentReadiness()
-        if (state == renderedReadiness) return
+        if (state == renderedReadiness) { refreshSessionSummary(); return }
         renderedReadiness = state
         card.removeAllViews()
+        sessionSummaryView = null
         val title = getString(when (state) {
             SettingsReadiness.SETUP_ERROR, SettingsReadiness.HOTSPOT_SETUP -> R.string.setup_needs_attention
             SettingsReadiness.CONNECTED -> R.string.carplay_connected
@@ -1565,6 +1593,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             else -> TEXT
         }
         card.addView(label(title, 22, tint, true))
+        if (state == SettingsReadiness.CONNECTED) {
+            sessionSummaryView = label("", 16, TEXT).apply {
+                tag = OVERVIEW_SESSION_SUMMARY_TAG
+                setPadding(0, dp(6), 0, 0)
+            }.also(card::addView)
+            refreshSessionSummary()
+        }
         card.addView(label(detail, 15, MUTED).apply { setPadding(0, dp(6), 0, 0) })
         when (state) {
             SettingsReadiness.CHOOSE_IPHONE -> card.addView(button(getString(R.string.settings_choose_iphone_action), true) {
@@ -7207,6 +7242,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         internal const val EXPERIMENT_COUNT_BADGE_TAG = "experiment_count_badge"
         internal const val EXPERIMENTS_ENABLED_TAG = "experiments_enabled"
         internal const val OVERVIEW_EXPERIMENTS_ON_TAG = "overview_experiments_on"
+        internal const val OVERVIEW_SESSION_SUMMARY_TAG = "overview_session_summary"
         internal const val EXPERIMENTS_TURN_OFF_ALL_TAG = "experiments_turn_off_all"
     }
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Overview's line about the running session: "Wireless · 1920×720 · 60 fps · 12 min". -->
+    <string name="settings_session_wireless">Wireless</string>
+    <string name="settings_session_usb">USB</string>
+    <plurals name="settings_session_fps">
+        <item quantity="one">%d fps</item>
+        <item quantity="other">%d fps</item>
+    </plurals>
+    <string name="settings_session_under_minute">under a minute</string>
+    <string name="settings_session_minutes">%1$d min</string>
+    <string name="settings_session_hours_minutes">%1$d h %2$02d min</string>
+</resources>

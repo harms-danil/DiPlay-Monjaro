@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_session_wireless">Беспроводное</string>
+    <string name="settings_session_usb">USB</string>
+    <plurals name="settings_session_fps">
+        <item quantity="one">%d кадр/с</item>
+        <item quantity="few">%d кадра/с</item>
+        <item quantity="many">%d кадров/с</item>
+        <item quantity="other">%d кадра/с</item>
+    </plurals>
+    <string name="settings_session_under_minute">меньше минуты</string>
+    <string name="settings_session_minutes">%1$d мин</string>
+    <string name="settings_session_hours_minutes">%1$d ч %2$02d мин</string>
+</resources>
