@@ -2825,9 +2825,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             MConfigCommands.PLAY_PAUSE to R.string.settings_mconfig_command_play_pause,
             MConfigCommands.MUTE to R.string.settings_mconfig_command_mute,
             MConfigCommands.MAP to R.string.settings_mconfig_command_map,
+            MConfigCommands.HOME to R.string.settings_mconfig_command_home,
+            MConfigCommands.MAPS to R.string.settings_mconfig_command_maps,
+            MConfigCommands.PHONE to R.string.settings_mconfig_command_phone,
+            MConfigCommands.MUSIC to R.string.settings_mconfig_command_music,
+            MConfigCommands.APP to R.string.settings_mconfig_command_app,
         ).joinToString("\n") { (action, title) -> "$action — ${getString(title)}" }
         card.addView(label(getString(R.string.settings_mconfig_commands_hint), 14, MUTED).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
         card.addView(label(lines, 15, TEXT).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0); setTextIsSelectable(true) })
+        card.addView(label(getString(R.string.settings_mconfig_commands_mplay), 14, MUTED).apply {
+            setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0)
+            setTextIsSelectable(true)
+        })
     }
 
     /** The dashboard experiments: the CarPlay map on the cluster with its own settings. */

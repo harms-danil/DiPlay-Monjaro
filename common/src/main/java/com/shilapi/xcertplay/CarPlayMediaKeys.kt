@@ -441,6 +441,12 @@ internal object CarPlayMediaKeys {
     internal fun onExternalMediaKey(index: Int) = send(index, "geely-wheel")
 
     /** The steering-wheel microphone key captured outside the Android key stream (Geely/Lynk). */
+    /** Opens [url] (or the CarPlay home screen) on the iPhone for a command from another app. */
+    internal fun onExternalOpen(url: String?): Boolean {
+        val active = synchronized(this) { controller } ?: return false
+        return runCatching { active.requestUi(url) }.getOrDefault(false)
+    }
+
     internal fun onExternalSiriKey(): Boolean {
         val active = synchronized(this) { controller } ?: return false
         return runCatching { active.requestSiri() }.getOrDefault(false)

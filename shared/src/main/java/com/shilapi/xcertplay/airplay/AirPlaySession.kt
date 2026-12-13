@@ -384,6 +384,13 @@ class AirPlaySession(
         sendHidReport(AirPlayHid.TELEPHONY_HID_UID, AirPlayHid.telephonyReport(0))
     }
 
+    /**
+     * Asks the iPhone to show [url] on the main screen ("maps:", "mobilephone:", "nowplaying:", an app's own scheme),
+     * or its CarPlay home with no URL: the command a car's own buttons send.
+     */
+    fun requestUi(url: String?): Boolean = sendCommand(linkedMapOf("type" to "requestUI",
+        "params" to linkedMapOf<String, Any?>().apply { if (url != null) put("url", url) }))
+
     fun invokeSiri() {
         sendCommand(linkedMapOf("type" to "requestSiri", "params" to linkedMapOf("siriAction" to 2)))
         sendCommand(linkedMapOf("type" to "requestSiri", "params" to linkedMapOf("siriAction" to 3)))

@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_mconfig_commands_title">Commands from MConfig+ (experimental)</string>
-    <string name="settings_mconfig_commands_description">During CarPlay, DiPlay accepts the commands MConfig+ sends with its action «Отправить намерение (broadcast)»: Siri, play/pause, mute and the cluster map. Bind them to a wheel key or a gesture in MConfig+.</string>
+    <string name="settings_mconfig_commands_description">During CarPlay, DiPlay accepts the commands MConfig+ sends with its action «Отправить намерение (broadcast)»: Siri, play/pause, mute, the cluster map and CarPlay screens: home, Maps, Phone, Now Playing or an app by its URL. Bind them to a wheel key or a gesture in MConfig+.</string>
     <string name="settings_mconfig_commands_hint">In MConfig+, choose «Отправить намерение (broadcast)» and enter one of these actions. The package com.shihab.diplay is optional.</string>
     <string name="settings_mconfig_command_siri">Siri</string>
     <string name="settings_mconfig_command_play_pause">play or pause</string>
     <string name="settings_mconfig_command_mute">mute or unmute the music</string>
     <string name="settings_mconfig_command_map">show or hide the map on the cluster</string>
+    <string name="settings_mconfig_command_home">CarPlay home screen</string>
+    <string name="settings_mconfig_command_maps">open Maps</string>
+    <string name="settings_mconfig_command_phone">open Phone</string>
+    <string name="settings_mconfig_command_music">open Now Playing</string>
+    <string name="settings_mconfig_command_app">open an app: add the extra url, for example yandexmusic://</string>
+    <string name="settings_mconfig_commands_mplay">MPlay\'s actions work too: com.hevk.mplay.action.OPEN_CARPLAY_HOME, _MAPS, _PHONE, _NOW_PLAYING, _APP and ACTIVATE_SIRI.</string>
 </resources>

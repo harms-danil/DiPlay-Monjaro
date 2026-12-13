@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_mconfig_commands_title">Команды от MConfig+ (экспериментально)</string>
-    <string name="settings_mconfig_commands_description">Во время CarPlay DiPlay принимает команды, которые MConfig+ отправляет действием «Отправить намерение (broadcast)»: Siri, пауза и воспроизведение, отключение звука и карта на приборке. Назначьте их в MConfig+ на кнопку руля или жест.</string>
+    <string name="settings_mconfig_commands_description">Во время CarPlay DiPlay принимает команды, которые MConfig+ отправляет действием «Отправить намерение (broadcast)»: Siri, пауза и воспроизведение, отключение звука, карта на приборке и экраны CarPlay: главный, Карты, Телефон, «Исполняется» или приложение по ссылке. Назначьте их в MConfig+ на кнопку руля или жест.</string>
     <string name="settings_mconfig_commands_hint">В MConfig+ выберите «Отправить намерение (broadcast)» и введите одно из этих действий. Пакет com.shihab.diplay указывать не обязательно.</string>
     <string name="settings_mconfig_command_siri">Siri</string>
     <string name="settings_mconfig_command_play_pause">пауза или воспроизведение</string>
     <string name="settings_mconfig_command_mute">выключить или включить звук музыки</string>
     <string name="settings_mconfig_command_map">показать или скрыть карту на приборке</string>
+    <string name="settings_mconfig_command_home">главный экран CarPlay</string>
+    <string name="settings_mconfig_command_maps">открыть Карты</string>
+    <string name="settings_mconfig_command_phone">открыть Телефон</string>
+    <string name="settings_mconfig_command_music">открыть «Исполняется»</string>
+    <string name="settings_mconfig_command_app">открыть приложение: добавьте extra url, например yandexmusic://</string>
+    <string name="settings_mconfig_commands_mplay">Действия MPlay тоже работают: com.hevk.mplay.action.OPEN_CARPLAY_HOME, _MAPS, _PHONE, _NOW_PLAYING, _APP и ACTIVATE_SIRI.</string>
 </resources>

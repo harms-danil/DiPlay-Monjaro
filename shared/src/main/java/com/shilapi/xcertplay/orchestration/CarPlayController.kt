@@ -677,6 +677,18 @@ class CarPlayController(
         }
     }
 
+    /** Asks the iPhone to open [url] in CarPlay, or its home screen without one. */
+    fun requestUi(url: String?): Boolean {
+        if (closed) return false
+        val session = activeSession ?: return false
+        return try {
+            touchExecutor.execute { session.requestUi(url) }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** Opens Siri on the iPhone, as the car's voice button does in CarPlay. */
     fun requestSiri(): Boolean {
         if (closed) return false
