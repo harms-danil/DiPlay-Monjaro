@@ -842,6 +842,14 @@
     <string name="hud_info_ice">ICE</string>
     <string name="hud_info_km">km</string>
     <string name="settings_hud_map_auto">HUD map with navigation</string>
+    <string name="settings_hud_window">HUD map window</string>
+    <string name="settings_hud_window_description">Where the small map sits on the HUD and how large it is, in display 2 pixels (1920×1080). The iPhone draws the map for this size, so a change applies at the next connection.</string>
+    <string name="settings_hud_window_x">From the left</string>
+    <string name="settings_hud_window_y">From the top</string>
+    <string name="settings_hud_window_width">Width</string>
+    <string name="settings_hud_window_height">Height</string>
+    <string name="settings_hud_window_pixels">%1$d px</string>
+    <string name="settings_hud_window_reset">Reset the HUD window</string>
     <string name="settings_hud_map_auto_description">Opens the small CarPlay map on the windshield HUD by itself when the iPhone starts guiding a route, and closes it at the end. Off by default: then the map is opened and closed with a button (the MConfig+ SRC key: action 38, or a custom Intent com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE for com.shihab.diplay); with this switch on, the key overrides the route until the next route. Applies at once.</string>
     <string name="settings_hud_map_mode">Map on the HUD instead of the cluster (experimental)</string>
     <string name="settings_hud_map_mode_description">The SRC key (MConfig+ action 38) opens the CarPlay map on the windshield HUD, in a small window, instead of the full-width map on the instrument cluster. Off by default: the map opens on the cluster. Applies at the next connection.</string>

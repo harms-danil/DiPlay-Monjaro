@@ -2898,6 +2898,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     getString(R.string.settings_hud_map_auto_short),
                     GeelyClusterMap.hudAuto(this),
                     details = getString(R.string.settings_hud_map_auto_description)) { GeelyClusterMap.saveHudAuto(this, it) }
+                hudWindowControls(card)
             }
         }
         // Without it the map window does not open at all, and only the log says why.
@@ -5411,6 +5412,32 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     // The cluster screen is described at connection time, so a running session reconnects over
     // its current link. The position choices need no call: getString(R.string.apply_and_reconnect) already does it.
+    /**
+     * The HUD map window on display 2 (1920×1080): where it is and how large, in the steps the HUD shows.
+     * The stream is sized from the window, so a change applies at the next connection.
+     */
+    private fun hudWindowControls(card: LinearLayout) {
+        val rect = GeelyClusterMap.hudRect(this)
+        card.addView(label(getString(R.string.settings_hud_window), 16, TEXT, true)
+            .apply { setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0) })
+        card.addView(label(getString(R.string.settings_hud_window_description), 14, MUTED))
+        val pixels = { value: Int -> getString(R.string.settings_hud_window_pixels, value) }
+        fun slider(title: Int, values: List<Int>, current: Int, update: (HudRect, Int) -> HudRect) =
+            card.addView(overlaySliderRow(getString(title), values, nearestStep(values, current), pixels).also { row ->
+                row.onSave = { value -> GeelyClusterMap.saveHudRect(this, update(GeelyClusterMap.hudRect(this), value)) }
+                row.onCommit = { markReconnectNeeded() }
+            })
+        slider(R.string.settings_hud_window_x, HUD_POSITION_STEPS_X, rect.x) { r, v -> r.copy(x = v) }
+        slider(R.string.settings_hud_window_y, HUD_POSITION_STEPS_Y, rect.y) { r, v -> r.copy(y = v) }
+        slider(R.string.settings_hud_window_width, HUD_SIZE_STEPS, rect.width) { r, v -> r.copy(width = v) }
+        slider(R.string.settings_hud_window_height, HUD_HEIGHT_STEPS, rect.height) { r, v -> r.copy(height = v) }
+        card.addView(button(getString(R.string.settings_hud_window_reset), false) {
+            GeelyClusterMap.resetHudRect(this)
+            markReconnectNeeded()
+            render()
+        }, matchButton(SETTINGS_NOTE_GAP_DP, 54))
+    }
+
     private fun clusterSafeAreaControls(card: LinearLayout) {
         val rect = AirPlayPersistence.loadClusterSafeAreaRect(this)
             ?: GeelyClusterDisplay.defaultSafeAreaRect(
@@ -7250,6 +7277,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val NOTE_LINE_GAP_DP = 4
         private const val NOTE_ATTACH_GAP_DP = 6
         private const val SETTINGS_BLOCK_GAP_DP = 16
+        /** HUD map window steps on display 2: fine enough for the windshield, coarse enough for a finger. */
+        private val HUD_POSITION_STEPS_X = (0..1920 step 8).toList()
+        private val HUD_POSITION_STEPS_Y = (0..1080 step 6).toList()
+        private val HUD_SIZE_STEPS = (16..1920 step 8).toList()
+        private val HUD_HEIGHT_STEPS = (16..1080 step 8).toList()
+
+        /** The step closest to [value], so a window set by MConfig+ in other steps still shows where it is. */
+        internal fun nearestStep(steps: List<Int>, value: Int): Int = steps.minByOrNull { kotlin.math.abs(it - value) } ?: value
         /** Inside a card, and a folding group's header so its title lines up with the cards' titles. */
         private const val SETTINGS_CARD_PADDING_DP = 24
         /** The inset a control uses for its text, so a note below it lines up instead of starting at 0. */

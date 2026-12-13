@@ -107,7 +107,7 @@ internal object GeelyClusterMap {
     private const val KEY_HUD_MY = "hud_my"
     private const val KEY_HUD_SA = "hud_sa"
     /** The free band of MConfig+'s HUD between its street and track lines (tested on the windshield 2026-10-28). */
-    private val HUD_DEFAULT = HudRect(0, 762, 192, 96)
+    internal val HUD_DEFAULT = HudRect(0, 762, 192, 96)
     /** Where the iPhone puts the car on the HUD map, percent from the left: about the middle of the small window (tested 2026-10-28). */
     private const val HUD_MARKER_X = 30
     private const val HUD_TICK_MILLIS = 1_000L
@@ -215,6 +215,20 @@ internal object GeelyClusterMap {
         return clampHudRect(prefs.getInt(KEY_HUD_X, d.x), prefs.getInt(KEY_HUD_Y, d.y),
             prefs.getInt(KEY_HUD_W, d.width), prefs.getInt(KEY_HUD_H, d.height))
     }
+
+    /**
+     * Saves the HUD map window from Settings, kept inside display 2; the stream follows it at the next connection,
+     * as with GEELY_HUD_MAP_MODE. Returns what was saved.
+     */
+    fun saveHudRect(context: Context, rect: HudRect): HudRect {
+        val next = clampHudRect(rect.x, rect.y, rect.width, rect.height)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_HUD_X, next.x)
+            .putInt(KEY_HUD_Y, next.y).putInt(KEY_HUD_W, next.width).putInt(KEY_HUD_H, next.height).apply()
+        return next
+    }
+
+    /** Back to the band tested on the windshield. */
+    fun resetHudRect(context: Context): HudRect = saveHudRect(context, HUD_DEFAULT)
 
     /** How the iPhone is asked to draw the HUD map: stream size as a multiple of the window, view, car place. */
     data class HudStream(val factor: Int, val content: CarPlayClusterDisplay.Content, val markerX: Int,
