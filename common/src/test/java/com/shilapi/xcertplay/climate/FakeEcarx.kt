@@ -58,8 +58,8 @@ class FakeGlobalCarInstance {
 }
 
 class FakeGlobalCarFunctions {
-    val reads = mutableListOf<String>()
     fun isFunctionSupported(function: Int, zone: Int): Any = when {
+        function == stallOn -> { stall.await(10, java.util.concurrent.TimeUnit.SECONDS); "notavailable" }
         function == FakeGlobalHvac.HVAC_FUNC_AUTO -> if (zone == FakeGlobalZone.ZONE_ALL) "active" else "notavailable"
         function == FakeGlobalHvac.HVAC_FUNC_AC && zone == FakeGlobalZone.ZONE_ALL -> throw SecurityException("no")
         function == FakeGlobalHvac.HVAC_FUNC_SEAT_HEATING ||
@@ -85,6 +85,9 @@ class FakeGlobalCarFunctions {
     companion object {
         const val COMMON_VALUE_ON = 1
         const val COMMON_VALUE_OFF = 0
+        /** A function whose first question hangs until [stall] opens, as a car that stops answering. */
+        @Volatile @JvmStatic var stallOn: Int? = null
+        @Volatile @JvmStatic var stall = java.util.concurrent.CountDownLatch(0)
     }
 }
 

@@ -15,6 +15,7 @@ class MediaPauseWitnessTest {
     private val realSessions = MediaPauseWitness.readSessions
 
     @After fun reset() {
+        MediaPauseWitness.awaitIdle()
         CarPlayBackgroundSession.resetForTest()
         SessionLogLines.sink = null
         MediaPauseWitness.readSessions = realSessions
@@ -38,8 +39,10 @@ class MediaPauseWitnessTest {
         assertTrue((System.nanoTime() - started) / 1_000_000 < 1_000)
         release.countDown()
 
-        assertEquals("iPhone music paused; DiPlay's last command: pause -> CarPlay 2 400ms ago; " +
-            "other media sessions: ru.yandex.music=playing", written.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+        // The time of the change is in the line itself: a CarPlay window's log stamps the time it writes.
+        val line = written.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!
+        assertTrue(line, Regex("iPhone music paused at \\d\\d:\\d\\d:\\d\\d\\.\\d{3}; DiPlay's last command: " +
+            "pause -> CarPlay 2 400ms ago; other media sessions: ru\\.yandex\\.music=playing").matches(line))
         assertEquals("diplay-media-witness", readOn.get())
     }
 
@@ -50,6 +53,12 @@ class MediaPauseWitnessTest {
             MediaPauseWitness.line(false, "pause -> CarPlay 2", 850,
                 listOf("com.ecarx.btmusic" to PlaybackState.STATE_PLAYING, "ru.yandex.music" to PlaybackState.STATE_PAUSED)),
         )
+    }
+
+    @Test fun lineCarriesTheTimeOfTheChange() {
+        val at = java.util.Calendar.getInstance().apply { set(2026, 11, 13, 4, 2, 11); set(java.util.Calendar.MILLISECOND, 123) }
+        assertTrue(MediaPauseWitness.line(true, null, 0, emptyList(), changedAtMillis = at.timeInMillis)
+            .startsWith("iPhone music playing at 04:02:11.123; "))
     }
 
     @Test fun lineSaysWhenNothingIsKnown() {

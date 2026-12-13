@@ -69,6 +69,42 @@ class ClimateProbeTest {
         assertTrue(lines.toString(), lines.none { it.startsWith("POWER ") || it.startsWith("WHEEL_HEAT ") })
     }
 
+    // The car may not answer every function within the budget: the new functions of the whole car go first,
+    // and the reasons to skip still reach the report after a timeout.
+    @Test fun aTimeoutKeepsTheSkipLineAndSaysWhereItStopped() {
+        FakeGlobalCarFunctions.stall = java.util.concurrent.CountDownLatch(1)
+        FakeGlobalCarFunctions.stallOn = FakeGlobalHvac.HVAC_FUNC_AUTO
+        try {
+            val progress = ClimateProbe.Progress()
+            val port = EcarxClimatePort(context, rightHandDrive = false, names)
+            val probed = ClimateProbe.withTimeout(500) { ClimateProbe.probe(port, it, progress) } + listOfNotNull(progress.line())
+            assertEquals("timeout after 500 ms: the car did not answer", probed[probed.size - 2])
+            assertEquals("skipped: POWER=notavailable (zones=none) (timed out after 1 of 16 functions)", probed.last())
+        } finally {
+            FakeGlobalCarFunctions.stallOn = null
+            FakeGlobalCarFunctions.stall.countDown()
+        }
+    }
+
+    @Test fun theFunctionsOfTheWholeCarAreAskedFirst() {
+        assertEquals(ClimateFunction.entries.toSet(), ClimateProbe.ORDER.toSet())
+        assertEquals(ClimateFunction.entries.size, ClimateProbe.ORDER.size)
+        assertTrue(ClimateProbe.ORDER.takeWhile { it.global }.containsAll(ClimateFunction.entries.filter { it.global }))
+        assertTrue(lines.indexOfFirst { it.startsWith("AUTO ") } < lines.indexOfFirst { it.startsWith("TEMP ") })
+        assertTrue(lines.indexOfFirst { it.startsWith("temp range=") } < lines.indexOfFirst { it.startsWith("TEMP ") })
+        assertTrue(lines.last().startsWith("skipped: ") && !lines.last().contains("timed out"))
+    }
+
+    @Test fun aQuietAdbdDoesNotHoldTheReport() {
+        var cancelled = false
+        val started = System.nanoTime()
+        assertEquals("running=unknown (no answer in 200 ms)",
+            ClimateProbe.boundedService(200, cancel = { cancelled = true }) { Thread.sleep(10_000); "running=true" })
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 2_000)
+        assertTrue(cancelled)
+        assertEquals("running=false", ClimateProbe.boundedService(2_000, cancel = {}) { "running=false" })
+    }
+
     @Test fun theSensorsGiveTheOutsideTemperatureAndDropNoReading() {
         assertTrue(lines.toString(), "sensor outside (SENSOR_TYPE_TEMPERATURE_AMBIENT) status=active value=-3.5 C" in lines)
         assertTrue(lines.toString(), "sensor cabin (SENSOR_TYPE_TEMPERATURE_INDOOR) status=active " +

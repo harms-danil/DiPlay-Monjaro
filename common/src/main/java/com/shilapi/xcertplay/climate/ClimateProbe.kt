@@ -20,7 +20,9 @@ object ClimateProbe {
     /** How long a saved report waits for the car; the probe makes up to about two hundred calls to it. */
     internal const val TIMEOUT_MILLIS = 5_000L
     internal const val MCONFIG_PACKAGE = "plus.monjaro"
-    private const val ADB_TIMEOUT_MILLIS = 3_000
+    private const val ADB_TIMEOUT_MILLIS = 2_500
+    /** The whole MConfig+ service check, connection included. */
+    internal const val MCONFIG_DEADLINE_MILLIS = 3_000L
     private const val NAMES_PER_LINE = 8
 
     /** Outside and cabin temperatures outside these ranges are the sensor's "no reading" (as MPlay filters them). */
@@ -33,9 +35,39 @@ object ClimateProbe {
         "CIRCULATION_", "BLOWING_MODE_", "TEMPERATURE_UNIT_",
     )
 
+    /**
+     * The order the functions are asked in. The car may not answer them all within [TIMEOUT_MILLIS], so the
+     * functions of the whole car come first, those 1.2.4 added at their head: the zoned ones answered in 1.2.3.
+     */
+    internal val ORDER: List<ClimateFunction> = listOf(
+        ClimateFunction.POWER, ClimateFunction.AUTO, ClimateFunction.AC, ClimateFunction.RECIRCULATION,
+        ClimateFunction.DEFROST_FRONT, ClimateFunction.DEFROST_FRONT_MAX, ClimateFunction.DEFROST_REAR,
+        ClimateFunction.WHEEL_HEAT, ClimateFunction.TEMP_DUAL, ClimateFunction.TEMP_UNIT, ClimateFunction.AUTO_FAN_SETTING,
+        ClimateFunction.TEMP, ClimateFunction.SEAT_HEAT, ClimateFunction.SEAT_VENT, ClimateFunction.FAN,
+        ClimateFunction.BLOWING_MODE,
+    )
+
+    /** What the probe thread has done, kept outside it so a timeout still reports the reasons to skip. */
+    internal class Progress {
+        val skipped: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+        @Volatile var started = false
+        @Volatile var functionsDone = 0
+        @Volatile var finished = false
+
+        /** The `skipped:` line, or null when the SDK was not there to ask. */
+        fun line(): String? {
+            if (!started) return null
+            val reasons = synchronized(skipped) { skipped.toList() }.ifEmpty { listOf("none") }.joinToString("; ")
+            return "skipped: $reasons" +
+                if (finished) "" else " (timed out after $functionsDone of ${ORDER.size} functions)"
+        }
+    }
+
     /** Blocking; for the report thread. Never asks for ADB approval. */
     fun report(context: Context): List<String> {
-        val lines = withTimeout(TIMEOUT_MILLIS) { lines -> report(EcarxClimatePort(context, rightHandDrive = false), lines) } +
+        val progress = Progress()
+        val lines = withTimeout(TIMEOUT_MILLIS) { lines -> probe(EcarxClimatePort(context, rightHandDrive = false), lines, progress) } +
+            listOfNotNull(progress.line()) +
             mconfig(installedVersion(context)) { mconfigService(context) }
         runCatching {
             DetailedLog.init(context)
@@ -44,21 +76,33 @@ object ClimateProbe {
         return lines
     }
 
+    /** The probe without a time limit, its `skipped:` line last. */
     internal fun report(port: EcarxClimatePort, lines: MutableList<String> = mutableListOf()): List<String> {
+        val progress = Progress()
+        probe(port, lines, progress)
+        progress.line()?.let { lines += it }
+        return lines
+    }
+
+    internal fun probe(port: EcarxClimatePort, lines: MutableList<String>, progress: Progress) {
         if (!port.available()) {
             lines += "sdk present=false (${port.unavailableReason()})"
-            return lines
+            return
         }
+        progress.started = true
         lines += "sdk present=true"
         port.missingMethods().takeIf { it.isNotEmpty() }?.let { lines += "missing methods=${it.joinToString(",")}" }
         constants(port, lines)
         sensors(port, lines)
-        lines += "temp range=${runCatching { port.tempRange() }.getOrNull() ?: "none"} " +
-            "step=${runCatching { port.tempStep() }.getOrNull() ?: "none"}"
-        val skipped = mutableListOf<String>()
-        for (f in ClimateFunction.entries) function(port, f, lines, skipped)
-        lines += "skipped: " + skipped.ifEmpty { listOf("none") }.joinToString("; ")
-        return lines
+        for (f in ORDER) {
+            if (f == ClimateFunction.TEMP) {
+                lines += "temp range=${runCatching { port.tempRange() }.getOrNull() ?: "none"} " +
+                    "step=${runCatching { port.tempStep() }.getOrNull() ?: "none"}"
+            }
+            function(port, f, lines, progress.skipped)
+            progress.functionsDone++
+        }
+        progress.finished = true
     }
 
     /** `ZONE_ALL`, on/off, the level constants and the `HVAC_FUNC_*` names DiPlay does not ask yet. */
@@ -162,13 +206,33 @@ object ClimateProbe {
         context.packageManager.getPackageInfo(MCONFIG_PACKAGE, 0).versionName ?: "unknown"
     }.getOrNull()
 
-    private fun mconfigService(context: Context): String =
-        LocalAdb(AdbKeys.load(context)).use { adb ->
-            val access = adb.connect(mayAsk = false)
-            if (access != LocalAdb.Access.READY) return "running=unknown (ADB access=$access)"
-            val output = adb.shell("dumpsys activity services $MCONFIG_PACKAGE | grep -c MConfigService", ADB_TIMEOUT_MILLIS)
-            serviceState(output)
+    private fun mconfigService(context: Context): String {
+        val adb = LocalAdb(AdbKeys.load(context))
+        return boundedService(MCONFIG_DEADLINE_MILLIS, cancel = adb::cancelPendingOperations) {
+            adb.use {
+                val access = it.connect(mayAsk = false)
+                if (access != LocalAdb.Access.READY) return@boundedService "running=unknown (ADB access=$access)"
+                serviceState(it.shell("dumpsys activity services $MCONFIG_PACKAGE | grep -c MConfigService", ADB_TIMEOUT_MILLIS))
+            }
         }
+    }
+
+    /**
+     * [service] on its own thread, at most [timeoutMillis]: an adbd that took the connection and went quiet must
+     * not hold the report. On a timeout [cancel] unblocks the stalled call.
+     */
+    internal fun boundedService(timeoutMillis: Long, cancel: () -> Unit, service: () -> String): String {
+        val task = java.util.concurrent.FutureTask(service)
+        Thread(task, "diplay-mconfig-probe").apply { isDaemon = true }.start()
+        return try {
+            task.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (timeout: java.util.concurrent.TimeoutException) {
+            runCatching(cancel)
+            "running=unknown (no answer in $timeoutMillis ms)"
+        } catch (failed: java.util.concurrent.ExecutionException) {
+            "running=unknown (${ExperimentLog.errorName(failed.cause ?: failed)})"
+        }
+    }
 
     /** `grep -c` output → whether the service is in `dumpsys activity services`. */
     internal fun serviceState(output: String?): String {

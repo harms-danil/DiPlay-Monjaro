@@ -28,7 +28,11 @@ class ClimateControllerTest {
         val writes = mutableListOf<Triple<ClimateFunction, ClimateZone, Double>>()
 
         override fun available() = present
-        override fun supported(f: ClimateFunction, z: ClimateZone) = Pair(f, z) in values
+        val asked = mutableSetOf<ClimateFunction>()
+        override fun supported(f: ClimateFunction, z: ClimateZone): Boolean {
+            asked += f
+            return Pair(f, z) in values
+        }
         override fun read(f: ClimateFunction, z: ClimateZone): Double? {
             if (refuse) throw SecurityException("no access")
             return values[Pair(f, z)]
@@ -124,6 +128,13 @@ class ClimateControllerTest {
         controller.refresh()
         assertEquals(Access.ABSENT, controller.access)
         assertNull(controller.shown(TEMP, DRIVER))
+    }
+
+    // Functions only the probe asks would be binder calls on every refresh once climate controls exist.
+    @Test fun refreshAsksOnlyTheControlFunctions() {
+        controller.refresh()
+        assertEquals(ClimateFunction.controls.toSet(), port.asked)
+        assertTrue(ClimateFunction.POWER !in ClimateFunction.controls)
     }
 
     @Test fun onlySupportedFunctionsAreShown() {

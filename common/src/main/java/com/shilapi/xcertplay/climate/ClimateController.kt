@@ -29,7 +29,7 @@ class ClimateController(
             return
         }
         try {
-            val pairs = supported ?: ClimateFunction.entries.flatMap { f -> ClimateZone.entries.map { z -> f to z } }
+            val pairs = supported ?: ClimateFunction.controls.flatMap { f -> ClimateZone.entries.map { z -> f to z } }
                 .filter { (f, z) -> port.supported(f, z) }.toSet().also { supported = it }
             for (pair in pairs) {
                 val value = try {

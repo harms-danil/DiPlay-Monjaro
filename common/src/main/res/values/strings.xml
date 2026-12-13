@@ -577,7 +577,7 @@
     <string name="view_diagnostic_report">View report</string>
     <string name="diagnostic_report_copy_hint">Touch and hold the report text to select and copy it. You can use this if no sharing app is available.</string>
     <string name="wheel_map_zoom">Zoom the dashboard map with the wheel</string>
-    <string name="wheel_map_zoom_description">The mode key switches the zoom keys (the volume keys by default) between volume and dashboard map zoom while the dashboard shows the CarPlay map. A call always keeps the volume. On some cars the console volume sends the same keys, so it zooms too while zoom is on. Uses DiPlay\'s wheel key service; the note on the dashboard needs ADB.</string>
+    <string name="wheel_map_zoom_description">The “mode” key switches the “zoom in” and “zoom out” keys between their usual action and dashboard map zoom while the dashboard shows the CarPlay map. During a call they keep their usual action. On some cars another control sends the same keys, so it zooms too while zoom is on. Uses DiPlay\'s wheel key service; the note on the dashboard needs ADB.</string>
     <string name="wheel_keys_service_on">Wheel key service: on</string>
     <string name="wheel_keys_service_starting">Wheel key service: allowed, starting…</string>
     <string name="wheel_keys_service_off">Wheel key service: off</string>
@@ -593,10 +593,10 @@
     <string name="wheel_key_role_zoom_out">zoom out</string>
     <string name="wheel_key_assign">Key for %1$s: %2$s · tap to change</string>
     <string name="wheel_key_press">Press the wheel key for %1$s now…</string>
-    <string name="wheel_zoom_mode_on">Volume keys now zoom the dashboard map</string>
-    <string name="wheel_zoom_mode_off">Volume keys control the volume again</string>
+    <string name="wheel_zoom_mode_on">Wheel keys now zoom the dashboard map</string>
+    <string name="wheel_zoom_mode_off">Wheel keys are back to their usual action</string>
     <string name="wheel_joystick">CarPlay joystick on the wheel</string>
-    <string name="wheel_joystick_description">The joystick key turns a joystick for CarPlay\'s centre screen on and off, like a car\'s rotary knob. While it is on, the volume roller or previous/next move the selection, play/pause selects and the mode key goes back; these keys then leave the music and volume alone. A call keeps the keys for the call. On some cars the console volume moves the selection too.</string>
+    <string name="wheel_joystick_description">The “joystick” key turns a joystick for CarPlay\'s centre screen on and off, like a car\'s rotary knob. While it is on, the “previous item” and “next item” keys move the selection, “select” selects and “back” goes back; these keys then leave their usual action alone. A call keeps the keys for the call. On some cars another control sends the same keys and moves the selection too.</string>
     <string name="settings_external_controller">External controller (experimental)</string>
     <string name="settings_external_controller_description">Keys from a paired Bluetooth keyboard, remote or rotary controller move and select in CarPlay, like a car’s rotary knob. The touchscreen keeps working. Applies at once.</string>
     <string name="settings_usb_charging">iPhone charging</string>
@@ -608,7 +608,7 @@
     <string name="wheel_joystick_auto_off_description">After 15 seconds without a press, and when a route starts, the keys go back to music and volume.</string>
     <string name="wheel_joystick_on">Joystick on</string>
     <string name="wheel_joystick_off">Joystick off</string>
-    <string name="wheel_joystick_hint">Volume roller or ⏮ ⏭ move · ⏯ selects · mode key goes back · joystick key ends</string>
+    <string name="wheel_joystick_hint">“Previous/next item” move · “select” selects · “back” goes back · “joystick” ends</string>
     <string name="wheel_key_role_joystick">joystick</string>
     <string name="wheel_key_role_previous">previous item</string>
     <string name="wheel_key_role_next">next item</string>

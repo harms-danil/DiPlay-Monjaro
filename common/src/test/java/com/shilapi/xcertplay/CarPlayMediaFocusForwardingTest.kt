@@ -35,6 +35,8 @@ class CarPlayMediaFocusForwardingTest {
     }
 
     @After fun cleanup() {
+        // onIphonePlaying writes its line in the background: let it land before the next test sets its sink.
+        MediaPauseWitness.awaitIdle()
         controllers.forEach(CarPlayMediaKeys::detach)
         sinks.forEach(AndroidMediaSink::close)
         CarPlayBackgroundSession.clear()

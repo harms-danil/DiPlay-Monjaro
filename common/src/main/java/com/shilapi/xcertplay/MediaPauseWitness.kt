@@ -36,7 +36,10 @@ internal object MediaPauseWitness {
     /** Reads the other apps' sessions; tests replace it. */
     @Volatile internal var readSessions: (Context) -> List<Pair<String, Int>>? = ::sessions
 
-    /** Returns at once: the sessions are read and the line written on [worker], stamped with the time of the change. */
+    /**
+     * Returns at once: the sessions are read and the line written on [worker]. The line says when the change came,
+     * because a CarPlay window's session log stamps a line with the time it writes it.
+     */
     fun onIphonePlaying(context: Context, playing: Boolean, nowMillis: Long = SystemClock.elapsedRealtime()) {
         val command = lastCommand
         val ageMillis = nowMillis - lastCommandAt
@@ -45,14 +48,31 @@ internal object MediaPauseWitness {
         runCatching {
             worker.execute {
                 val sessions = runCatching { readSessions(app) }.getOrNull()
-                SessionLogLines.append(app, line(playing, command, ageMillis, sessions), wallMillis)
+                SessionLogLines.append(app, line(playing, command, ageMillis, sessions, changedAtMillis = wallMillis), wallMillis)
             }
         }
     }
 
-    internal fun line(playing: Boolean, command: String?, commandAgeMillis: Long, sessions: List<Pair<String, Int>>?): String =
+    /** Waits, at most 2 s, for the lines on their way to the session log: in tests. */
+    internal fun awaitIdle() {
+        val done = java.util.concurrent.CountDownLatch(1)
+        runCatching { worker.execute { done.countDown() } }
+        done.await(2, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    internal fun line(
+        playing: Boolean,
+        command: String?,
+        commandAgeMillis: Long,
+        sessions: List<Pair<String, Int>>?,
+        changedAtMillis: Long? = null,
+    ): String =
         buildString {
             append(if (playing) "iPhone music playing" else "iPhone music paused")
+            changedAtMillis?.let {
+                append(" at ")
+                append(java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(it)))
+            }
             append("; DiPlay's last command: ")
             append(if (command == null) "none" else "$command ${commandAgeMillis}ms ago")
             append("; other media sessions: ")

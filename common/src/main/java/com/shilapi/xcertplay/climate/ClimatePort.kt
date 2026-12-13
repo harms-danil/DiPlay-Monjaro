@@ -1,13 +1,22 @@
 package com.shilapi.xcertplay.climate
 
-/** The climate controls DiPlay can show. Each is read and set through the car's own climate service. */
-enum class ClimateFunction {
-    TEMP, SEAT_HEAT, SEAT_VENT, WHEEL_HEAT, FAN, AUTO, AC, RECIRCULATION, DEFROST_FRONT, DEFROST_REAR,
-    // Read by the probe only, until climate learns what they answer on the car.
-    POWER, TEMP_DUAL, TEMP_UNIT, AUTO_FAN_SETTING, DEFROST_FRONT_MAX, BLOWING_MODE;
+/**
+ * The climate functions DiPlay knows. [global] ones belong to the whole car: the SDK may want `ZONE_ALL` or no
+ * zone for them (MConfig+ and MPlay differ). Only [control] ones are read for the climate controls; the rest
+ * are asked by the diagnostic probe alone, until climate learns what they answer on the car.
+ */
+enum class ClimateFunction(val global: Boolean, val control: Boolean = true) {
+    TEMP(global = false), SEAT_HEAT(global = false), SEAT_VENT(global = false), WHEEL_HEAT(global = true),
+    FAN(global = false), AUTO(global = true), AC(global = true), RECIRCULATION(global = true),
+    DEFROST_FRONT(global = true), DEFROST_REAR(global = true),
+    POWER(global = true, control = false), TEMP_DUAL(global = true, control = false),
+    TEMP_UNIT(global = true, control = false), AUTO_FAN_SETTING(global = true, control = false),
+    DEFROST_FRONT_MAX(global = true, control = false), BLOWING_MODE(global = false, control = false);
 
-    /** Functions of the whole car: the SDK may want `ZONE_ALL` or no zone for them (MConfig+ and MPlay differ). */
-    val global: Boolean get() = this != TEMP && this != SEAT_HEAT && this != SEAT_VENT && this != FAN && this != BLOWING_MODE
+    companion object {
+        /** What the climate controls read and set. */
+        val controls: List<ClimateFunction> = entries.filter { it.control }
+    }
 }
 
 /** Whose control: the driver's side follows the steering wheel, so it is the right seat in a right-hand-drive car. */
