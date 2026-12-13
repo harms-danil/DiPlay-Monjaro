@@ -1100,6 +1100,21 @@ class AdaptiveSettingsUiTest {
         }
     }
 
+    // A map window that opens over other apps without the permission for it is named on Overview, not only in the log.
+    @Test fun overviewAsksForTheOverlayPermissionAMapWindowNeeds() {
+        AirPlayPersistence.saveClusterMapEnabled(context, true)
+        AirPlayPersistence.saveCenterMapOverlay(context, true)
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+        val missing = openSettings()
+        val text = missing.getString(R.string.settings_attention_map_overlay)
+        assertTrue(texts(missing).any { it.text == text })
+        missing.finish()
+
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        val granted = openSettings()
+        assertTrue(texts(granted).none { it.text == text })
+    }
+
     // Overview's status card says how the live session runs: link, picture, frame rate and time.
     @Test fun overviewDescribesTheLiveSession() {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(13))

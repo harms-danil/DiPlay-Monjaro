@@ -1396,8 +1396,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         CH341_MISSING(R.string.settings_attention_ch341, R.string.settings_attention_use_built_in),
         CAR_GPS_NO_LOCATION(R.string.settings_attention_car_gps, R.string.settings_attention_allow),
         EARLY_START_NO_ACCESS(R.string.settings_attention_early_start, R.string.settings_early_start_open_access),
-        BOOT_START_NO_PERMISSION(R.string.settings_attention_boot_start, R.string.settings_attention_open_connection),
+        BOOT_START_NO_PERMISSION(R.string.settings_attention_boot_start, R.string.settings_attention_allow),
+        MAP_NO_OVERLAY(R.string.settings_attention_map_overlay, R.string.settings_attention_allow),
     }
+
+    /** Whether a map window DiPlay opens over other apps (cluster, HUD, centre card) is on. */
+    private fun mapWindowsUsed(): Boolean = AirPlayPersistence.loadClusterMapEnabled(this) &&
+        (GeelyClusterMap.available(this) || AirPlayPersistence.loadCenterMapOverlay(this))
 
     /** What needs the driver now, and the last connection problem while no session runs. */
     private data class AttentionState(val items: List<Attention>, val lastProblem: String?)
@@ -1417,6 +1422,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             if (AirPlayPersistence.loadAutoStartOnBoot(this@DiPlayActivity) && CarHotspotSettings.enabled(this@DiPlayActivity) &&
                 AirPlayPersistence.loadWirelessHotspotMode(this@DiPlayActivity) == WirelessHotspotMode.MANUAL &&
                 !CarHotspotSetup.Permission.BOOT_LAUNCH.granted(this@DiPlayActivity)) add(Attention.BOOT_START_NO_PERMISSION)
+            // Without it the map window does not open at all, and only the log says why.
+            if (!Settings.canDrawOverlays(this@DiPlayActivity) && mapWindowsUsed()) add(Attention.MAP_NO_OVERLAY)
         }
         val lastProblem = if (CarPlayBackgroundSession.hasSession()) null else LastConnectionProblem.homeLine(this)
         return AttentionState(items, lastProblem)
@@ -1437,7 +1444,32 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         Attention.EARLY_START_NO_ACCESS ->
             if (notificationAccessIntent().resolveActivity(packageManager) != null) openNotificationAccess()
             else openSettingsCategory(SettingsCategory.CONNECTION)
-        Attention.BOOT_START_NO_PERMISSION -> openSettingsCategory(SettingsCategory.CONNECTION)
+        Attention.BOOT_START_NO_PERMISSION, Attention.MAP_NO_OVERLAY -> grantOverlayPermission()
+    }
+
+    @Volatile private var overlayGrantRunning = false
+
+    /**
+     * Allows DiPlay to draw over other apps through the head unit's ADB (which may ask to approve DiPlay's key once),
+     * as the permission buttons do; without ADB, or if that did not work, opens Android's own screen for it.
+     */
+    private fun grantOverlayPermission() {
+        if (overlayGrantRunning) return
+        if (Settings.canDrawOverlays(this)) { render(); return }
+        overlayGrantRunning = true
+        val app = applicationContext
+        Thread({
+            val access = runCatching { CarHotspotSetup.grant(app, listOf(CarHotspotSetup.Permission.BOOT_LAUNCH)) }
+                .getOrNull()
+            handler.post {
+                overlayGrantRunning = false
+                if (isFinishing || isDestroyed) return@post
+                val granted = Settings.canDrawOverlays(this)
+                Log.i("DiPlay-ADB", "overlay permission through ADB: access=$access granted=$granted")
+                if (!granted) openOverlayPermission()
+                render()
+            }
+        }, "diplay-overlay-grant").start()
     }
 
     /** Hidden while nothing needs the driver; rebuilt only when that changes (the status ticker calls it). */
@@ -2867,6 +2899,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     GeelyClusterMap.hudAuto(this),
                     details = getString(R.string.settings_hud_map_auto_description)) { GeelyClusterMap.saveHudAuto(this, it) }
             }
+        }
+        // Without it the map window does not open at all, and only the log says why.
+        // Below the HUD rows, which belong right under the map.
+        if (mapWindowsUsed() && !Settings.canDrawOverlays(this)) {
+            inlineActionRow(card, getString(R.string.settings_attention_map_overlay), WARNING,
+                getString(R.string.settings_attention_allow)) { grantOverlayPermission() }
         }
         if (clusterMapEnabled) {
             clusterMusicControls(card)

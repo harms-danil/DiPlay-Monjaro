@@ -894,6 +894,7 @@
     <string name="settings_attention_early_start">Ранний запуск включён, но у DiPlay нет доступа к уведомлениям: он откроется позже.</string>
     <string name="settings_attention_boot_start">«Открывать после запуска автомобиля» включено, но у DiPlay нет разрешения открываться самому.</string>
     <string name="settings_attention_allow">Разрешить</string>
+    <string name="settings_attention_map_overlay">Карте на приборке или HUD нужно разрешение «Поверх других приложений»: без него окно карты не откроется.</string>
     <string name="settings_attention_open_connection">Открыть «Подключение»</string>
     <string name="settings_wireless_iphone_and_hotspot">iPhone и точка доступа</string>
     <string name="settings_attention_ch341">Выбран адаптер CH341, но он не подключён.</string>
