@@ -554,7 +554,7 @@ class AirPlaySession(
             "TEARDOWN" -> return handleTeardown(request)
         }
 
-        if (config.bufferedAudioOutputEnabled && request.method in BUFFERED_AUDIO_METHODS) {
+        if (config.mainBufferedAudio && request.method in BUFFERED_AUDIO_METHODS) {
             val body = if (request.body.isEmpty() && request.method == "GETANCHOR") emptyMap() else {
                 runCatching { asMap(BplistCodec.decode(request.body)) }.getOrNull()
                     ?: return RtspMessage.Response(status = 400)
@@ -731,7 +731,7 @@ class AirPlaySession(
                     }
                 }
                 STREAM_TYPE_MAIN_BUFFERED_AUDIO -> {
-                    val streamResponse = if (config.bufferedAudioOutputEnabled) media.onBufferedAudio(this, stream) else null
+                    val streamResponse = if (config.mainBufferedAudio) media.onBufferedAudio(this, stream) else null
                     debugLog("airplay buffered audio stream accepted=${streamResponse != null} " +
                         "dataPort=${streamResponse?.get("dataPort") ?: "none"}")
                     if (streamResponse != null) {
@@ -1025,7 +1025,7 @@ internal fun setupEnabledFeatures(config: AirPlayConfig, proposed: List<*>?): Li
     if (config.cluster != null) features.add("altScreen")
     if (config.main.useIphoneCornerMask && proposed.orEmpty().contains("cornerMasks")) features.add("cornerMasks")
     if (config.videoInCar && proposed.orEmpty().contains(VideoInCar.FEATURE)) features.add(VideoInCar.FEATURE)
-    if (config.bufferedAudioOutputEnabled && proposed.orEmpty().contains(MAIN_BUFFERED_FEATURE)) features.add(MAIN_BUFFERED_FEATURE)
+    if (config.mainBufferedAudio && proposed.orEmpty().contains(MAIN_BUFFERED_FEATURE)) features.add(MAIN_BUFFERED_FEATURE)
     return features
 }
 

@@ -85,7 +85,7 @@ object CarPlayBonjourProtocol {
         identity: AirPlayIdentity,
     ): Map<String, String> = linkedMapOf(
         "deviceid" to config.deviceId,
-        "features" to featuresTxt(AirPlayInfoPlist.features(config)),
+        "features" to featuresTxt(AirPlayInfoPlist.FEATURES),
         "flags" to "0x4",
         "model" to config.model,
         "srcvers" to config.sourceVersion,

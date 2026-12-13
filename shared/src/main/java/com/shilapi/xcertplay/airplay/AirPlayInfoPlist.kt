@@ -15,8 +15,6 @@ object AirPlayInfoPlist {
     private const val DISPLAY_FEATURE_KNOBS = 0x02
     private const val DISPLAY_FEATURE_HIGH_FIDELITY_TOUCH = 0x08
     private const val CARPLAY_FEATURES = 0x615653aee2L
-    private const val CARPLAY_AUDIO_FEATURES = 0x10004540a00L
-    private val CARPLAY_FEATURES_NO_AUDIO = CARPLAY_FEATURES and CARPLAY_AUDIO_FEATURES.inv()
 
     private const val RESOURCE_SCREEN = 1
     private const val RESOURCE_AUDIO = 2
@@ -25,8 +23,7 @@ object AirPlayInfoPlist {
     private const val CONSTRAINT_ANYTIME = 100
 
     /** Discovery and /info must describe the same receiver capabilities. */
-    fun features(config: AirPlayConfig): Long =
-        if (config.disableAudioOutput) CARPLAY_FEATURES_NO_AUDIO else CARPLAY_FEATURES
+    const val FEATURES = CARPLAY_FEATURES
 
     fun build(config: AirPlayConfig): Map<String, Any?> {
         val displays = arrayListOf<Any?>(
@@ -36,7 +33,7 @@ object AirPlayInfoPlist {
 
         val info = linkedMapOf<String, Any?>(
             "sourceVersion" to config.sourceVersion,
-            "features" to features(config),
+            "features" to FEATURES,
             "statusFlags" to 4L,
             "model" to config.model,
             "manufacturer" to config.manufacturer,
@@ -48,11 +45,9 @@ object AirPlayInfoPlist {
             "keepAliveSendStatsAsBody" to false,
             "modes" to modes(),
         )
-        if (!config.disableAudioOutput) {
-            info["audioLatencies"] = audioLatencies()
-            info["audioFormats"] = audioFormats(config.entertainmentSampleRate, config.microphone, config.mainBufferedAudio, config.microphoneOpus,
-                config.speechWithout8And16Khz, config.callAtCallRate)
-        }
+        info["audioLatencies"] = audioLatencies()
+        info["audioFormats"] = audioFormats(config.entertainmentSampleRate, config.microphone, config.mainBufferedAudio, config.microphoneOpus,
+            config.speechWithout8And16Khz, config.callAtCallRate)
         info["extendedFeatures"] = listOf("vocoderInfo", "enhancedRequestCarUI")
         info["displays"] = displays
         info["hidDevices"] = listOf(
@@ -75,10 +70,10 @@ object AirPlayInfoPlist {
         }
         if (config.hevc) info["hevcInfo"] = emptyMap<String, Any?>()
         // With the mainBuffered session feature the iPhone requires this key; an empty dictionary is accepted.
-        if (config.bufferedAudioOutputEnabled) info["mainBufferedInfo"] = emptyMap<String, Any?>()
+        if (config.mainBufferedAudio) info["mainBufferedInfo"] = emptyMap<String, Any?>()
         if (config.videoInCar) {
             // The iPhone tears down a session that enables videoPlayback without this key.
-            val legacy = features(config)
+            val legacy = FEATURES
             info["videoPlaybackInfo"] = VideoInCar.info(legacy, VideoInCar.allowed)
         }
         return info

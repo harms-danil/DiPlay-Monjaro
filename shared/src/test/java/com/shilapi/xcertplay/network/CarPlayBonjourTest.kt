@@ -54,9 +54,9 @@ class CarPlayBonjourTest {
         )
     }
 
-    @Test fun discoveryFeaturesAgreeWithInfoForAudioEnabledAndDisabled() {
-        for (disabled in listOf(false, true)) {
-            val receiver = config.copy(disableAudioOutput = disabled)
+    @Test fun discoveryFeaturesAgreeWithInfoWithAndWithoutBufferedAudio() {
+        for (buffered in listOf(false, true)) {
+            val receiver = config.copy(mainBufferedAudio = buffered)
             val parts = CarPlayBonjourProtocol.airPlayTxtRecords(receiver, identity).getValue("features")
                 .split(',').map { it.removePrefix("0x").toLong(16) }
             val decoded = parts[0] or ((parts.getOrElse(1) { 0L }) shl 32)

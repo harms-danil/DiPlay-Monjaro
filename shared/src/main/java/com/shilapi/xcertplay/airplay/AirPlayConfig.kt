@@ -74,7 +74,6 @@ data class AirPlayConfig(
     val port: Int = 7000,
     val entertainmentSampleRate: Int = 48000,
     val hevc: Boolean = false,
-    val disableAudioOutput: Boolean = false,
     val microphone: Boolean = false,
     /**
      * Whether to offer Opus alongside PCM for the microphone. Both platform and bundled software
@@ -106,7 +105,3 @@ data class AirPlayConfig(
      */
     val callAtCallRate: Boolean = false,
 )
-
-/** The offer, SETUP and controls must all honor the user's audio-output setting. */
-internal val AirPlayConfig.bufferedAudioOutputEnabled: Boolean
-    get() = mainBufferedAudio && !disableAudioOutput

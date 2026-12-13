@@ -44,10 +44,10 @@ class BufferedAudioStreamTest {
     }
 
     @Test
-    fun disablingAudioOutputAlsoDisablesBufferedSetupNegotiation() {
-        val muted = config.copy(mainBufferedAudio = true, disableAudioOutput = true)
-        assertFalse(AirPlayInfoPlist.build(muted).containsKey("mainBufferedInfo"))
-        assertFalse(MAIN_BUFFERED_FEATURE in setupEnabledFeatures(muted, listOf(MAIN_BUFFERED_FEATURE)))
+    fun withoutBufferedAudioNeitherTheOfferNorSetupNegotiatesIt() {
+        val off = config.copy(mainBufferedAudio = false)
+        assertFalse(AirPlayInfoPlist.build(off).containsKey("mainBufferedInfo"))
+        assertFalse(MAIN_BUFFERED_FEATURE in setupEnabledFeatures(off, listOf(MAIN_BUFFERED_FEATURE)))
     }
 
     @Test

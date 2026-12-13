@@ -22,9 +22,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class BufferedAudioSessionTest {
     @Test
-    fun disabledOutputDeclinesType103BeforeCallingTheMediaHandler() {
+    fun bufferedAudioOffDeclinesType103BeforeCallingTheMediaHandler() {
         var setups = 0
-        val session = session(disabled = true, media = object : AirPlayMediaHandler {
+        val session = session(buffered = false, media = object : AirPlayMediaHandler {
             override fun onBufferedAudio(session: AirPlaySession, stream: Map<String, Any?>): Map<String, Any?>? {
                 setups++
                 return mapOf("type" to 103, "dataPort" to 1234)
@@ -286,14 +286,14 @@ class BufferedAudioSessionTest {
         AirPlaySession::class.java.getDeclaredMethod("handle", RtspMessage.Request::class.java).apply { isAccessible = true }
             .invoke(session, RtspMessage.Request(method, "rtsp://test", "RTSP/1.0", emptyMap(), body)) as RtspMessage.Response
 
-    private fun session(disabled: Boolean = false, media: AirPlayMediaHandler): AirPlaySession = AirPlaySession(
+    private fun session(buffered: Boolean = true, media: AirPlayMediaHandler): AirPlaySession = AirPlaySession(
         socket = object : Socket() {
             override fun getRemoteSocketAddress(): SocketAddress = InetSocketAddress(InetAddress.getLoopbackAddress(), 1234)
         },
         config = AirPlayConfig(
             deviceName = "test", deviceId = "02:00:00:00:00:02", btMac = "02:00:00:00:00:01", sourceVersion = "1.0",
             main = AirPlayDisplayConfig(widthPixels = 800, heightPixels = 480),
-            mainBufferedAudio = true, disableAudioOutput = disabled,
+            mainBufferedAudio = buffered,
         ),
         identity = AirPlayIdentity.generate(), pairings = PairingStore(), mfi = null,
         listener = object : AirPlaySessionListener {}, media = media,
