@@ -38,7 +38,7 @@ internal object EmulatorCluster {
      * A grid with a ruler in display 2 pixels and the window's own size and place, so a screenshot shows
      * where a window lands and how big it is. [originX] and [originY] are the window's place on display 2.
      */
-    class TestPattern(context: Context, private val originX: Int, private val originY: Int,
+    class TestPattern(context: Context, private var originX: Int, private var originY: Int,
         private val title: String) : View(context) {
         private val fine = Paint().apply { color = Color.rgb(40, 60, 80); strokeWidth = 1f }
         private val coarse = Paint().apply { color = Color.rgb(70, 110, 150); strokeWidth = 2f }
@@ -54,6 +54,14 @@ internal object EmulatorCluster {
         }
 
         init { setBackgroundColor(Color.rgb(12, 18, 26)) }
+
+        /** The window moved on display 2 (GEELY_CLUSTER_MAP_LAYOUT): the caption and the ruler follow it. */
+        fun moveTo(x: Int, y: Int) {
+            if (x == originX && y == originY) return
+            originX = x
+            originY = y
+            invalidate()
+        }
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()

@@ -149,7 +149,7 @@ internal object GeelyClusterMap {
     private var turnCard: ClusterTurnCardView? = null // main thread
     private var call: CallCardLines? = null // main thread, experiment call_card
     private var hudCall: HudCallPlate? = null // main thread: the call over the small HUD map
-    private var testPattern: View? = null // main thread: emulator only, under the map until a stream comes
+    private var testPattern: EmulatorCluster.TestPattern? = null // main thread: emulator only, until a stream comes
     private var card = TurnCard(null, 0, 0, 0, 0, false) // main thread
     private var ownSwitchAt = 0L // main thread, elapsedRealtime of DiPlay's last DIM switch
     private var ownsDim = false // main thread: DiPlay switched the cluster to map mode for this window
@@ -350,6 +350,9 @@ internal object GeelyClusterMap {
             .putInt(KEY_HUD_SA, intent.getIntExtra("sa", stream.edge))
             .putBoolean(KEY_HUD_AUTO, if (intent.hasExtra("auto")) intent.getBooleanExtra("auto", false) else hudAuto(app)).apply()
         hudAuto = hudAuto(app)
+        // Without a session nothing latches the mode, so the emulator takes it at once while no window is open:
+        // otherwise LAYOUT would stay ignored after the HUD mode is turned off, until a window opens again.
+        if (EmulatorCluster.active() && !connected && root == null) activeHud = on
         Log.i(TAG, "HUD map mode ${if (on) "on" else "off"}, window $old -> $next; it applies at the next connection")
     }
 
@@ -425,6 +428,7 @@ internal object GeelyClusterMap {
         val manager = window
         if (frame != null && manager != null) {
             runCatching { manager.updateViewLayout(frame, windowParams(next.x, next.y, next.width, next.height)) }
+                .onSuccess { testPattern?.moveTo(next.x, next.y) }
         }
         Log.i(TAG, "cluster map window $old -> $next; the stream size follows at the next connection")
         ExperimentLog.detail(app, ExperimentKeys.CLUSTER_MAP, "window $old → $next, applies at the next connection")
