@@ -906,6 +906,33 @@ class AdaptiveSettingsUiTest {
         assertEquals(emptyList<String>(), long)
     }
 
+    // Overview says how many experiments are on, only when some are, and its row opens their page.
+    @Test fun overviewCountsTheExperimentsThatAreOnAndOpensTheirPage() = verifyOverviewExperimentsRow()
+
+    @Test
+    @Config(qualifiers = "en-w1000dp-h700dp")
+    fun expandedOverviewCountsTheExperimentsThatAreOn() = verifyOverviewExperimentsRow()
+
+    private fun verifyOverviewExperimentsRow() {
+        fun row(screen: DiPlayActivity) =
+            descendants(screen.window.decorView).singleOrNull { it.tag == DiPlayActivity.OVERVIEW_EXPERIMENTS_ON_TAG }
+        val none = openSettings()
+        assertEquals(emptyList<Experiment>(), Experiments.enabled(none, CarMake.current(none)))
+        assertNull(row(none))
+        none.finish()
+
+        AirPlayPersistence.saveSmoothVideo(context, true)
+        AirPlayPersistence.saveCallVoiceFilter(context, true)
+        val screen = openSettings()
+        val on = Experiments.enabled(screen, CarMake.current(screen)).size
+        assertTrue(on >= 2)
+        val text = screen.getString(R.string.settings_overview_experiments_on, on)
+        assertTrue(texts(screen).any { it.text == text })
+        assertEquals(text, row(screen)!!.contentDescription)
+        row(screen)!!.performClick()
+        assertEquals(SettingsCategory.EXPERIMENTS, ReflectionHelpers.getField<SettingsCategory>(screen, "settingsCategory"))
+    }
+
     @Test
     @Config(qualifiers = "en-w1000dp-h700dp")
     fun theExperimentsPageCountsWhatIsOnAndTurnsItAllOff() {

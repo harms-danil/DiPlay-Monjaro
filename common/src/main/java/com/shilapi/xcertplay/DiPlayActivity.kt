@@ -1312,6 +1312,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         renderedPhoneLinks = null
         refreshPhoneLinks()
         content.addView(links, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+        // Only while some are on: with none, the row would be one more thing to read.
+        Experiments.enabled(this, carMake()).size.takeIf { it > 0 }?.let { count ->
+            content.addView(experimentsOnCard(count), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+        }
         content.addView(button(getString(R.string.setup_guide), false) { openSetupGuide(fromSettings = true) },
             LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(6) })
         content.addView(label(getString(if (carMake() == CarMake.GEELY) R.string.setup_guide_description_geely
@@ -1671,6 +1675,34 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }, LinearLayout.LayoutParams(0, -2, 1f))
         })
         setOnClickListener { openSettingsCategory(category) }
+    }
+
+    /** Overview's note that [count] experiments are on; a tap opens their page. */
+    private fun experimentsOnCard(count: Int): LinearLayout = card().apply {
+        val text = getString(R.string.settings_overview_experiments_on, count)
+        setPadding(dp(24), dp(10), dp(24), dp(10))
+        isClickable = true
+        isFocusable = true
+        foreground = android.graphics.drawable.LayerDrawable(arrayOf(
+            android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(RIPPLE), null, null),
+            focusRing((layoutCornerRadius() * 1.35f / resources.displayMetrics.density).roundToInt())))
+        contentDescription = text
+        tag = OVERVIEW_EXPERIMENTS_ON_TAG
+        addView(row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(this@DiPlayActivity).apply {
+                setImageResource(R.drawable.ic_dp_experiments)
+                imageTintList = ColorStateList.valueOf(WARNING)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(20) })
+            addView(label(text, 17, WARNING, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageView(this@DiPlayActivity).apply {
+                setImageResource(R.drawable.ic_dp_chevron)
+                imageTintList = ColorStateList.valueOf(WARNING)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+        })
+        setOnClickListener { openSettingsCategory(SettingsCategory.EXPERIMENTS) }
     }
 
     private fun settingsPageTitle(content: LinearLayout, title: String, subtitle: String) {
@@ -7174,6 +7206,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val SETTINGS_BADGE_PADDING_DP = 5
         internal const val EXPERIMENT_COUNT_BADGE_TAG = "experiment_count_badge"
         internal const val EXPERIMENTS_ENABLED_TAG = "experiments_enabled"
+        internal const val OVERVIEW_EXPERIMENTS_ON_TAG = "overview_experiments_on"
         internal const val EXPERIMENTS_TURN_OFF_ALL_TAG = "experiments_turn_off_all"
     }
 }

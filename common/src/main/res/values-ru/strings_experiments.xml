@@ -5,6 +5,7 @@
     <string name="settings_experiments_summary">Функции на проверке. Включайте по одной и смотрите отчёт диагностики.</string>
     <string name="settings_experiments_caution">Могут не работать на вашей магнитоле или прошивке. Каждое переключение и то, что сделала функция, попадают в отчёт диагностики.</string>
     <string name="settings_experiments_actions_note">Один канал Wi-Fi, автоподключение к хот-споту и ремонт автозапуска меняют системные файлы магнитолы. Счётчик их не учитывает, и «Выключить все» их не трогает: отменяйте их своими кнопками.</string>
+    <string name="settings_overview_experiments_on">Включено экспериментов: %1$d</string>
     <string name="settings_experiments_enabled">Включено: %1$d</string>
     <string name="settings_experiments_turn_off_all">Выключить все</string>
     <string name="settings_experiments_turn_off_all_title">Выключить все эксперименты?</string>
