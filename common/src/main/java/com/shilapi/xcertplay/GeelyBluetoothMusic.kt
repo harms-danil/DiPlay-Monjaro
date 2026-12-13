@@ -23,6 +23,9 @@ import java.lang.reflect.InvocationTargetException
  * brings it back. Calls (HFP) and the pairing stay. Nothing brings the link back after the session: the car
  * or the iPhone connects it again on its own, at the latest when Bluetooth reconnects. Wired sessions are
  * covered too, as a bonded iPhone keeps the link over the cable as well.
+ *
+ * The iPhone is the one chosen in DiPlay; without one, the one the session names in its `disableBluetooth`
+ * command (its Bluetooth address, `deviceID`), as wireless CarPlay asks the car to let go of it.
  */
 internal object GeelyBluetoothMusic {
     private const val TAG = "DiPlay-GeelyBtMusic"
@@ -46,6 +49,31 @@ internal object GeelyBluetoothMusic {
     private var unavailable = false // main thread: the platform has no disconnect(); not asked again in this process
     private var drops = 0 // main thread: links dropped in this session
     private val drop = Runnable { dropLink() }
+    /** The iPhone the running session named in `disableBluetooth`; main thread, cleared when it ends. */
+    private var sessionPhone: String? = null
+
+    /** The iPhone whose music link is dropped: the chosen one, else the one the session named. */
+    private fun phone(app: Context): String? = DiPlayPreferences.phoneAddress(app) ?: sessionPhone
+
+    /** A Bluetooth address from the session, upper case, or null when [raw] is not one. */
+    internal fun sessionAddress(raw: String?): String? = raw?.trim()?.uppercase(java.util.Locale.US)
+        ?.takeIf { Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}").matches(it) && it != "00:00:00:00:00:00" }
+
+    /**
+     * The session named its iPhone ([raw] is the `deviceID` of `disableBluetooth`). Without a chosen iPhone the
+     * car's music link to it is dropped from now on. Any thread.
+     */
+    fun sessionNamedPhone(raw: String?) {
+        val address = sessionAddress(raw) ?: return
+        main.post {
+            if (sessionPhone == address) return@post
+            sessionPhone = address
+            val app = context ?: return@post
+            if (!connected || DiPlayPreferences.phoneAddress(app) != null) return@post
+            Log.i(TAG, "No iPhone chosen in DiPlay; the car's Bluetooth music is dropped for the iPhone CarPlay named")
+            if (receiver == null) start() else { main.removeCallbacks(drop); main.post(drop) }
+        }
+    }
 
     @Synchronized
     fun attach(appContext: Context) {
@@ -70,8 +98,8 @@ internal object GeelyBluetoothMusic {
         val app = context ?: return
         drops = 0
         if (unavailable) return
-        if (DiPlayPreferences.phoneAddress(app) == null) {
-            Log.i(TAG, "No iPhone chosen in DiPlay; the car's Bluetooth music is left alone and may pause CarPlay")
+        if (phone(app) == null) {
+            Log.i(TAG, "No iPhone chosen in DiPlay and none named by CarPlay yet; the car's Bluetooth music is left alone")
             return
         }
         val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
@@ -79,7 +107,7 @@ internal object GeelyBluetoothMusic {
             override fun onReceive(context: Context, intent: Intent) {
                 val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
-                if (connected && linkUp(state, device?.address, DiPlayPreferences.phoneAddress(app))) {
+                if (connected && linkUp(state, device?.address, phone(app))) {
                     main.removeCallbacks(drop)
                     main.postDelayed(drop, dropDelayMillis(drops))
                 }
@@ -114,6 +142,7 @@ internal object GeelyBluetoothMusic {
 
     private fun stop() {
         main.removeCallbacks(drop)
+        sessionPhone = null
         receiver?.let { registered -> runCatching { context?.unregisterReceiver(registered) } }
         receiver = null
         proxy?.let { open -> runCatching { BluetoothAdapter.getDefaultAdapter()?.closeProfileProxy(PROFILE_A2DP_SINK, open) } }
@@ -125,7 +154,7 @@ internal object GeelyBluetoothMusic {
         val app = context ?: return
         val open = proxy ?: return
         if (!connected || unavailable) return
-        val phone = DiPlayPreferences.phoneAddress(app) ?: return
+        val phone = phone(app) ?: return
         try {
             val device = open.connectedDevices.orEmpty().firstOrNull { it.address.equals(phone, ignoreCase = true) } ?: return
             if (drops >= MAX_DROPS_PER_SESSION) {

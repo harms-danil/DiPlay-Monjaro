@@ -5075,6 +5075,13 @@ open class CarPlayHostActivity : ComponentActivity() {
         object : AirPlaySessionListener {
             private val diagnosticLog = sessionLog
 
+            override fun onCommand(session: AirPlaySession, type: String, params: Map<String, Any?>) {
+                // Wireless CarPlay names the iPhone whose Bluetooth the car should let go of.
+                if (type.equals("disableBluetooth", ignoreCase = true) || type.equals("disable-bluetooth", ignoreCase = true)) {
+                    GeelyBluetoothMusic.sessionNamedPhone(params["deviceID"] as? String)
+                }
+            }
+
             override fun onCornerMask(session: AirPlaySession, png: ByteArray, displayWidth: Int) {
                 runOnUiThread {
                     if (controllerGeneration != restartGeneration || shuttingDown.get() ||

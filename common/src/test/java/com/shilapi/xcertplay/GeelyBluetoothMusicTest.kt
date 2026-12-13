@@ -25,6 +25,15 @@ class GeelyBluetoothMusicTest {
         assertFalse(GeelyBluetoothMusic.linkUp(BluetoothProfile.STATE_CONNECTED, phone, null))
     }
 
+    @Test fun theIphoneCarPlayNamesIsABluetoothAddress() {
+        assertEquals(phone, GeelyBluetoothMusic.sessionAddress(phone.lowercase()))
+        assertEquals(phone, GeelyBluetoothMusic.sessionAddress(" $phone "))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress(null))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress("iPhone"))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress("00:00:00:00:00:00"))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress("44-A7-F4-3D-E9-17"))
+    }
+
     @Test fun aRefusedDisconnectIsNotTriedAgainButAServiceRestartIs() {
         assertTrue(GeelyBluetoothMusic.refused(InvocationTargetException(SecurityException("BLUETOOTH_PRIVILEGED"))))
         assertTrue(GeelyBluetoothMusic.refused(SecurityException("denied")))
