@@ -86,4 +86,68 @@ class CarPlayPlaybackStatusTest {
         assertEquals(0x81, updated?.artworkTransferId)
         assertEquals(CarPlayNowPlaying(), status.clearAll())
     }
+
+    // 2026-12-13 Monjaro: the car's screensaver showed a cover with no title. An empty title for the
+    // same track (same duration, artist and album) keeps the one the iPhone sent before.
+    @Test
+    fun emptyTitleForTheSameTrackKeepsTheTitle() {
+        val status = CarPlayPlaybackStatus()
+        status.acceptUpdate(update {
+            group(0) {
+                string(1, "Dreams")
+                u32(4, 257_000)
+                string(6, "Rumours")
+                string(12, "Fleetwood Mac")
+            }
+        })
+
+        assertNull(status.acceptUpdate(update { group(0) { string(1, "") } }))
+        assertNull(status.acceptUpdate(update { group(0) { string(1, ""); u32(4, 257_000) } }))
+        assertEquals("Dreams", status.nowPlaying.title)
+        assertEquals("Dreams", status.acceptUpdate(update { group(0) { string(1, ""); u8(26, 3) } })?.title)
+    }
+
+    @Test
+    fun aNewTrackStillReplacesOrClearsTheTitle() {
+        val status = CarPlayPlaybackStatus()
+        status.acceptUpdate(update {
+            group(0) {
+                string(1, "Dreams")
+                u32(4, 257_000)
+                string(6, "Rumours")
+                string(12, "Fleetwood Mac")
+            }
+        })
+
+        assertEquals("Go Your Own Way", status.acceptUpdate(update { group(0) { string(1, "Go Your Own Way") } })?.title)
+        // A new duration is another track: its empty title clears the old one.
+        assertNull(status.acceptUpdate(update { group(0) { string(1, ""); u32(4, 223_000) } })?.title)
+
+        status.acceptUpdate(update { group(0) { string(1, "Songbird") } })
+        // The iPhone empties every field when nothing is queued.
+        val emptied = status.acceptUpdate(update {
+            group(0) {
+                string(1, "")
+                string(6, "")
+                string(12, "")
+            }
+        })
+        assertNull(emptied?.title)
+    }
+
+    @Test
+    fun titleIsKeptOnlyWhenTheTrackIsKnownToBeTheSame() {
+        val song = CarPlayNowPlaying(title = "Dreams", artist = "Fleetwood Mac", album = "Rumours", durationMillis = 257_000)
+        assertEquals(true, CarPlayPlaybackStatus.keepsTitle(song, song.copy(title = null)))
+        assertEquals(false, CarPlayPlaybackStatus.keepsTitle(song, song.copy(title = null, durationMillis = 1)))
+        assertEquals(false, CarPlayPlaybackStatus.keepsTitle(song, song.copy(title = null, artist = null)))
+        assertEquals(false, CarPlayPlaybackStatus.keepsTitle(song, song.copy(title = null, album = "Tusk")))
+        // Without a known duration there is nothing to tell the track by.
+        assertEquals(false, CarPlayPlaybackStatus.keepsTitle(song.copy(durationMillis = null),
+            song.copy(title = null, durationMillis = null)))
+        assertEquals(false, CarPlayPlaybackStatus.keepsTitle(song, song.copy(title = "Next")))
+        // Without artist and album an iPhone "nothing playing" clear looks the same: the title clears.
+        val bare = CarPlayNowPlaying(title = "Voice memo", durationMillis = 60_000)
+        assertEquals(false, CarPlayPlaybackStatus.keepsTitle(bare, bare.copy(title = null)))
+    }
 }

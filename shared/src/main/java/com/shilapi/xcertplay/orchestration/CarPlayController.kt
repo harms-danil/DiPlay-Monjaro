@@ -283,6 +283,8 @@ class CarPlayController(
 
     @Volatile private var hotspot: WirelessHotspotManager? = null
     @Volatile private var wifiScanPause: WifiScanPause? = null
+    /** The rejoin CarPlay's StartSession waits for in this wireless run; see [awaitRejoinBeforeStart]. */
+    @Volatile private var rejoinGate: Pair<Int, com.shilapi.xcertplay.network.RejoinGate>? = null
     @Volatile private var bonjour: CarPlayBonjour? = null
     private val wirelessResourceLock = Any()
     private val wirelessFailureReported = AtomicBoolean(false)
@@ -1685,7 +1687,10 @@ class CarPlayController(
                 endpoint = endpoint,
                 timeoutMillis = controlLoopTimeoutMillis(),
                 keepAliveAfterDeadline = { keepBluetoothControlAlive(generation) },
-                beforeStartSession = { startedHotspot?.validateReady() },
+                beforeStartSession = {
+                    awaitRejoinBeforeStart(generation)
+                    startedHotspot?.validateReady()
+                },
                 onStartSessionSent = { watchdog.startSessionSent(it.sentAtNanos) },
                 onIncoming = ::onRouteFrame,
                 onProgress = { message ->
@@ -2682,13 +2687,60 @@ class CarPlayController(
             pauseWifiScans(info.backend)
             return
         }
+        val hold = rejoin && com.shilapi.xcertplay.network.CarHotspotCompanion.holdStartSession(appContext)
+        if (rejoin && !hold) {
+            debugLog("generation=$generation car Wi-Fi rejoin: StartSession does not wait, the last rejoin never joined")
+        }
+        val gate = if (hold) com.shilapi.xcertplay.network.RejoinGate() else null
+        rejoinGate = gate?.let { generation to it }
         Thread({
             val log: (String) -> Unit = { if (!isStaleWirelessRun(generation)) debugLog("generation=$generation $it") }
-            if (block) com.shilapi.xcertplay.network.CarHotspotCompanion.applyForwardBlock(appContext, info.interfaceName, log)
-            if (rejoin) com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(appContext,
-                cancelled = { isStaleWirelessRun(generation) }, log = log)
+            try {
+                if (block) com.shilapi.xcertplay.network.CarHotspotCompanion.applyForwardBlock(appContext, info.interfaceName, log)
+                if (rejoin) {
+                    val joined = com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(appContext,
+                        cancelled = { isStaleWirelessRun(generation) }, log = log)
+                    gate?.finish(joined)
+                }
+            } finally {
+                gate?.finish(false)
+            }
             if (!isStaleWirelessRun(generation)) pauseWifiScans(info.backend)
         }, "diplay-hotspot-companion").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Before StartSession: lets a running rejoin of the car's Wi-Fi client finish, for at most
+     * [CarHotspotCompanion.START_SESSION_HOLD_MILLIS], so the hotspot is on its final channel before the iPhone
+     * joins it. Runs on the iAP2 loop; the link below it keeps acknowledging on its own thread.
+     */
+    private fun awaitRejoinBeforeStart(generation: Int) {
+        val (gateGeneration, gate) = rejoinGate ?: return
+        if (gateGeneration != generation || isStaleWirelessRun(generation)) return
+        // Once per gate: a second CarPlay availability message comes after StartSession, while the first-TCP
+        // watchdog runs, and must not hold the loop again.
+        if (!gate.claim()) return
+        // In short steps, so a run that went stale (closed, failed, replaced) stops waiting at once.
+        val hold = com.shilapi.xcertplay.network.CarHotspotCompanion.START_SESSION_HOLD_MILLIS
+        var waited = 0L
+        var joined: Boolean? = null
+        while (waited < hold && !isStaleWirelessRun(generation)) {
+            val step = gate.await(minOf(REJOIN_WAIT_STEP_MILLIS, hold - waited))
+            waited += step.waitedMillis
+            joined = step.joined
+            if (joined != null || Thread.currentThread().isInterrupted) break
+        }
+        val outcome = com.shilapi.xcertplay.network.RejoinGate.Outcome(joined, waited)
+        if (outcome.waitedMillis < 50) return
+        debugLog("generation=$generation car Wi-Fi rejoin: StartSession waited ${outcome.waitedMillis} ms " +
+            "joined=${outcome.joined ?: "still trying"}")
+        if (outcome.joined == true && !isStaleWirelessRun(generation)) {
+            try {
+                Thread.sleep(com.shilapi.xcertplay.network.CarHotspotCompanion.START_SESSION_SETTLE_MILLIS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 
     private fun isStaleWirelessRun(generation: Int): Boolean =
@@ -3329,6 +3381,8 @@ class CarPlayController(
     }
 
     companion object {
+        /** How often the wait before StartSession looks whether its run went stale. */
+        private const val REJOIN_WAIT_STEP_MILLIS = 500L
         private const val CALL_MUSIC_RESUME_DELAY_MS = 1_500L
         const val CONNECTION_DIAGNOSTIC_PREFIX = "CONNECTION_DIAGNOSTIC"
         private const val TRACE_LOG_TAG = "DiPlayTrace"

@@ -24,9 +24,9 @@ A 2.4 GHz Wi-Fi Direct channel alongside the 5 GHz network was smooth in this te
 
 The square picture for turning screens was removed in 1.2.0. CarPlay uses the screen's own size, which was also the smoothest option in this test (2560×1440, 45–57 frames per second while scrolling).
 
-## 3. Smooth video (experimental)
+## 3. Smooth video (removed in 1.4.0)
 
-**Settings → Experiments → Smooth video (experimental)**, off by default.
+Smooth video was an experiment from 0.2.14 to 1.3.2. It was removed in 1.4.0: on a Geely Monjaro, in 8 minutes with it on, its display delay changed 101 times and the decoder failed 5 times and had to be recreated. The notes below record what it did and what was measured on a Tang.
 
 By default DiPlay shows each frame as soon as the decoder releases it. On the Tang, the decoder's output timing depended on later input:
 
@@ -102,5 +102,5 @@ video stats rx=56.2fps shown=56.4fps maxGap=73ms kbps=28899 ...
 
 - `rx` counts frames received by DiPlay; `shown` counts decoder outputs released for rendering to its surface. These are windowed counters, not proof of every frame the phone sent or every physical display refresh.
 - If `shown` keeps up with `rx` but `rx` is low while you scroll, compare picture settings and the Wi-Fi link. The counters alone cannot distinguish phone encoding, transport delays or backpressure, and do not rule out every head-unit problem.
-- `decode p50/p90` is the time from queueing a frame into the decoder to dequeueing its output. Frames queued before an input gap of more than 0.5 s (a still screen) are left out of both `decode p50/p90` and `late`. With smooth video on, `late` counts frames shown at once because they left the decoder after their display time, or had no usable display time; frames held over a pause in the iPhone's frames are left out too, since no delay could have hidden them. `delay` is the display delay at the last paced frame.
+- `decode p50/p90` is the time from queueing a frame into the decoder to dequeueing its output. Frames queued before an input gap of more than 0.5 s (a still screen) are left out. Builds before 1.4.0 also printed `late` and `delay` for Smooth video.
 - `maxGap` is the largest interval between received frames shorter than 2 s; longer intervals are excluded. A static screen may also produce gaps because the iPhone need not send new frames. A single large value is not evidence of a stall by itself.

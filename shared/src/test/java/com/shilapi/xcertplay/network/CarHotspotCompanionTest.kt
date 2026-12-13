@@ -30,3 +30,38 @@ class CarHotspotCompanionTest {
         assertFalse(CarHotspotCompanion.forwardBlockApplied(null))
     }
 }
+
+class RejoinGateTest {
+    @Test fun aFinishedRejoinAnswersAtOnce() {
+        val gate = RejoinGate()
+        gate.finish(joined = true)
+        val outcome = gate.await(5_000)
+        assertEquals(true, outcome.joined)
+        assertTrue(outcome.waitedMillis < 1_000)
+    }
+
+    @Test fun aRunningRejoinAnswersNullWhenTheWaitEnds() {
+        assertNull(RejoinGate().await(20).joined)
+    }
+
+    @Test fun theFirstOutcomeStays() {
+        val gate = RejoinGate()
+        gate.finish(joined = false)
+        gate.finish(joined = true)
+        assertEquals(false, gate.await(0).joined)
+    }
+
+    @Test fun aRejoinFinishedOnAnotherThreadWakesTheWait() {
+        val gate = RejoinGate()
+        Thread { Thread.sleep(50); gate.finish(joined = true) }.start()
+        assertEquals(true, gate.await(5_000).joined)
+    }
+}
+
+class RejoinGateClaimTest {
+    @Test fun onlyTheFirstWaitClaimsTheGate() {
+        val gate = RejoinGate()
+        assertTrue(gate.claim())
+        assertFalse(gate.claim())
+    }
+}

@@ -7,13 +7,7 @@ import java.util.concurrent.TimeUnit
 
 internal sealed interface VideoJob {
     data class Config(val codec: VideoCodec, val codecData: ByteArray) : VideoJob
-    data class Frame(
-        val nalus: ByteArray,
-        val receivedNs: Long = System.nanoTime(),
-        /** The iPhone's frame time and when the frame arrived (System.nanoTime), 0 when unknown. */
-        val senderNanos: Long = 0L,
-        val arrivalNanos: Long = 0L,
-    ) : VideoJob
+    data class Frame(val nalus: ByteArray, val receivedNs: Long = System.nanoTime()) : VideoJob
     data class SurfaceChanged(val surface: Surface?) : VideoJob
     /** Stop rendering to a surface that is going away; completes [request] once the codec has let go. */
     data class DetachSurface(val request: SurfaceDetachRequest) : VideoJob

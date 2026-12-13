@@ -3,6 +3,10 @@ package com.shilapi.xcertplay
 /**
  * The names of DiPlay's experimental features. One name per feature on the Experiments page, in the
  * diagnostic report and in every `exp <key>: …` log line, so a report can be searched for one feature.
+ *
+ * A feature promoted out of Experiments keeps its name for its run-time `exp <key>: …` lines, so reports from
+ * before and after the promotion search alike: [DIRECT_VIDEO_OUTPUT], [LOW_LATENCY_DECODER], [BUFFERED_MUSIC],
+ * [CLUSTER_MAP] and [HUD_MAP] (1.4.0).
  */
 object ExperimentKeys {
     const val HOTSPOT_IMPORT = "hotspot_import"
@@ -11,7 +15,6 @@ object ExperimentKeys {
     const val VOICE_KEY_SIRI = "voice_key_siri"
     const val WIFI_SINGLE_CHANNEL = "wifi_single_channel"
     const val BOOT_REPAIR = "boot_repair"
-    const val SMOOTH_VIDEO = "smooth_video"
     const val DIRECT_VIDEO_OUTPUT = "direct_video_output"
     const val LOW_LATENCY_DECODER = "low_latency_decoder"
     const val MTK_DECODER = "mtk_decoder"

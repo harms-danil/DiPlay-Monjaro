@@ -190,7 +190,6 @@ class CarPlayHostClusterStartupTest {
     @Test fun adoptingAnAlreadyRenderedBackgroundSessionDoesNotWaitForAnotherFrame() {
         display()
         mainFrameRendered = true
-        set("smoothVideo", false)
         set("activeAirPlaySession", null)
         set("controller", null)
         mockConstruction(ClusterMapPresentation::class.java).use { windows ->

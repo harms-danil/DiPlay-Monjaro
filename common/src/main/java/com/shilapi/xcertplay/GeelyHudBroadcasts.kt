@@ -65,6 +65,10 @@ internal data class HintTargets(
  * mHUD (`ack48.monjarodev.mhud`, a HUD app) gets the same `NAVIGATION_UPDATE` when MConfig+ is not there to
  * pass it on. The screensavers "Заставка" and "Заставка Home" (`dd.monjaro.screensaver*`) listen for the
  * trip's `com.yandex.ARRIVAL/DISTANCE/TIME` and `hud.NAVI_END`, so they get copies of those.
+ *
+ * Every turn carries [EXTRA_SOURCE] `diplay`, [EXTRA_ROUTE_ACTIVE] and [EXTRA_ON_SCREEN] (whether CarPlay is on
+ * the head unit's screen), so a receiver can tell CarPlay's turns from Yandex Navigator's and choose one.
+ * Until receivers do, [TurnHints] keeps DiPlay quiet while Yandex guides ([TurnHintMode.AUTO]).
  */
 internal object GeelyHudBroadcasts {
     private const val TAG = "DiPlay-GeelyHud"
@@ -84,6 +88,13 @@ internal object GeelyHudBroadcasts {
     const val ACTION_END = "hud.NAVI_END"
     const val ACTION_NAVIGATION_UPDATE = "plus.monjaro.NAVIGATION_UPDATE"
     const val ACTION_NAVIGATION_ENDED = "plus.monjaro.NAVIGATION_ENDED"
+    /** "diplay" on every broadcast DiPlay sends; Yandex Navigator sends none. */
+    const val EXTRA_SOURCE = "source"
+    const val SOURCE_DIPLAY = "diplay"
+    /** true while CarPlay guides a route; the end of a route is the usual `hud.NAVI_END`. */
+    const val EXTRA_ROUTE_ACTIVE = "route_active"
+    /** Whether CarPlay is on the head unit's screen when the turn is sent. */
+    const val EXTRA_ON_SCREEN = "on_screen"
     private const val TICK_MILLIS = 1_000L
     /** MConfig+ 48.1 clears the HUD after 10 s without `hud.NAVI_ALIVE`. */
     private const val RESEND_MILLIS = 3_000L
@@ -101,6 +112,9 @@ internal object GeelyHudBroadcasts {
     private var arrowKey: Pair<Int, Int?>? = null // worker thread
     private var arrowBitmap: Bitmap? = null // worker thread
     private var arrowPng: ByteArray? = null // worker thread
+    private var quietFor: String? = null // worker thread, why turns are held back now, for the log
+    /** CarPlay's screen is shown on the head unit; set by CarPlayHostActivity. */
+    @Volatile var onScreen = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -115,6 +129,8 @@ internal object GeelyHudBroadcasts {
         val found = targets { installed(app, it) }
         if (!found.any) return
         context = app
+        runCatching { TurnHints.listen(app, SystemClock::elapsedRealtime) }
+            .onFailure { Log.w(TAG, "cannot listen for Yandex Navigator", it) }
         worker.post {
             targets = found
             targetsAt = SystemClock.elapsedRealtime()
@@ -133,6 +149,9 @@ internal object GeelyHudBroadcasts {
             screensavers = SCREENSAVER_PACKAGES.filter(installed),
         )
     }
+
+    /** Whether any app that shows CarPlay's turns is installed. */
+    internal fun anyTarget(context: Context): Boolean = targets { installed(context, it) }.any
 
     /** Whether MConfig+ is installed. */
     internal fun installed(context: Context): Boolean = installed(context, MCONFIG_PACKAGE)
@@ -153,13 +172,31 @@ internal object GeelyHudBroadcasts {
             targets = found
             targetsAt = now
         }
-        val turn = turn(app, CarPlayGlance.hudSnapshot())
+        val mode = TurnHints.mode(app)
+        // Yandex's turns reach mSpeed, mHUD and the HUD through MConfig+ only: without it nothing would replace CarPlay's.
+        val yandex = mode == TurnHintMode.AUTO && targets.mconfig && TurnHints.yandexGuiding(TurnHints.yandexHeardAt, now)
+        val quiet = when {
+            mode == TurnHintMode.OFF -> "switched off"
+            yandex -> "Yandex Navigator is guiding"
+            else -> null
+        }
+        if (quiet != quietFor) {
+            SessionLogLines.append(app, if (quiet == null) "Turn hints: sending CarPlay's turns (${mode.stored})"
+                else "Turn hints: not sent, $quiet")
+            quietFor = quiet
+        }
+        // Yandex's turns are on the HUD now: no END, which would clear them. Switched off: CarPlay's route ends below.
+        if (yandex) {
+            sent = null
+            return
+        }
+        val turn = if (quiet == null) turn(app, CarPlayGlance.hudSnapshot()) else null
         if (turn == null) {
             if (sent != null) {
-                send(app, Intent(ACTION_END))
-                if (targets.mspeed) app.sendBroadcast(Intent(ACTION_NAVIGATION_ENDED).setPackage(MSPEED_PACKAGE))
-                if (targets.mhud) app.sendBroadcast(Intent(ACTION_NAVIGATION_ENDED).setPackage(MHUD_PACKAGE))
-                sendToScreensavers(app) { Intent(ACTION_END) }
+                send(app, marked(Intent(ACTION_END), routeActive = false))
+                if (targets.mspeed) app.sendBroadcast(marked(Intent(ACTION_NAVIGATION_ENDED), false).setPackage(MSPEED_PACKAGE))
+                if (targets.mhud) app.sendBroadcast(marked(Intent(ACTION_NAVIGATION_ENDED), false).setPackage(MHUD_PACKAGE))
+                sendToScreensavers(app) { marked(Intent(ACTION_END), routeActive = false) }
                 sent = null
                 Log.i(TAG, "route ended")
             }
@@ -172,6 +209,12 @@ internal object GeelyHudBroadcasts {
         sentAt = now
     }
 
+    /** DiPlay's mark on a broadcast; see [EXTRA_SOURCE]. */
+    private fun marked(intent: Intent, routeActive: Boolean = true): Intent = intent
+        .putExtra(EXTRA_SOURCE, SOURCE_DIPLAY)
+        .putExtra(EXTRA_ROUTE_ACTIVE, routeActive)
+        .putExtra(EXTRA_ON_SCREEN, onScreen)
+
     private fun sendTurn(context: Context, turn: GeelyHudTurn) {
         val arrow = arrow(context, turn.arrow, turn.exit)
         arrow?.let { send(context, Intent(ACTION_MANEUVER).putExtra("maneuver_bitmap", it)) }
@@ -179,15 +222,15 @@ internal object GeelyHudBroadcasts {
         if (turn.road.isNotEmpty()) send(context, Intent(ACTION_STREET).putExtra("next_street", turn.road))
         turn.arrival?.let { text ->
             send(context, Intent(ACTION_ARRIVAL).putExtra("Arrival_text", text))
-            sendToScreensavers(context) { Intent(ACTION_ARRIVAL).putExtra("Arrival_text", text) }
+            sendToScreensavers(context) { marked(Intent(ACTION_ARRIVAL).putExtra("Arrival_text", text)) }
         }
         turn.remainingDistance?.let { text ->
             send(context, Intent(ACTION_REMAINING_DISTANCE).putExtra("Distance_text", text))
-            sendToScreensavers(context) { Intent(ACTION_REMAINING_DISTANCE).putExtra("Distance_text", text) }
+            sendToScreensavers(context) { marked(Intent(ACTION_REMAINING_DISTANCE).putExtra("Distance_text", text)) }
         }
         turn.remainingTime?.let { text ->
             send(context, Intent(ACTION_REMAINING_TIME).putExtra("Time_text", text))
-            sendToScreensavers(context) { Intent(ACTION_REMAINING_TIME).putExtra("Time_text", text) }
+            sendToScreensavers(context) { marked(Intent(ACTION_REMAINING_TIME).putExtra("Time_text", text)) }
         }
         send(context, Intent(ACTION_ALIVE))
         // The same fields MConfig+ 48.2 puts in its NAVIGATION_UPDATE, so mSpeed shows one card from both.
@@ -195,8 +238,8 @@ internal object GeelyHudBroadcasts {
             .putExtra("title", turn.distance)
             .putExtra("text", turn.road)
             .putExtra("subtext", progress(turn))
-            .putExtra("source", "diplay")
             .putExtra("timestamp", System.currentTimeMillis())
+            .let(::marked)
         val png = arrowPng.takeIf { arrow != null }
         if (png != null) {
             update.putExtra("has_image", true).putExtra("image_bytes", png)
@@ -218,7 +261,7 @@ internal object GeelyHudBroadcasts {
         listOfNotNull(turn.remainingDistance, turn.remainingTime, turn.arrival).filter { it.isNotBlank() }.joinToString(" • ")
 
     private fun send(context: Context, intent: Intent) {
-        if (targets.mconfig) context.sendBroadcast(intent.setPackage(MCONFIG_PACKAGE))
+        if (targets.mconfig) context.sendBroadcast(marked(intent, intent.action != ACTION_END).setPackage(MCONFIG_PACKAGE))
     }
 
     fun turn(context: Context, glance: CarPlayGlance.Snapshot): GeelyHudTurn? {

@@ -21,11 +21,24 @@ object CarHotspotCompanion {
     private const val PREFS = "diplay_car_hotspot"
     private const val KEY_BLOCK_FORWARDING = "block_forwarding"
     private const val KEY_REJOIN_WIFI = "rejoin_wifi"
+    private const val KEY_REJOIN_LAST_JOINED = "rejoin_last_joined"
     internal const val FORWARD_BLOCK_MARKER = "DIPLAY_FORWARD_BLOCK"
     private val INTERFACE_NAME = Regex("[A-Za-z0-9_.-]{1,15}")
     private const val REJOIN_WAIT_MILLIS = 45_000L
     private const val REJOIN_POLL_MILLIS = 1_000L
-    private const val REJOIN_RECONNECT_AFTER_MILLIS = 10_000L
+    // Was 10 s. A Monjaro log of 2026-12-13 shows the client never joined by itself in those 10 s after a
+    // start, and every join after the request came 3–20 s later, so the request goes out sooner.
+    private const val REJOIN_RECONNECT_AFTER_MILLIS = 3_000L
+
+    /**
+     * How long CarPlay's StartSession waits for the rejoin; see [holdStartSession]. In the log of 2026-12-13
+     * StartSession went out 6–10 s after the hotspot, and the client joined 3–20 s after the
+     * reconnect request.
+     */
+    const val START_SESSION_HOLD_MILLIS = 20_000L
+
+    /** After a join that StartSession waited for: time for the hotspot to settle on the client's channel. */
+    const val START_SESSION_SETTLE_MILLIS = 1_000L
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -40,6 +53,19 @@ object CarHotspotCompanion {
 
     fun setRejoinWifi(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean(KEY_REJOIN_WIFI, enabled).apply()
+
+    /**
+     * Whether CarPlay's StartSession waits for a running rejoin. A head unit that keeps the hotspot and the
+     * client on one channel (Qualcomm single-channel mode) moves the hotspot to the client's channel when the
+     * client joins the iPhone's hotspot. On a Monjaro (2026-12-13) a session already running then dropped
+     * 9–12 s later on every start of the car, 5 of 5. Joined before StartSession, the iPhone finds the hotspot
+     * where it stays. False once a rejoin ended without a join, so a car whose iPhone shares no hotspot is not
+     * held up again; the next join turns it back on.
+     */
+    fun holdStartSession(context: Context): Boolean = prefs(context).getBoolean(KEY_REJOIN_LAST_JOINED, true)
+
+    private fun rememberRejoin(context: Context, joined: Boolean) =
+        prefs(context).edit().putBoolean(KEY_REJOIN_LAST_JOINED, joined).apply()
 
     /**
      * One root shell line that drops everything the hotspot [iface] forwards, for IPv4 and IPv6. It checks
@@ -90,6 +116,7 @@ object CarHotspotCompanion {
             wifi.isWifiEnabled && (wifi.connectionInfo?.networkId ?: -1) != -1
         }.getOrDefault(false)
         if (connected()) {
+            rememberRejoin(context, true)
             log("car Wi-Fi rejoin: already connected ${clientRadio(context)}")
             return true
         }
@@ -109,6 +136,7 @@ object CarHotspotCompanion {
         var reconnectAsked = false
         while (!cancelled()) {
             if (connected()) {
+                rememberRejoin(context, true)
                 log("car Wi-Fi rejoin: connected after ${(System.nanoTime() - started) / 1_000_000} ms " +
                     "hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"} ${clientRadio(context)}")
                 return true
@@ -126,6 +154,7 @@ object CarHotspotCompanion {
                 return false
             }
         }
+        if (!cancelled()) rememberRejoin(context, false)
         log("car Wi-Fi rejoin: not connected cancelled=${cancelled()} hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"} " +
             clientRadio(context))
         return false

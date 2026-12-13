@@ -400,8 +400,6 @@ open class CarPlayHostActivity : ComponentActivity() {
             sink?.refreshPicture(SCREEN_TYPE_MAIN)
         }
     }
-    // Smooth video (a setting): SurfaceView output with frames released at the iPhone's frame time.
-    private var smoothVideo = false
     // Direct video output (a setting): SurfaceView output with frames shown as soon as they are decoded.
     private var directVideoOutput = false
     // Diagnostics setting: a game-style FPS counter over the picture.
@@ -811,8 +809,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             attachSurface(surface)
             videoView?.let { updateVideoLayout(it.width, it.height) }
             showLastPicture()
-            // A still CarPlay screen sends no frames, so ask for one instead of showing the parked gap, in every
-            // SurfaceView output (smooth video, direct output), and again while none has come.
+            // A still CarPlay screen sends no frames, so ask for one instead of showing the gap, in every
+            // SurfaceView output, and again while none has come.
             sink?.refreshPicture(SCREEN_TYPE_MAIN)
             mainHandler.removeCallbacks(pictureRetry)
             mainHandler.postDelayed(pictureRetry, 1_000L)
@@ -830,11 +828,10 @@ open class CarPlayHostActivity : ComponentActivity() {
             captureLastPicture()
             // The SurfaceHolder contract: nothing may render to the surface once this returns. Every decoder
             // is asked at once, then waited for against one deadline; each confirms once it has moved,
-            // parked or released its codec, and closing decoders count once their workers exit. With
-            // smooth video the live session's main decoder parks off screen and keeps its state.
-            val live = sink
-            val detaches = (listOfNotNull(live) + retiringSinks).distinct()
-                .map { owner -> owner.beginSurfaceDetach(surface, parkMain = smoothVideo && owner === live) }
+            // parked or released its codec, and closing decoders count once their workers exit. Nothing
+            // parks: the decoder is released and the next frame after the surface returns starts a new one.
+            val detaches = (listOfNotNull(sink) + retiringSinks).distinct()
+                .map { owner -> owner.beginSurfaceDetach(surface, parkMain = false) }
             val confirmed = detaches.map { it.await() }.all { it }
             videoSurfaceOwner.clear(surface)
             appendLog("SurfaceView video surface destroyed detachConfirmed=$confirmed")
@@ -1196,6 +1193,7 @@ open class CarPlayHostActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
+        GeelyHudBroadcasts.onScreen = true
         logThemeState(ThemeModeDiagnostics.Source.START, resources.configuration)
         mainHandler.removeCallbacks(pollConfiguration)
         mainHandler.post(pollConfiguration)
@@ -1300,7 +1298,11 @@ open class CarPlayHostActivity : ComponentActivity() {
         clusterSurface?.let { sink?.setSurface(SCREEN_TYPE_ALT, it) }
         if (clusterPresentation != null) return
         val display = ClusterMapPresentation.findDisplay(this) ?: run {
-            appendLog("Cluster map: no cluster projection display among ${ClusterMapPresentation.describeDisplays(this)}")
+            // A Monjaro (KX11) shows the map through GeelyClusterMap, so the missing FX11 projection display is
+            // no fault there; the line came at every session with the map on (2026-12-13).
+            if (!GeelyClusterMap.available(this)) {
+                appendLog("Cluster map: no cluster projection display among ${ClusterMapPresentation.describeDisplays(this)}")
+            }
             return
         }
         val presentation = ClusterMapPresentation(this, display) { surface -> runOnUiThread { onClusterSurface(surface) } }
@@ -1668,6 +1670,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         closePicturePanel()
         // The controller, USB/iAP2 link, and VPN attachment intentionally outlive the UI.
         isActivityStarted = false
+        GeelyHudBroadcasts.onScreen = false
         logThemeState(ThemeModeDiagnostics.Source.STOP, resources.configuration)
         mainHandler.removeCallbacks(pollConfiguration)
         super.onStop()
@@ -2001,7 +2004,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         safeAreaEditor = buildSafeAreaEditor().apply { visibility = View.GONE }
         root.addView(safeAreaEditor, FrameLayout.LayoutParams(-1, -1))
         videoView = video
-        smoothVideo = AirPlayPersistence.loadSmoothVideo(this)
         directVideoOutput = AirPlayPersistence.loadDirectVideoOutput(this)
         observeVideoWindow(video)
         gestureOverlay = gestureLayer
@@ -4849,12 +4851,11 @@ open class CarPlayHostActivity : ComponentActivity() {
     /** Only while the detailed log is on. */
     private fun experimentDetail(key: String, event: String) = ExperimentLog.detail(this, key, event)
 
-    /** [event] for each of the two video output experiments that is on. */
+    /** [event] under the direct video output setting's `exp` name while that setting is on. */
     private fun videoOutputExperiments(event: String, detailOnly: Boolean) {
-        for (key in listOfNotNull(ExperimentKeys.SMOOTH_VIDEO.takeIf { smoothVideo },
-                ExperimentKeys.DIRECT_VIDEO_OUTPUT.takeIf { directVideoOutput })) {
-            if (detailOnly) experimentDetail(key, event) else experimentLog(key, event)
-        }
+        if (!directVideoOutput) return
+        val key = ExperimentKeys.DIRECT_VIDEO_OUTPUT
+        if (detailOnly) experimentDetail(key, event) else experimentLog(key, event)
     }
 
     private fun loadAirPlayIcon(): AirPlayIcon {
@@ -5052,8 +5053,6 @@ open class CarPlayHostActivity : ComponentActivity() {
             // Wi-Fi loses voice packets; a cable does not, and keeps the hardware decoder.
             voiceLossConcealment = AirPlayPersistence.loadVoiceLossConcealment(this) && wirelessEnabled,
             callSpeakerphone = { AirPlayPersistence.loadCallSpeakerphone(this) },
-            // Only a SurfaceView honours release timestamps; smooth video always selects one.
-            videoPacingDelayMillis = if (smoothVideo) smoothVideoDelayMillis(fps) else 0,
             mainVideoFrameRate = fps,
             vendorLowLatencyDecoder = AirPlayPersistence.loadLowLatencyDecoder(this),
             mtkDecoderTuningEnabled = AirPlayPersistence.loadMtkDecoderTuning(this),
@@ -5257,17 +5256,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         val snapshot = CarPlayBackgroundSession.snapshot() ?: return false
         if (snapshot.controller.isClosed()) {
             CarPlayBackgroundSession.clear(snapshot.controller)
-            return false
-        }
-        // The sink's pacing is fixed when it is built; a session from before a Smooth video change (for
-        // example one whose reconnect stopped at a prerequisite) is stopped instead of adopted. Callers
-        // retry, and the next start matches this view.
-        if (!backgroundSessionMatchesView(snapshot.sink.videoPacingEnabled, smoothVideo)) {
-            appendLog("Background session smooth video=${snapshot.sink.videoPacingEnabled} differs from this view; " +
-                "stopping it instead of adopting it")
-            CarPlayBackgroundSession.stop("smooth video differs from this window") {
-                mainHandler.post { if (!isDestroyed) maybeStartCarPlay() }
-            }
             return false
         }
         displayDiagnosticAttempt = DisplayDiagnosticSnapshot.currentAttempt(this)
@@ -5791,15 +5779,11 @@ open class CarPlayHostActivity : ComponentActivity() {
             return
         }
         if (controller == null && adoptBackgroundSession()) return
-        // The video view is chosen once per activity; a changed Smooth video or Direct video output
-        // setting needs a new one.
-        if (controller == null && (AirPlayPersistence.loadSmoothVideo(this) != smoothVideo ||
-                AirPlayPersistence.loadDirectVideoOutput(this) != directVideoOutput)) {
+        // The video view is chosen once per activity; a changed Direct video output setting needs a new one.
+        if (controller == null && AirPlayPersistence.loadDirectVideoOutput(this) != directVideoOutput) {
             appendLog("Video output setting changed; rebuilding the video view")
-            experimentDetail(ExperimentKeys.SMOOTH_VIDEO, "rebuilding the video view: smooth video " +
-                "$smoothVideo → ${AirPlayPersistence.loadSmoothVideo(this)}, direct video output " +
+            experimentDetail(ExperimentKeys.DIRECT_VIDEO_OUTPUT, "rebuilding the video view: direct video output " +
                 "$directVideoOutput → ${AirPlayPersistence.loadDirectVideoOutput(this)}")
-            experimentDetail(ExperimentKeys.DIRECT_VIDEO_OUTPUT, "rebuilding the video view")
             // No session runs here, but a restart keeps this host as the session owner; the new instance
             // must be able to start its own.
             if (CarPlayBackgroundSession.isOwner(this)) CarPlayBackgroundSession.clear()
@@ -6164,9 +6148,9 @@ open class CarPlayHostActivity : ComponentActivity() {
                 if (isDestroyed || videoView !== texture) return true
                 val unsafeDecoder = textureUnsafeVideoDecoder()
                 val mode = carPlayVideoSurfaceMode(
-                    texture.isHardwareAccelerated, smoothVideo, directVideoOutput, textureUnsafeDecoder = unsafeDecoder != null)
+                    texture.isHardwareAccelerated, directVideoOutput, textureUnsafeDecoder = unsafeDecoder != null)
                 appendLog("Video output mode=$mode windowHardwareAccelerated=${texture.isHardwareAccelerated} " +
-                    "smoothVideo=$smoothVideo directVideoOutput=$directVideoOutput textureUnsafeDecoder=${unsafeDecoder ?: "none"}")
+                    "directVideoOutput=$directVideoOutput textureUnsafeDecoder=${unsafeDecoder ?: "none"}")
                 videoOutputExperiments("decision mode=$mode windowHardwareAccelerated=${texture.isHardwareAccelerated}",
                     detailOnly = true)
                 if (mode == CarPlayVideoSurfaceMode.TEXTURE) {
@@ -6229,12 +6213,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             }
         }
         root.addView(viewport, index, texture.layoutParams)
-        if (smoothVideo) experimentLog(ExperimentKeys.SMOOTH_VIDEO, "applied SurfaceView delay=${smoothVideoDelayMillis(fps)} ms")
         if (directVideoOutput) experimentLog(ExperimentKeys.DIRECT_VIDEO_OUTPUT, "applied SurfaceView")
-        appendLog(if (smoothVideo) {
-            "Using SurfaceView video output: smooth video, frames shown at the iPhone's frame time + a delay " +
-                "starting at ${smoothVideoDelayMillis(fps)} ms; picture adjustments unavailable"
-        } else if (directVideoOutput) {
+        appendLog(if (directVideoOutput) {
             "Using SurfaceView video output: direct video output, frames shown as soon as they are decoded; " +
                 "picture adjustments unavailable"
         } else if (unsafeDecoder != null) {

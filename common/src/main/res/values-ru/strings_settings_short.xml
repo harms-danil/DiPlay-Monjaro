@@ -52,7 +52,6 @@
     <string name="settings_phone_audio_route_apps_short">То же для звонков в WhatsApp, Telegram и Zoom.</string>
     <string name="settings_phone_audio_route_short">Звонки CarPlay идут через телефонный режим машины и её эхоподавление.</string>
     <string name="settings_screen_gestures_short">Свои действия для свайпов и удержания на экране CarPlay.</string>
-    <string name="settings_smooth_video_short">Прокрутка ровнее, но касания чуть запаздывают. Переподключает CarPlay.</string>
     <string name="settings_speech_without_low_rates_short">Подсказки и Siri по USB звучат чище, без 8 кГц. Переподключает CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay заполняет окно разделённого экрана без чёрных полос. Со следующего подключения.</string>
     <string name="settings_turn_card_overlay_short" formatted="false">Карточка поверх карты, шаг 2 %. Применяется сразу.</string>

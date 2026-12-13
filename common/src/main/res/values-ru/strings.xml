@@ -132,7 +132,8 @@
     <string name="carplay_control_running">Управление CarPlay работает</string>
     <string name="carplay_control_window_ended">Окно управления CarPlay завершено</string>
     <string name="carplay_icon">Значок CarPlay</string>
-    <string name="carplay_map_on_instrument_cluster_experimental">Карта CarPlay на приборной панели (экспериментально)</string>
+    <string name="carplay_map_on_instrument_cluster">Карта CarPlay на приборной панели</string>
+    <string name="settings_dashboard_map_card">Карта на приборке и HUD</string>
     <string name="carplay_service_already_running">Служба CarPlay уже работает</string>
     <string name="carplay_session_already_running">Сеанс CarPlay уже работает</string>
     <string name="carplay_session_ended_reconnecting">Сеанс CarPlay завершён; переподключение</string>
@@ -562,8 +563,8 @@
     <string name="carplay_call_controls_experimental_description">Кнопка вызова отвечает на входящие звонки CarPlay; кнопка завершения отклоняет или завершает звонок. Пока звонок звонит, следующий трек тоже отвечает, а предыдущий отклоняет; после соединения эти кнопки звонок не завершают. По умолчанию выключено; совместимость с автомобилем и прошивкой нужно проверить в машине.</string>
     <string name="side_panel_show">Боковая панель</string>
     <string name="side_panel_full_screen">⤢ На весь экран</string>
-    <string name="main_buffered_audio">Буферизованная музыка (экспериментально)</string>
-    <string name="main_buffered_audio_description">Приложения, которые это поддерживают (например, Apple Music), присылают музыку примерно на две минуты вперёд, поэтому короткие провалы Wi-Fi не слышны. Остальные приложения работают как раньше. Переподключает CarPlay.</string>
+    <string name="main_buffered_audio">Буферизованная музыка</string>
+    <string name="main_buffered_audio_description">Приложения, которые это поддерживают (например, Apple Music), присылают музыку примерно на две минуты вперёд, поэтому короткие провалы Wi-Fi не слышны. Остальные приложения работают как раньше. По умолчанию включено на головном устройстве Geely. Переподключает CarPlay.</string>
     <string name="call_echo_cancellation">Подавление эха в звонках (экспериментально)</string>
     <string name="call_echo_cancellation_description">Пытается уменьшить эхо динамиков, которое слышит собеседник при звонках CarPlay. Результат зависит от головного устройства. Применяется при следующем подключении CarPlay.</string>
     <string name="call_voice_filter">Более чёткие голоса в звонках (экспериментально)</string>
@@ -574,14 +575,12 @@
     <string name="phone_audio_route_description">Удерживает вызов Telecom во время звонков CarPlay, чтобы автомобиль перешёл в телефонный режим звука и заработало его собственное эхоподавление. Эхоподавитель DiPlay в таких звонках не используется. Ваш голос может звучать громче или с искажениями. По умолчанию выключено; действует со следующего звонка.</string>
     <string name="phone_audio_route_apps">Телефонный звук автомобиля для VoIP-звонков в других приложениях (экспериментально)</string>
     <string name="phone_audio_route_apps_description">Делает то же, пока другое приложение, например WhatsApp, Telegram или Zoom, ведёт голосовой или видеозвонок. Голосовые сообщения и обычные записи не затрагиваются, потому что в этом режиме автомобиль отключает обычный микрофон. Требуется работающий DiPlay, поэтому также включается служба специальных возможностей для кнопок руля. По умолчанию выключено.</string>
-    <string name="smooth_video">Плавное видео (экспериментально)</string>
-    <string name="smooth_video_description">Показывает каждый кадр главного экрана CarPlay по времени, которое отметил на нём iPhone, плюс небольшой запас, а не сразу после декодирования. Запас подстраивается сам, чтобы большинство кадров успевало декодироваться; кадры, всё равно не готовые к своему времени, показываются сразу. Прокрутка может стать ровнее, но отклик на касание запаздывает. Настройки картинки не применяются. Переподключает CarPlay.</string>
     <string name="settings_mtk_decoder_tuning">Низкая задержка декодера MTK (экспериментально)</string>
     <string name="settings_mtk_decoder_tuning_description">Для выбранного видеоформата обнаружен %1$s. Если доступен отдельный декодер MTK с низкой задержкой, используется он. Старые OMX-декодеры сначала пробуют низкую задержку без переупорядочивания, затем только низкую задержку. При отказе или сбое выполняется автоматический откат. Задержка видео может уменьшиться, но на некоторых прошивках возможны рывки или сбой. Применяется при следующем подключении CarPlay.</string>
-    <string name="settings_direct_video_output">Прямой вывод видео (экспериментально)</string>
-    <string name="settings_direct_video_output_description">Передаёт изображение CarPlay напрямую системному компоновщику головного устройства, а не рисует его внутри окна DiPlay. Может уменьшить задержку примерно на одно обновление экрана. Настройки изображения не применяются. Переподключает CarPlay.</string>
-    <string name="settings_low_latency_decoder">Декодирование с низкой задержкой (экспериментально)</string>
-    <string name="settings_low_latency_decoder_description">Просит видеодекодеры Qualcomm выдавать каждый кадр сразу после декодирования, не удерживая следующие, и показывает каждый декодированный кадр из отдельного потока, не дожидаясь прихода следующего. Может уменьшить задержку на десятки миллисекунд. Отключите, если на изображении появляются артефакты или оно зависает. Применяется при следующем подключении.</string>
+    <string name="settings_direct_video_output">Прямой вывод видео</string>
+    <string name="settings_direct_video_output_description">Передаёт изображение CarPlay напрямую системному компоновщику головного устройства, а не рисует его внутри окна DiPlay. Может уменьшить задержку примерно на одно обновление экрана. Настройки изображения не применяются. По умолчанию включено на головном устройстве Geely, пока настройки изображения не менялись. Переподключает CarPlay.</string>
+    <string name="settings_low_latency_decoder">Декодирование с низкой задержкой</string>
+    <string name="settings_low_latency_decoder_description">Просит видеодекодеры Qualcomm выдавать каждый кадр сразу после декодирования, не удерживая следующие, и показывает каждый декодированный кадр из отдельного потока, не дожидаясь прихода следующего. Может уменьшить задержку на десятки миллисекунд. Отключите, если на изображении появляются артефакты или оно зависает. По умолчанию включено на головном устройстве Geely. Применяется при следующем подключении.</string>
     <string name="settings_fps_counter">Счётчик FPS</string>
     <string name="settings_fps_counter_description">Показывает счётчик в правом верхнем углу CarPlay: кадры на экране в секунду (зелёный от 50, жёлтый от 30, красный ниже), кадры от iPhone в секунду и время декодирования. На неподвижном экране кадров мало, потому что iPhone их не отправляет.</string>
     <string name="car_button_in_carplay">Кнопка автомобиля в CarPlay</string>
@@ -656,7 +655,6 @@
     <string name="setup_features_description">Рекомендовано для %1$s. Включите нужное сейчас; всё остаётся в настройках и может быть изменено позже.</string>
     <string name="setup_features_description_unknown">Включите нужное сейчас; всё остаётся в настройках и может быть изменено позже.</string>
     <string name="setup_badge_tested">Проверено на некоторых автомобилях</string>
-    <string name="setup_badge_experimental">Экспериментально</string>
     <string name="setup_badge_adb">Требуется ADB по сети</string>
     <string name="setup_done_title">Всё готово</string>
     <string name="setup_done_description">Подключите iPhone сейчас. Этот мастер можно снова открыть в настройках.</string>
@@ -765,7 +763,7 @@
     <string name="hud_info_km">км</string>
     <string name="settings_hud_map_auto">Карта на HUD при навигации</string>
     <string name="settings_hud_window">Окно карты на HUD</string>
-    <string name="settings_hud_window_description">Где на HUD стоит маленькая карта и какого она размера, в пикселях второго экрана (1920×1080). iPhone рисует карту под этот размер, поэтому изменение применится при следующем подключении.</string>
+    <string name="settings_hud_window_description">Где на HUD стоит маленькая карта и какого она размера, в пикселях второго экрана (1920×1080). Открытая карта переезжает сразу. iPhone рисует карту под размер, который был при подключении, поэтому после смены размера картинка вписывается в окно, а заполняет его чётко после следующего подключения.</string>
     <string name="settings_hud_window_x">От левого края</string>
     <string name="settings_hud_window_y">От верхнего края</string>
     <string name="settings_hud_window_width">Ширина</string>
@@ -773,7 +771,7 @@
     <string name="settings_hud_window_pixels">%1$d пикс.</string>
     <string name="settings_hud_window_reset">Сбросить окно HUD</string>
     <string name="settings_hud_map_auto_description">Сама открывает маленькую карту CarPlay на HUD, когда iPhone начинает вести по маршруту, и закрывает в конце. По умолчанию выключено: тогда карта открывается и закрывается кнопкой (кнопка SRC в MConfig+: действие 38 или свой интент com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE для com.shihab.diplay); при включённой галочке кнопка имеет приоритет над маршрутом до следующего маршрута. Применяется сразу.</string>
-    <string name="settings_hud_map_mode">Карта на HUD вместо приборки (экспериментально)</string>
+    <string name="settings_hud_map_mode">Карта на HUD вместо приборки</string>
     <string name="settings_hud_map_mode_description">Кнопка SRC (MConfig+, действие 38) открывает карту CarPlay на HUD, в маленьком окне, а не на всю приборку. По умолчанию выключено: карта открывается на приборке. Применяется при следующем подключении.</string>
     <string name="settings_head_unit_adb_title">Доступ ADB</string>
     <string name="settings_head_unit_adb_description">Если включён ADB по сети, DiPlay сам настраивает свои разрешения: доступ к iPhone по USB, доступ к статистике использования, показ поверх других приложений, паузу поиска Wi-Fi во время беспроводного CarPlay и тихие обновления. Сам CarPlay работает и без ADB.</string>
@@ -923,4 +921,12 @@
     <string name="settings_wireless_help_still_fails">CarPlay всё равно не появляется? На iPhone откройте Настройки → Основные → CarPlay, забудьте эту машину и подключитесь снова. Если не помогло, сохраните диагностический отчёт.</string>
     <string name="settings_other_sound_as_music">Прочий звук iPhone как музыка</string>
     <string name="settings_other_sound_as_music_description">CarPlay отдаёт музыку, звонки, Siri и подсказки навигации отдельными потоками. Прочий звук идёт своим потоком (в CarPlay он называется «compatibility»), например от приложений, которые не сообщают, что играют. Выключено (по умолчанию): DiPlay играет такой звук как подсказку навигации — в канале подсказок, поверх музыки. Включено: как музыку — в канале музыки, с её буфером и громкостью. Попробуйте, если такой звук слишком тихий, обрывается или идёт не из тех динамиков. Применяется при следующем подключении.</string>
+    <string name="settings_turn_hints">Подсказки поворотов на приборке и HUD</string>
+    <string name="settings_turn_hints_auto">Авто</string>
+    <string name="settings_turn_hints_always">Всегда</string>
+    <string name="settings_turn_hints_off">Выкл</string>
+    <string name="settings_turn_hints_description">DiPlay передаёт повороты маршрута CarPlay в MConfig+, mSpeed, mHUD и «Заставку». «Авто»: пока Яндекс Навигатор ведёт свой маршрут, DiPlay молчит, чтобы на HUD не сменяли друг друга два навигатора; через 2,5 минуты после последней подсказки Яндекса DiPlay снова передаёт повороты. Что Яндекс ведёт маршрут, DiPlay видит по тем же подсказкам, которые от него получает MConfig+. «Всегда»: передаёт и при работающем Яндексе. «Выкл»: не передаёт.</string>
+    <string name="settings_cluster_map_howto">Как открыть карту на приборке</string>
+    <string name="settings_cluster_map_howto_try">Открыть или закрыть сейчас</string>
+    <string name="settings_cluster_map_howto_message">Карту на приборке (а в режиме HUD — на лобовом стекле) открывает и закрывает кнопка руля, которую назначают в MConfig+ (48.3 или новее).\n\nВ MConfig+:\n1. Слева «Кнопки», вверху вкладка «SRC / WeChat».\n2. Включите «Включить».\n3. Выберите нажатие: «1X», «2X», «3X» или «Длинный».\n4. В списке ниже выберите «Карта на приборке/HUD (Android Auto / CarPlay)».\nЧтобы SRC не переключал заодно источник звука, включите «Отключить действие по умолчанию».\n\nЭта кнопка отправляет DiPlay %1$s, а при следующем нажатии %2$s.\n\nДругой способ — действие «Отправить намерение (broadcast)».\nBroadcast: %3$s\nПриложение: %4$s\nКаждое нажатие открывает или закрывает карту.\n\nКарта открывается, только когда CarPlay подключён. Кнопка ниже проверяет это сейчас.</string>
 </resources>

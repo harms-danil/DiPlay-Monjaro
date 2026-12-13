@@ -33,7 +33,7 @@ object SettingsBackupCodec {
         "ambient_delay_seconds",
         "speech_without_8_16_khz", "call_echo_cancellation", "call_voice_filter",
         "call_speakerphone",
-        "smooth_video", "direct_video_output", "low_latency_decoder", "mtk_decoder_tuning", "fps_counter",
+        "direct_video_output", "low_latency_decoder", "mtk_decoder_tuning", "fps_counter",
         "center_map_overlay", "center_map_auto_hide",
         "center_map_follows_dashboard", "settings_gesture_fingers", "display_width_physical_mm",
         "display_physical_size_basis", "right_hand_drive", "hide_top_bar", "hide_bottom_bar",
@@ -66,6 +66,7 @@ object SettingsBackupCodec {
         // has no type to compare with, so the type is declared here.
         "carplay_picture" to Policy.Allow(PICTURE_KEYS, types = PICTURE_KEYS.associateWith { KeyType.INT }),
         "diplay_car_hotspot" to Policy.Allow(CAR_HOTSPOT_KEYS, types = CAR_HOTSPOT_KEYS.associateWith { KeyType.BOOLEAN }),
+        "diplay_turn_hints" to Policy.Allow(setOf("mode")),
     )
 
     private enum class KeyType { BOOLEAN, INT }

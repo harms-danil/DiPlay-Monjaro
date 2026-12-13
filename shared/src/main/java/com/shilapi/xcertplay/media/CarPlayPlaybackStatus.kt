@@ -19,7 +19,7 @@ data class CarPlayNowPlaying(
 /**
  * Retains NowPlayingUpdate (0x5001) fields requested by [Iap2ControlMessages]. Updates carry only
  * what changed, so an omitted field preserves its previous value while a present empty string
- * clears it.
+ * clears it, except an empty title for the same track ([keepsTitle]).
  */
 class CarPlayPlaybackStatus {
     @Volatile var nowPlaying = CarPlayNowPlaying()
@@ -34,7 +34,7 @@ class CarPlayPlaybackStatus {
         val media = runCatching { body.optionalGroup(MEDIA_ITEM) }.getOrNull()
         val playback = runCatching { body.optionalGroup(PLAYBACK) }.getOrNull()
         val previous = nowPlaying
-        val next = previous.copy(
+        val updated = previous.copy(
             title = media.updatedString(TITLE, previous.title),
             album = media.updatedString(ALBUM, previous.album),
             artist = media.updatedString(ARTIST, previous.artist),
@@ -44,6 +44,7 @@ class CarPlayPlaybackStatus {
             elapsedMillis = playback.updatedU32(ELAPSED, previous.elapsedMillis),
             playing = playback.updatedStatus(previous.playing),
         )
+        val next = if (keepsTitle(previous, updated)) updated.copy(title = previous.title) else updated
         if (next == previous) return null
         nowPlaying = next
         return next
@@ -92,6 +93,20 @@ class CarPlayPlaybackStatus {
 
     companion object {
         const val NOW_PLAYING_UPDATE = 0x5001
+
+        /**
+         * Whether [next], which lost its title, still describes [previous]'s track, so the title stays. The car's
+         * screensaver showed a cover with no title (2026-12-13 Monjaro). DiPlay does not subscribe to the item's
+         * persistent identifier, so the track is told by what it does get: the same known duration, artist and
+         * album. A track change brings a new title or a new duration; when the iPhone empties every field, the
+         * artist and album go too, and the title clears with them. A track with neither artist nor album cannot
+         * tell that clear from a glitch, so its title clears as before.
+         */
+        internal fun keepsTitle(previous: CarPlayNowPlaying, next: CarPlayNowPlaying): Boolean =
+            next.title == null && previous.title != null && (previous.artist != null || previous.album != null) &&
+                next.durationMillis != null &&
+                next.durationMillis == previous.durationMillis && next.artist == previous.artist &&
+                next.album == previous.album
         private const val MEDIA_ITEM = 0
         private const val PLAYBACK = 1
 

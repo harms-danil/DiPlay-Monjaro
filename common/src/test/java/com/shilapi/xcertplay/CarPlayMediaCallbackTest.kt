@@ -94,6 +94,21 @@ class CarPlayMediaCallbackTest {
         assertEquals(artwork, metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON))
     }
 
+    // 2026-12-13 Monjaro: the car's screensaver showed the placeholder cover with no title.
+    @Test
+    fun noTitleMeansNoMetadataAndNoArtLoaded() {
+        var artLoaded = false
+        val art = { artLoaded = true; Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) }
+
+        assertNull(CarPlayMediaKeys.sessionMetadata(CarPlayNowPlaying(), art))
+        assertNull(CarPlayMediaKeys.sessionMetadata(CarPlayNowPlaying(artist = "Fleetwood Mac", durationMillis = 1), art))
+        assertEquals(false, artLoaded)
+
+        val metadata = CarPlayMediaKeys.sessionMetadata(CarPlayNowPlaying(title = "Dreams"), art)
+        assertEquals("Dreams", metadata?.getString(MediaMetadata.METADATA_KEY_TITLE))
+        assertEquals(true, artLoaded)
+    }
+
     @Test
     fun aPendingArtworkTransferKeepsThePreviousArt() {
         val previous = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.hardware.display.DisplayManager
@@ -115,6 +116,12 @@ internal object GeelyClusterMap {
     private const val HUD_RETRY_MILLIS = 30_000L
     /** MConfig+ adds its HUD window again 300 ms after HUD_SHOWN; ours go over it after that. */
     private const val HUD_RAISE_DELAY_MILLIS = 800L
+    /**
+     * A HUD window that a reconnect closed opens again when the next session's stream starts within this time.
+     * Without it the window stayed closed after every "Reconnect now" (Monjaro, 2026-12-13, 17:05 and 17:07)
+     * until SRC was pressed again, and the picture seemed lost.
+     */
+    private const val HUD_REOPEN_MILLIS = 120_000L
     /** Set while DiPlay holds the cluster in map mode, so a killed process is undone at the next start. */
     private const val KEY_HELD = "dim_held"
     /** ECARX names every extra display "HDMI", so the canvas that reaches the cluster is found by id. */
@@ -154,6 +161,8 @@ internal object GeelyClusterMap {
     private var ownSwitchAt = 0L // main thread, elapsedRealtime of DiPlay's last DIM switch
     private var ownsDim = false // main thread: DiPlay switched the cluster to map mode for this window
     private var hudAnnounced = false // main thread: HUD_SHOWN was sent for the open HUD window
+    /** elapsedRealtime until which a HUD window closed by a reconnect opens again; 0 for none. */
+    @Volatile private var reopenHudUntil = 0L
 
     /**
      * The map window on the cluster canvas, by default all of it. Width and height are multiples of 8,
@@ -273,7 +282,8 @@ internal object GeelyClusterMap {
         NavigationOutputs.clusterUiFilter = { requested -> requested && wanted }
         CarPlayGlance.addConnectionListener { next -> main.post { onConnected(next) } }
         MapMirrors.addStreamListener { active ->
-            if (active && !wanted) control(false)
+            if (active && reopenHudUntil != 0L) main.post { reopenHud() }
+            else if (active && !wanted) control(false)
             testPattern?.visibility = if (active) View.GONE else View.VISIBLE
         }
         val receiver = object : BroadcastReceiver() {
@@ -349,7 +359,10 @@ internal object GeelyClusterMap {
         val next = clampHudRect(intent.getIntExtra("x", old.x), intent.getIntExtra("y", old.y),
             intent.getIntExtra("w", old.width), intent.getIntExtra("h", old.height))
         val on = if (intent.hasExtra("on")) intent.getBooleanExtra("on", true) else hudMode(app)
-        if (on != hudMode(app)) ExperimentLog.toggled(app, ExperimentKeys.HUD_MAP, on, reason = "intent")
+        // A setting since 1.4.0, logged as Settings logs its switches.
+        if (on != hudMode(app)) {
+            SessionLogLines.append(app, "Setting ${ExperimentKeys.HUD_MAP}: ${if (on) "off → on" else "on → off"} (intent)")
+        }
         val stream = hudStream(app)
         val content = when (intent.getStringExtra("content")?.lowercase()) {
             "map" -> CarPlayClusterDisplay.Content.MAP
@@ -368,7 +381,9 @@ internal object GeelyClusterMap {
         // Without a session nothing latches the mode, so the emulator takes it at once while no window is open:
         // otherwise LAYOUT would stay ignored after the HUD mode is turned off, until a window opens again.
         if (EmulatorCluster.active() && !connected && root == null) activeHud = on
-        Log.i(TAG, "HUD map mode ${if (on) "on" else "off"}, window $old -> $next; it applies at the next connection")
+        if (on && activeHud) applyHudRect()
+        Log.i(TAG, "HUD map mode ${if (on) "on" else "off"}, window $old -> $next; an open window follows, " +
+            "the stream at the next connection")
     }
 
     /** Closes the window when the cluster left map mode without DiPlay asking for it. */
@@ -496,8 +511,63 @@ internal object GeelyClusterMap {
         }
         val shown = wanted
         wanted = false
+        reopenHudUntil = if (shown && activeHud) SystemClock.elapsedRealtime() + HUD_REOPEN_MILLIS else 0L
         close()
         if (shown && !activeHud) send(ACTION_END)
+    }
+
+    /** Main thread, when the stream starts: opens the HUD window again that the last disconnect closed. */
+    private fun reopenHud() {
+        val until = reopenHudUntil
+        reopenHudUntil = 0L
+        if (wanted) return
+        val skipped = when {
+            !connected -> "CarPlay is not connected"
+            !activeHud -> "HUD mode is off"
+            !mapEnabled -> "the map is off"
+            SystemClock.elapsedRealtime() > until -> "the reconnect took over ${HUD_REOPEN_MILLIS / 1000} s"
+            else -> null
+        }
+        if (skipped != null) {
+            experimentDetail("HUD window not opened again: $skipped")
+            control(false)
+            return
+        }
+        wanted = true
+        if (show()) experimentDetail("HUD window opened again after the reconnect") else {
+            wanted = false
+            control(false)
+        }
+    }
+
+    /**
+     * Settings moved or resized the HUD window: an open one follows at once. The stream keeps the shape it was
+     * asked for at the connection, so the picture is fitted into the new window without stretching; a
+     * stream of the new shape, and so a sharper picture, comes with the next connection.
+     */
+    fun applyHudRect() {
+        main.post {
+            val app = context ?: return@post
+            val frame = root ?: return@post
+            val manager = window ?: return@post
+            if (!activeHud) return@post
+            val rect = hudRect(app)
+            runCatching { manager.updateViewLayout(frame, windowParams(rect.x, rect.y, rect.width, rect.height, touchable = false)) }
+                .onSuccess {
+                    testPattern?.moveTo(rect.x, rect.y)
+                    Log.i(TAG, "HUD map window moved to $rect while open")
+                    experimentDetail("window ${rect.width}x${rect.height} at ${rect.x},${rect.y} applied while open")
+                }
+                .onFailure { Log.w(TAG, "HUD map window could not follow the new place", it) }
+        }
+    }
+
+    /** Fits the stream into the HUD window, keeping the stream's shape. Main thread. */
+    private fun fitHudTexture(view: TextureView, width: Int, height: Int) {
+        // The shape the stream was asked for, set from the controller's own display config: Settings may have
+        // resized the window between that request and the connection (2026-12-14 review).
+        val (scaleX, scaleY) = hudFitScale(width, height, (MapMirrors.streamAspect * 1000).toInt(), 1000)
+        view.setTransform(Matrix().apply { setScale(scaleX, scaleY, width / 2f, height / 2f) })
     }
 
     /** Opens the window and answers MConfig+; false when it could not be opened. */
@@ -509,7 +579,8 @@ internal object GeelyClusterMap {
             val displayContext = target.context
             val manager = target.manager
             val frame = FrameLayout(displayContext).apply { setBackgroundColor(Color.BLACK) }
-            frame.addView(TextureView(displayContext).apply { surfaceTextureListener = MirrorSurface() },
+            val texture = TextureView(displayContext).apply { surfaceTextureListener = MirrorSurface() }
+            frame.addView(texture,
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             if (EmulatorCluster.active()) {
                 val place = if (activeHud) hudRect(app).let { it.x to it.y } else layout(app).let { it.x to it.y }
@@ -522,6 +593,9 @@ internal object GeelyClusterMap {
             }
             if (activeHud) {
                 val rect = hudRect(app)
+                texture.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
+                    fitHudTexture(view as TextureView, right - left, bottom - top)
+                }
                 // During a call two lines cover the small map: the name, then the state or time.
                 hudCall = HudCallPlate(displayContext, rect.height).also { frame.addView(it,
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
@@ -781,6 +855,17 @@ internal fun clampHudRect(x: Int, y: Int, width: Int, height: Int): HudRect {
  */
 internal fun hudStreamFactor(requested: Int, width: Int, height: Int): Int =
     minOf(requested, DISPLAY_WIDTH / width.coerceAtLeast(1), DISPLAY_HEIGHT / height.coerceAtLeast(1)).coerceAtLeast(1)
+
+/**
+ * The scale for a [streamWidth]×[streamHeight] picture in a [width]×[height] view: the whole picture, centered,
+ * its shape kept, black at the sides or at top and bottom. 1, 1 when the shapes match.
+ */
+internal fun hudFitScale(width: Int, height: Int, streamWidth: Int, streamHeight: Int): Pair<Float, Float> {
+    if (width <= 0 || height <= 0 || streamWidth <= 0 || streamHeight <= 0) return 1f to 1f
+    val view = width.toFloat() / height
+    val stream = streamWidth.toFloat() / streamHeight
+    return if (stream > view) 1f to view / stream else stream / view to 1f
+}
 
 /** MConfig+ names its versions "48.2", "48.3", "49"; its versionCode is always 1. */
 internal fun mconfigVersionAtLeast(versionName: String?, major: Int, minor: Int): Boolean {

@@ -49,7 +49,7 @@ class ClusterSettingsConsentTest {
         activity.setup().visible()
         ReflectionHelpers.setField(screen, "setupError", null)
         ReflectionHelpers.setField(screen, "page", "settings")
-        ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
+        ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.NAVIGATION)
         AirPlayPersistence.saveWirelessEnabled(screen, false)
         session = mock(CarPlayController::class.java)
         CarPlayBackgroundSession.store(session, mock(AndroidMediaSink::class.java), 800, 480,
@@ -75,14 +75,14 @@ class ClusterSettingsConsentTest {
     @Test fun cancellingClusterMapByBackRestoresTheSavedSwitchWithoutReleasingOutput() {
         AirPlayPersistence.saveClusterMapEnabled(screen, true)
         render()
-        setting(R.string.carplay_map_on_instrument_cluster_experimental).performClick()
+        setting(R.string.carplay_map_on_instrument_cluster).performClick()
         assertTrue(AirPlayPersistence.loadClusterMapEnabled(screen))
         assertCurrentSessionUnchanged()
 
         dialog().cancel() // The same onCancel path used by Back and an outside tap.
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertTrue(setting(R.string.carplay_map_on_instrument_cluster_experimental).isChecked)
+        assertTrue(setting(R.string.carplay_map_on_instrument_cluster).isChecked)
         assertTrue(AirPlayPersistence.loadClusterMapEnabled(screen))
         assertCurrentSessionUnchanged()
     }
@@ -90,7 +90,7 @@ class ClusterSettingsConsentTest {
     @Test fun applyingClusterMapOffReconnectsOnlyAfterConsent() {
         AirPlayPersistence.saveClusterMapEnabled(screen, true)
         render()
-        setting(R.string.carplay_map_on_instrument_cluster_experimental).performClick()
+        setting(R.string.carplay_map_on_instrument_cluster).performClick()
         assertTrue(AirPlayPersistence.loadClusterMapEnabled(screen))
         assertCurrentSessionUnchanged()
 

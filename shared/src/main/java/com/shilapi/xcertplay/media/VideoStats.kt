@@ -19,8 +19,6 @@ internal class VideoStats(
     private var maxTouchLatencyNs = 0L
     private val decodeMicros = IntArray(1024)
     private var decodeSamples = 0
-    private var late = 0
-    private var pacingDelayNanos = 0L
 
     @Synchronized fun onReceived(size: Int) {
         val now = nanoTime()
@@ -47,18 +45,11 @@ internal class VideoStats(
         if (decodeSamples < decodeMicros.size) decodeMicros[decodeSamples++] = (ns / 1000).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     }
 
-    /** A paced frame left the decoder after its display time and was shown at once. */
-    @Synchronized fun onLate() { late++ }
-
-    /** Smooth video's current display delay ([PacingDelay]). */
-    @Synchronized fun onPacingDelay(ns: Long) { pacingDelayNanos = ns }
-
     private fun decodeSummary(): String {
         if (decodeSamples == 0) return ""
         val sorted = decodeMicros.copyOf(decodeSamples).also { it.sort() }
         fun percentileMs(p: Int) = sorted[(decodeSamples - 1) * p / 100] / 1000
-        val delay = if (pacingDelayNanos > 0) " delay=%dms".format(pacingDelayNanos / 1_000_000) else ""
-        return " decode p50=%dms p90=%dms late=%d".format(percentileMs(50), percentileMs(90), late) + delay
+        return " decode p50=%dms p90=%dms".format(percentileMs(50), percentileMs(90))
     }
 
     @Synchronized fun logIfDue(): String? {
@@ -79,7 +70,7 @@ internal class VideoStats(
         windowStartNs = now
         received = 0; rendered = 0; recoveries = 0; bytes = 0; maxArrivalGapNs = 0
         touchSamples = 0; touchLatencySumNs = 0; maxTouchLatencyNs = 0
-        decodeSamples = 0; late = 0
+        decodeSamples = 0
         return line
     }
 

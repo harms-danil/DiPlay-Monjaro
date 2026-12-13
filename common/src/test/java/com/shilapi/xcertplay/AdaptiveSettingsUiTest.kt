@@ -812,6 +812,7 @@ class AdaptiveSettingsUiTest {
         val display = visibleIn(R.string.settings_display)
         val audio = visibleIn(R.string.audio)
         val vehicle = visibleIn(R.string.settings_vehicle)
+        val navigation = visibleIn(R.string.settings_navigation)
         val experiments = visibleIn(R.string.settings_experiments)
         val connection = visibleIn(R.string.connection)
 
@@ -826,21 +827,27 @@ class AdaptiveSettingsUiTest {
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wireless)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_music_buffer_wired)) })
         // Experiments live on their own page and nowhere else.
-        listOf(R.string.main_buffered_audio, R.string.smooth_video,
-            R.string.settings_direct_video_output, R.string.settings_low_latency_decoder, R.string.call_echo_cancellation,
+        listOf(R.string.call_echo_cancellation,
             R.string.call_voice_filter, R.string.settings_disable_media_key_audio_focus, R.string.settings_navigation_wheel_volume,
-            R.string.settings_external_controller, R.string.carplay_map_on_instrument_cluster_experimental,
-            R.string.boot_start_repair).forEach {
+            R.string.settings_external_controller, R.string.boot_start_repair).forEach {
             assertTrue(text(it), text(it) in experiments)
-            listOf(display, audio, vehicle, connection).forEach { page -> assertFalse(text(it), text(it) in page) }
+            listOf(display, audio, vehicle, navigation, connection).forEach { page -> assertFalse(text(it), text(it) in page) }
         }
-        // Rarely changed but not experimental: on the page of the driver's goal, and only there.
+        // Rarely changed but not experimental: on the page of the driver's goal, and only there. The video
+        // settings, buffered music and the dashboard map left Experiments in 1.4.0.
         mapOf(R.string.split_screen_areas to display, R.string.contrib_audio_home_toggle_audio_focus to audio,
-            R.string.bt_suspend_during_carplay to vehicle).forEach { (id, home) ->
+            R.string.bt_suspend_during_carplay to vehicle,
+            R.string.settings_direct_video_output to display, R.string.settings_low_latency_decoder to display,
+            R.string.main_buffered_audio to audio, R.string.carplay_map_on_instrument_cluster to navigation,
+        ).forEach { (id, home) ->
             assertTrue(text(id), text(id) in home)
-            listOf(display, audio, vehicle, connection, experiments).filter { it !== home }
+            listOf(display, audio, vehicle, navigation, connection, experiments).filter { it !== home }
                 .forEach { page -> assertFalse(text(id), text(id) in page) }
         }
+        // Next to the decoder setting they tune, and to the music buffer.
+        assertTrue(display.indexOf(text(R.string.settings_direct_video_output)) > display.indexOf(text(R.string.efficient_video)))
+        assertTrue(audio.indexOf(text(R.string.main_buffered_audio)) >
+            audio.indexOfFirst { it.startsWith(text(R.string.settings_music_buffer_wired)) })
         assertTrue(text(R.string.right_hand_drive) in vehicle)
         assertTrue(vehicle.any { it.startsWith(text(R.string.settings_car_make_title) + " · ") })
         assertTrue(text(R.string.car_button_in_carplay) in vehicle)
@@ -855,7 +862,7 @@ class AdaptiveSettingsUiTest {
         }
     }
 
-    @Test fun theHudMapIsAnExperimentBesideTheDashboardMap() {
+    @Test fun theDashboardAndHudMapsAreNavigationSettingsAndTheirExperimentsFollowTheMap() {
         // Robolectric has no display 2: claim the Geely map can open, as on a Monjaro.
         ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
         try {
@@ -867,30 +874,43 @@ class AdaptiveSettingsUiTest {
                 ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
                 return texts(screen).map { it.text.toString() }.toList()
             }
+            val map = screen.getString(R.string.carplay_map_on_instrument_cluster)
             val hud = screen.getString(R.string.settings_hud_map_mode)
             val auto = screen.getString(R.string.settings_hud_map_auto)
-            val experiments = page(SettingsCategory.EXPERIMENTS)
-            // Right under the dashboard map's row (its title and description), before the cluster music.
-            val map = experiments.indexOf(screen.getString(R.string.carplay_map_on_instrument_cluster_experimental))
-            assertTrue(experiments.toString(), map >= 0 && experiments.indexOf(hud) in map + 1..map + 3)
-            assertTrue(experiments.indexOf(hud) < experiments.indexOf(screen.getString(R.string.settings_cluster_music)))
-            assertFalse(auto in experiments)
-            SettingsCategory.entries.filter { it != SettingsCategory.EXPERIMENTS }.forEach {
-                assertFalse(it.name, hud in page(it))
+            val music = screen.getString(R.string.settings_cluster_music)
+            val navigation = page(SettingsCategory.NAVIGATION)
+            // Right under the dashboard map's row (its title, description and "i") and the how-to button, in its own
+            // card after Location.
+            val mapRow = navigation.indexOf(map)
+            assertTrue(navigation.toString(), mapRow >= 0 && navigation.indexOf(hud) in mapRow + 1..mapRow + 4)
+            assertTrue(navigation.indexOf(screen.getString(R.string.settings_dashboard_map_card)) in 0 until mapRow)
+            assertFalse(auto in navigation)
+            assertFalse("Cluster music stays an experiment", music in navigation)
+            SettingsCategory.entries.filter { it != SettingsCategory.NAVIGATION }.forEach {
+                val texts = page(it)
+                assertFalse(it.name, hud in texts)
+                assertFalse(it.name, map in texts)
             }
-            assertTrue(Experiments.shown(context, CarMake.GEELY).any { it.key == ExperimentKeys.HUD_MAP })
+            assertFalse(Experiments.all.any { it.key == ExperimentKeys.HUD_MAP || it.key == ExperimentKeys.CLUSTER_MAP })
+            // The experiments that build on the map stay on their page while it is on.
+            assertTrue(music in page(SettingsCategory.EXPERIMENTS))
 
-            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.NAVIGATION)
             ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+            SessionLogLines.sink = null
             descendants(screen.window.decorView).filterIsInstance<Switch>().single { it.contentDescription == hud }.performClick()
             assertTrue(GeelyClusterMap.hudMode(context))
-            assertTrue(auto in page(SettingsCategory.EXPERIMENTS))
-            assertTrue(Experiments.enabled(context, CarMake.GEELY).any { it.key == ExperimentKeys.HUD_MAP })
+            assertTrue(auto in page(SettingsCategory.NAVIGATION))
+            assertNull("A setting has no experiment change time", ExperimentLog.changedAt(context, ExperimentKeys.HUD_MAP))
+            SessionLogLines.awaitIdle()
+            val log = java.io.File(context.filesDir, "logs/diplay.log").readText()
+            assertTrue(log, log.contains("Setting hud_map: off → on"))
 
-            // Without the dashboard map the HUD has no window to take: neither the page nor the count shows it.
+            // Without the dashboard map the HUD has no window to take, and the map's experiments go too.
             AirPlayPersistence.saveClusterMapEnabled(context, false)
-            assertFalse(hud in page(SettingsCategory.EXPERIMENTS))
-            assertFalse(Experiments.enabled(context, CarMake.GEELY).any { it.key == ExperimentKeys.HUD_MAP })
+            assertFalse(hud in page(SettingsCategory.NAVIGATION))
+            assertTrue(map in page(SettingsCategory.NAVIGATION))
+            assertFalse(music in page(SettingsCategory.EXPERIMENTS))
         } finally {
             ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
         }
@@ -949,7 +969,7 @@ class AdaptiveSettingsUiTest {
         assertNull(row(none))
         none.finish()
 
-        AirPlayPersistence.saveSmoothVideo(context, true)
+        AirPlayPersistence.saveCallEchoCancellation(context, true)
         AirPlayPersistence.saveCallVoiceFilter(context, true)
         val screen = openSettings()
         val on = Experiments.enabled(screen, CarMake.current(screen)).size
@@ -965,7 +985,7 @@ class AdaptiveSettingsUiTest {
     @Config(qualifiers = "en-w1000dp-h700dp")
     fun theExperimentsPageCountsWhatIsOnAndTurnsItAllOff() {
         SessionLogLines.sink = null
-        AirPlayPersistence.saveSmoothVideo(context, true)
+        AirPlayPersistence.saveCallEchoCancellation(context, true)
         AirPlayPersistence.saveCallVoiceFilter(context, true)
         val screen = openSettings()
         fun badge() = descendants(screen.window.decorView).filterIsInstance<TextView>()
@@ -979,19 +999,19 @@ class AdaptiveSettingsUiTest {
 
         texts(screen).single { it.text == screen.getString(R.string.settings_experiments_turn_off_all) }.performClick()
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
-        assertTrue(shadowOf(dialog).message.contains(screen.getString(R.string.smooth_video)))
+        assertTrue(shadowOf(dialog).message.contains(screen.getString(R.string.call_echo_cancellation)))
         dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(android.os.Looper.getMainLooper()).idle()
 
-        assertFalse(AirPlayPersistence.loadSmoothVideo(context))
+        assertFalse(AirPlayPersistence.loadCallEchoCancellation(context))
         assertFalse(AirPlayPersistence.loadCallVoiceFilter(context))
         assertEquals(emptyList<Experiment>(), Experiments.enabled(screen, CarMake.current(screen)))
         assertNull(badge())
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_experiments_enabled, 0) })
-        assertTrue(ExperimentLog.changedAt(context, ExperimentKeys.SMOOTH_VIDEO) != null)
+        assertTrue(ExperimentLog.changedAt(context, ExperimentKeys.ECHO_CANCELLATION) != null)
         SessionLogLines.awaitIdle()
         val log = java.io.File(context.filesDir, "logs/diplay.log").readText()
-        assertTrue(log, log.contains("exp smooth_video: on → off (turn off all)"))
+        assertTrue(log, log.contains("exp echo_cancellation: on → off (turn off all)"))
     }
 
     @Test

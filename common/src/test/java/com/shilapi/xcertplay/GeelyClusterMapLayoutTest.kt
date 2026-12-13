@@ -53,3 +53,27 @@ class GeelyClusterMapLayoutTest {
         assertEquals(ClusterMapRequest.ALLOWED, clusterMapRequest(connected = true, mapEnabled = true))
     }
 }
+
+class HudFitScaleTest {
+    @Test fun theSameShapeFillsTheWindow() {
+        assertEquals(1f to 1f, hudFitScale(192, 96, 768, 384))
+    }
+
+    @Test fun aWiderWindowKeepsTheStreamShapeWithBlackAtTheSides() {
+        // 192x96 at the connection, then 248x96 in Settings: the map is not stretched.
+        val (x, y) = hudFitScale(248, 96, 768, 384)
+        assertEquals(192f / 248f, x, 0.001f)
+        assertEquals(1f, y, 0.001f)
+    }
+
+    @Test fun aTallerWindowKeepsTheStreamShapeWithBlackAboveAndBelow() {
+        val (x, y) = hudFitScale(192, 192, 768, 384)
+        assertEquals(1f, x, 0.001f)
+        assertEquals(0.5f, y, 0.001f)
+    }
+
+    @Test fun anEmptySizeLeavesThePictureAsItIs() {
+        assertEquals(1f to 1f, hudFitScale(0, 96, 768, 384))
+        assertEquals(1f to 1f, hudFitScale(192, 96, 0, 0))
+    }
+}

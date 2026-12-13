@@ -45,9 +45,18 @@ class AudioBufferProgressTest {
         assertFalse(buffer.shouldRebuffer(true, true, true, false, 1900, 600))
     }
 
-    @Test fun doesNotAddRebufferDelayToCallsOrSpeech() {
+    @Test fun doesNotAddRebufferDelayWhereTheStreamDoesNotRebuffer() {
         val buffer = AudioBufferProgress(2)
         assertFalse(buffer.shouldRebuffer(false, true, true, true, 0, 600))
+    }
+
+    @Test fun musicAndAWifiCallFillUpAgainButSiriAndAUsbCallDoNot() {
+        assertTrue(AudioBufferProgress.rebuffersAfterStarving(AudioChannel.MEDIA, 0))
+        assertTrue(AudioBufferProgress.rebuffersAfterStarving(AudioChannel.PHONE, MediaAudioBuffer.WIRELESS_CALL_MILLIS))
+        assertFalse(AudioBufferProgress.rebuffersAfterStarving(AudioChannel.PHONE, 0))
+        assertFalse(AudioBufferProgress.rebuffersAfterStarving(AudioChannel.ASSISTANT, 120))
+        assertFalse(AudioBufferProgress.rebuffersAfterStarving(AudioChannel.NAVIGATION, 120))
+        assertFalse(AudioBufferProgress.rebuffersAfterStarving(null, 120))
     }
 
     @Test fun unsignedPlaybackHeadWrapKeepsQueuedAudio() {

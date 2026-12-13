@@ -12,7 +12,8 @@ class SetupGuideTest {
         val features = SetupGuide.features()
         assertEquals(listOf(Feature.AUTO_CONNECT, Feature.LOCATION, Feature.CLUSTER_MAP), features.map { it.feature })
         assertTrue(features.none { it.needsAdb })
-        assertEquals(Status.EXPERIMENTAL, features.single { it.feature == Feature.CLUSTER_MAP }.status)
+        // A plain setting since 1.4.0: no "Experimental" badge.
+        assertEquals(null, features.single { it.feature == Feature.CLUSTER_MAP }.status)
     }
 
     @Test fun guideOpensByItselfOnlyOnAFreshSetup() {
@@ -52,6 +53,8 @@ class SetupGuideTest {
         assertEquals(listOf(Feature.AUTO_CONNECT, Feature.LOCATION, Feature.CLUSTER_MAP, Feature.GEELY_HUD_MAP),
             withMap.map { it.feature })
         assertTrue(withMap.none { it.needsAdb })
-        assertEquals(Status.EXPERIMENTAL, withMap.single { it.feature == Feature.GEELY_HUD_MAP }.status)
+        assertEquals(null, withMap.single { it.feature == Feature.GEELY_HUD_MAP }.status)
+        assertEquals(null, withMap.single { it.feature == Feature.CLUSTER_MAP }.status)
+        assertEquals(Status.TESTED, withMap.single { it.feature == Feature.LOCATION }.status)
     }
 }

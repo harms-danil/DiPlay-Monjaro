@@ -22,6 +22,7 @@ import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.compat.AudioFocusRequestCompat
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.media.CarPlayNowPlaying
+import com.shilapi.xcertplay.media.OtherMediaSessions
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import java.util.concurrent.Executors
 import java.util.concurrent.Executor
@@ -70,6 +71,8 @@ internal object CarPlayMediaKeys {
     private var artwork: Bitmap? = null
     private val artworkCache = LinkedHashMap<Int, Bitmap?>()
     private var placeholder: Bitmap? = null
+    /** Whether the session shows a track now; it is cleared only after it showed one. */
+    private var metadataShown = false
 
     @Synchronized
     fun attach(context: Context, next: CarPlayController) {
@@ -79,6 +82,9 @@ internal object CarPlayMediaKeys {
         }
         appContext = context.applicationContext
         controller = next
+        // The sink's focus decisions read the other media sessions the way the pause witness does.
+        val app = context.applicationContext ?: context
+        OtherMediaSessions.reader = { MediaPauseWitness.readSessions(app) }
         GeelyWheelKeys.start(context)
         GeelyVolumeKnob.start(context, next)
         CarPhoneAudioWatch.start(context, next)
@@ -106,17 +112,16 @@ internal object CarPlayMediaKeys {
 
     /** Called when CarPlay music starts or stops; may run on any thread. */
     fun onMediaAudioChanged(active: Boolean) {
-        mainHandler.post { synchronized(this) { updateLocked(active) } }
+        mainHandler.post {
+            val regainFor = synchronized(this) { if (updateLocked(active)) controller else null }
+            regainFor?.let { regainFocus(it, onIphonePlaybackResume = false) }
+        }
     }
 
     /** The iPhone started or stopped playing; may run on any thread. */
     private fun onIphonePlaying(expected: CarPlayController, playing: Boolean) {
         synchronized(this) { appContext }?.let { context -> MediaPauseWitness.onIphonePlaying(context, playing) }
-        if (playing) mainHandler.post {
-            synchronized(this) {
-                if (controller === expected) regainFocusLocked(onIphonePlaybackResume = true)
-            }
-        }
+        if (playing) mainHandler.post { regainFocus(expected, onIphonePlaybackResume = true) }
     }
 
     /** Publishes the iPhone's retained metadata through Android's system media session. */
@@ -149,7 +154,7 @@ internal object CarPlayMediaKeys {
                 // Republishing the metadata each time sent a copy of the artwork through system_server
                 // to every media listener, and on a DiLink 5.0 Tang that exhausted memory within
                 // minutes. The position goes in the playback state.
-                if (metadataChanged) session?.setMetadata(androidMetadata(update, shownArtworkLocked()))
+                if (metadataChanged) publishMetadataLocked()
                 publishPlaybackStateLocked()
             }
         }
@@ -184,8 +189,21 @@ internal object CarPlayMediaKeys {
             artwork = decoded
             ClusterMusicState.publish(nowPlaying, artwork)
             controller?.let(::updateInitialAlbumRecovery)
-            session?.setMetadata(androidMetadata(nowPlaying, shownArtworkLocked()))
+            publishMetadataLocked()
         }
+    }
+
+    /**
+     * The car's screensaver (dd.monjaro.screensaverHome) reads this session and showed cover art without a title:
+     * the session started before the iPhone named a track, and the placeholder art went out with no title. Nothing
+     * goes out until a title exists; a track that comes without one clears what an earlier track left.
+     */
+    private fun publishMetadataLocked() {
+        val active = session ?: return
+        val metadata = sessionMetadata(nowPlaying) { shownArtworkLocked() }
+        if (metadata == null && !metadataShown) return
+        active.setMetadata(metadata)
+        metadataShown = metadata != null
     }
 
     private fun hasCurrentAlbum(): Boolean =
@@ -260,12 +278,33 @@ internal object CarPlayMediaKeys {
     // would; only the start counts, so a car source picked while the iPhone plays on is not undone.
     private fun regainFocusLocked() = regainFocusLocked(onIphonePlaybackResume = false)
 
-    private fun regainFocusLocked(onIphonePlaybackResume: Boolean) {
-        val request = focusRequest ?: return
+    /**
+     * Regains focus for [expected] unless the session leaves it to the car's Bluetooth player. In the 2026-12-13
+     * Monjaro log this request took focus from the sink's own one right as the iPhone played (−1, −1, +1), and the
+     * car's Bluetooth player, losing focus, paused the iPhone. The sink is asked outside the media-key monitor:
+     * it reads the other media sessions (a binder call) and takes its own lock, and these owners must not nest.
+     */
+    private fun regainFocus(expected: CarPlayController, onIphonePlaybackResume: Boolean) {
+        if (!synchronized(this) { controller === expected && wantsFocusLocked(onIphonePlaybackResume) }) return
+        val background = CarPlayBackgroundSession.snapshot()
+        if (background?.controller === expected && !background.sink.mayTakeMediaFocus("media keys")) {
+            Log.i(TAG, "audio focus left to the car's Bluetooth player")
+            return
+        }
+        synchronized(this) { if (controller === expected) regainFocusLocked(onIphonePlaybackResume) }
+    }
+
+    private fun wantsFocusLocked(onIphonePlaybackResume: Boolean): Boolean {
+        if (focusRequest == null) return false
         // Do not compete with an ongoing call. Only a fresh iPhone play transition may
         // retry a transient loss for which the head unit never sent AUDIOFOCUS_GAIN.
-        if (transientFocusInterrupted && !onIphonePlaybackResume) return
-        if (focusHeld && !transientFocusInterrupted) return
+        if (transientFocusInterrupted && !onIphonePlaybackResume) return false
+        return !focusHeld || transientFocusInterrupted
+    }
+
+    private fun regainFocusLocked(onIphonePlaybackResume: Boolean) {
+        val request = focusRequest ?: return
+        if (!wantsFocusLocked(onIphonePlaybackResume)) return
         val audio = appContext?.getSystemService(AudioManager::class.java) ?: return
         focusHeld = request.request(audio) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         if (focusHeld) {
@@ -275,12 +314,17 @@ internal object CarPlayMediaKeys {
         Log.i(TAG, "audio focus regained=$focusHeld")
     }
 
-    private fun updateLocked(active: Boolean) {
-        val context = appContext ?: return
-        if (controller == null) return
+    /** True when the running session should take focus back; the caller does it outside the monitor. */
+    private fun updateLocked(active: Boolean): Boolean {
+        val context = appContext ?: return false
+        if (controller == null) return false
         mediaAudioActive = active
-        if (active && session == null) start(context) else if (active) regainFocusLocked()
+        val regain = if (active && session == null) {
+            start(context)
+            false
+        } else active
         publishPlaybackStateLocked()
+        return regain
     }
 
     private fun start(context: Context) {
@@ -318,9 +362,10 @@ internal object CarPlayMediaKeys {
         }
         session = MediaSession(context, "DiPlay CarPlay").apply {
             setCallback(callback, mainHandler)
-            setMetadata(androidMetadata(nowPlaying, shownArtworkLocked()))
             isActive = true
         }
+        metadataShown = false
+        publishMetadataLocked()
         Log.i(TAG, "media keys active focusDisabled=$focusDisabled focusGranted=$granted")
         WheelKeyLog.note("media keys active focusDisabled=$focusDisabled focusGranted=$granted")
     }
@@ -379,6 +424,7 @@ internal object CarPlayMediaKeys {
             it.release()
         }
         session = null
+        metadataShown = false
         mediaAudioActive = false
         nowPlaying = CarPlayNowPlaying()
         artwork = null
@@ -460,6 +506,10 @@ internal object CarPlayMediaKeys {
     /** Whether [next] changes what the media session's metadata shows; position and play state do not. */
     internal fun metadataChanged(previous: CarPlayNowPlaying, next: CarPlayNowPlaying): Boolean =
         previous.copy(elapsedMillis = null, playing = false) != next.copy(elapsedMillis = null, playing = false)
+
+    /** What the session shows for [info]: nothing, not even the art, until the iPhone names the track. */
+    internal fun sessionMetadata(info: CarPlayNowPlaying, artwork: () -> Bitmap?): MediaMetadata? =
+        if (info.title == null) null else androidMetadata(info, artwork())
 
     internal fun androidMetadata(info: CarPlayNowPlaying, artwork: Bitmap? = null): MediaMetadata =
         MediaMetadata.Builder().apply {

@@ -125,6 +125,7 @@ internal enum class SettingsSection {
     CAR_BLUETOOTH,
     AUDIO_ROUTING,
     LOCATION,
+    DASHBOARD_MAP,
     LAUNCHER_BUBBLE,
     PERMISSIONS_AND_HELP,
     LANGUAGE,
@@ -152,7 +153,7 @@ internal object SettingsInformationArchitecture {
         ),
         SettingsCategory.DISPLAY to setOf(SettingsSection.DISPLAY_AND_PERFORMANCE, SettingsSection.LAUNCHER_BUBBLE),
         SettingsCategory.AUDIO to setOf(SettingsSection.AUDIO_ROUTING),
-        SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION),
+        SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.DASHBOARD_MAP),
         SettingsCategory.VEHICLE to setOf(
             SettingsSection.CAR_MAKE,
             SettingsSection.CARPLAY_CONTROLS,
@@ -437,8 +438,47 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         })
     }
 
+    /**
+     * The icon tapped after Home, with CarPlay running. Since CarPlay shares DiPlay's task (2026-12-12), Back from CarPlay
+     * leaves this activity on top of it; the launcher then only brings the task forward, with neither onCreate nor
+     * onNewIntent, so their launcher checks never see the tap (Monjaro, 2026-12-13: the menu came up instead of
+     * CarPlay, and a driver who took it for a stuck CarPlay pressed Disconnect). [onUserLeaveHint] marks a leave the
+     * driver chose; one of DiPlay's own screens and an intent with a page of its own clear it.
+     */
+    private var leftByDriver = false
+    private var ownScreenOpened = false
+    /**
+     * DiPlay stopped after [leftByDriver]: Home or another app took the screen. A permission prompt also gives a leave
+     * hint, through a startActivityForResult the override below never sees, but only pauses DiPlay.
+     */
+    private var stoppedAfterLeave = false
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        leftByDriver = true
+    }
+
+    @Deprecated("Deprecated in ComponentActivity")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        ownScreenOpened = true
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    /** Whether this resume is the driver coming back from Home or another app while CarPlay runs on. */
+    private fun consumeReturnToRunningCarPlay(): Boolean {
+        val back = leftByDriver && stoppedAfterLeave && !ownScreenOpened && !initialLaunch
+        leftByDriver = false
+        stoppedAfterLeave = false
+        ownScreenOpened = false
+        return back && CarPlayBackgroundSession.hasSession()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); setIntent(intent)
+        leftByDriver = false
+        stoppedAfterLeave = false
+        ownScreenOpened = false
         connectionSettingsReturnCategory = null
         // The launcher icon resumes DiPlay's task; with a session running it brings CarPlay forward. Settings opened from
         // CarPlay carry a "page" extra, which isLauncherIntent rejects.
@@ -514,6 +554,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     override fun onStop() {
+        if (leftByDriver) stoppedAfterLeave = true
         cancelUsbPermissionSetup()
         clusterSafeAreaDialog?.dismiss()
         startupHotspotCancelled = true
@@ -533,6 +574,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (enforceInterfaceSize()) render()
         if (Build.VERSION.SDK_INT < 33 && AppLocale.preference(this) != languagePreferenceAtCreate) {
             recreate()
+            return
+        }
+        if (consumeReturnToRunningCarPlay()) {
+            SessionLogLines.append(applicationContext, "DiPlay opened: CarPlay runs, its screen comes forward")
+            openProjection()
             return
         }
         handler.removeCallbacks(tick); handler.post(tick)
@@ -2333,6 +2379,22 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 markReconnectNeeded()
                 render()
             }
+            // Both on by default on a Geely head unit, off elsewhere (AirPlayPersistence); out of Experiments in 1.4.0.
+            // The description says it reconnects CarPlay, so it does at once.
+            toggle(card, getString(R.string.settings_direct_video_output), getString(R.string.settings_direct_video_output_short),
+                AirPlayPersistence.loadDirectVideoOutput(this),
+                details = getString(R.string.settings_direct_video_output_description)) {
+                logSettingChange(ExperimentKeys.DIRECT_VIDEO_OUTPUT, it)
+                AirPlayPersistence.saveDirectVideoOutput(this, it)
+                reconnectIfRunning("setting ${ExperimentKeys.DIRECT_VIDEO_OUTPUT}")
+            }
+            toggle(card, getString(R.string.settings_low_latency_decoder), getString(R.string.settings_low_latency_decoder_short),
+                AirPlayPersistence.loadLowLatencyDecoder(this),
+                details = getString(R.string.settings_low_latency_decoder_description)) {
+                logSettingChange(ExperimentKeys.LOW_LATENCY_DECODER, it)
+                AirPlayPersistence.saveLowLatencyDecoder(this, it)
+                markReconnectNeeded()
+            }
             carPlayDockControl(card)
             addSystemBarControls(
                 hideTopBar = AirPlayPersistence.loadHideTopBar(this),
@@ -2389,6 +2451,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             })
             musicBufferChoice(card, wireless = true)
             musicBufferChoice(card, wireless = false)
+            // On by default on a Geely head unit, off elsewhere (AirPlayPersistence); out of Experiments in 1.4.0.
+            toggle(card, getString(R.string.main_buffered_audio), getString(R.string.settings_buffered_music_short),
+                AirPlayPersistence.loadMainBufferedAudio(this),
+                details = getString(R.string.main_buffered_audio_description)) {
+                logSettingChange(ExperimentKeys.BUFFERED_MUSIC, it)
+                AirPlayPersistence.saveMainBufferedAudio(this, it)
+                reconnectIfRunning("setting ${ExperimentKeys.BUFFERED_MUSIC}")
+            }
             toggle(card, getString(R.string.settings_call_speakerphone), getString(R.string.settings_call_speakerphone_short),
                 AirPlayPersistence.loadCallSpeakerphone(this),
                 details = getString(R.string.settings_call_speakerphone_description)) { AirPlayPersistence.saveCallSpeakerphone(this, it) }
@@ -2424,7 +2494,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 AirPlayPersistence.loadLocationReportingEnabled(this),
                 details = getString(R.string.settings_car_gps_details), save = ::onLocationReportingChanged)
             card.addView(label(getString(R.string.location_reporting_reconnects), 14, MUTED))
+            if (GeelyHudBroadcasts.anyTarget(this)) {
+                card.addView(space(SETTINGS_NOTE_GAP_DP))
+                val modes = TurnHintMode.entries
+                choice(card, getString(R.string.settings_turn_hints), modes.map { getString(turnHintLabel(it)) },
+                    modes.indexOf(TurnHints.mode(this)), reconnects = false) { TurnHints.saveMode(this, modes[it]) }
+                card.addView(label(getString(R.string.settings_turn_hints_description), 14, MUTED))
+            }
         }
+        filteredSection(content, SettingsSection.DASHBOARD_MAP,
+            getString(R.string.settings_dashboard_map_card), R.drawable.ic_dp_dashboard) { card -> dashboardMapSettings(card) }
         // A launcher shortcut. Some head units' launchers list only their own cards, so a normally
         // installed app never appears on the home screen; this app draws its own way back instead (#650).
         filteredSection(content, SettingsSection.LAUNCHER_BUBBLE,
@@ -2584,6 +2663,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
+    /**
+     * A change of a setting promoted out of Experiments, as a plain session-log line: no `exp` prefix and no
+     * change time, since it is no experiment any more, but a report still shows when the driver switched it.
+     * [name] is its old experiment key, the name its run-time `exp` lines keep.
+     */
+    private fun logSettingChange(name: String, on: Boolean, reason: String? = null) {
+        val change = if (on) "off → on" else "on → off"
+        SessionLogLines.append(applicationContext, "Setting $name: $change" + (reason?.let { " ($it)" } ?: ""))
+    }
+
     private fun experimentHidden(key: String) = key in SettingsInformationArchitecture.hiddenExperiments(carMake())
 
     /** A switch of [Experiments]: its title from the registry, and every change in the session log. */
@@ -2593,17 +2682,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val experiment = Experiments.byKey(key)
         return toggle(parent, getString(experiment.title), description, value ?: Experiments.isOn(this, experiment),
             details = details) { on ->
-            ExperimentLog.toggled(this, key, on)
-            save(on)
-            refreshExperimentCount()
-        }
-    }
-
-    /** As [experimentToggle], for a change that asks first while CarPlay runs; logged once it is saved. */
-    private fun experimentReconnectingToggle(parent: LinearLayout, key: String, description: String, value: Boolean,
-        details: String? = null, save: (Boolean) -> Unit) {
-        if (experimentHidden(key)) return
-        reconnectingToggle(parent, getString(Experiments.byKey(key).title), description, value, details) { on ->
             ExperimentLog.toggled(this, key, on)
             save(on)
             refreshExperimentCount()
@@ -2748,21 +2826,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun displayExperiments(card: LinearLayout) {
         screenGestureControls(card)
-        experimentToggle(card, ExperimentKeys.SMOOTH_VIDEO, getString(R.string.settings_smooth_video_short),
-            details = getString(R.string.smooth_video_description)) {
-            AirPlayPersistence.saveSmoothVideo(this, it)
-            reconnectIfRunning("exp ${ExperimentKeys.SMOOTH_VIDEO}")
-        }
-        experimentToggle(card, ExperimentKeys.DIRECT_VIDEO_OUTPUT, getString(R.string.settings_direct_video_output_short),
-            details = getString(R.string.settings_direct_video_output_description)) {
-            AirPlayPersistence.saveDirectVideoOutput(this, it)
-            reconnectIfRunning("exp ${ExperimentKeys.DIRECT_VIDEO_OUTPUT}")
-        }
-        experimentToggle(card, ExperimentKeys.LOW_LATENCY_DECODER, getString(R.string.settings_low_latency_decoder_short),
-            details = getString(R.string.settings_low_latency_decoder_description)) {
-            AirPlayPersistence.saveLowLatencyDecoder(this, it)
-            markReconnectNeeded()
-        }
         val hevc = AirPlayPersistence.loadHevcEnabled(this)
         val selectedMime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
         val mtkDecoder = if (hevc && AirPlayPersistence.loadHevcSoftwareDecoderEnabled(this)) null
@@ -2777,11 +2840,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun audioExperiments(card: LinearLayout) {
-        experimentToggle(card, ExperimentKeys.BUFFERED_MUSIC, getString(R.string.settings_buffered_music_short),
-            details = getString(R.string.main_buffered_audio_description)) {
-            AirPlayPersistence.saveMainBufferedAudio(this, it)
-            reconnectIfRunning("exp ${ExperimentKeys.BUFFERED_MUSIC}")
-        }
         experimentToggle(card, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, getString(R.string.settings_speech_without_low_rates_short),
             details = getString(R.string.settings_speech_without_low_rates_description)) {
             AirPlayPersistence.saveSpeechWithout8And16Khz(this, it)
@@ -2876,24 +2934,42 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         })
     }
 
-    /** The dashboard experiments: the CarPlay map on the cluster with its own settings. */
+    /** The experiments that build on the dashboard map, so the page shows them only while it is on. */
     private fun dashboardExperiments(card: LinearLayout) {
+        if (!AirPlayPersistence.loadClusterMapEnabled(this)) return
+        clusterMusicControls(card)
+        experimentToggle(card, ExperimentKeys.CALL_CARD, getString(R.string.settings_call_card_short),
+            details = getString(R.string.settings_call_card_description)) { CallCardSettings.setEnabled(this, it) }
+    }
+
+    /**
+     * Navigation → the CarPlay map on the dashboard (a second map for a centre-screen card where there is no
+     * cluster display) and on the Geely HUD, with their own settings. Out of Experiments in 1.4.0; the two
+     * experiments that build on the map stay on that page ([dashboardExperiments]).
+     */
+    private fun dashboardMapSettings(card: LinearLayout) {
         // Only the Geely cluster, whose stream is the whole panel.
         val clusterDisplay = ClusterMapPresentation.findDisplay(this)
         val clusterMapEnabled = AirPlayPersistence.loadClusterMapEnabled(this)
         // Without a cluster display the map goes to a card on the centre screen instead.
         val onCluster = clusterDisplay != null
-        experimentReconnectingToggle(card, ExperimentKeys.CLUSTER_MAP,
+        reconnectingToggle(card, getString(R.string.carplay_map_on_instrument_cluster),
             getString(if (onCluster) R.string.settings_cluster_map_short else R.string.settings_cluster_map_virtual_short),
             clusterMapEnabled,
             details = getString(if (onCluster) R.string.shows_the_iphone_s_cluster_map_on_the_instrument_cluster_c
                 else R.string.shows_the_iphone_s_cluster_map_virtual_stream_description)) {
+            logSettingChange(ExperimentKeys.CLUSTER_MAP, it)
             AirPlayPersistence.saveClusterMapEnabled(this, it)
             render()
         }
+        // The map opens from MConfig+, whose menus a driver could not guess (2026-12-13): where, what and which command.
         if (clusterMapEnabled && GeelyClusterMap.available(this)) {
-            experimentToggle(card, ExperimentKeys.HUD_MAP, getString(R.string.settings_hud_map_mode_short),
-                value = GeelyClusterMap.hudMode(this), details = getString(R.string.settings_hud_map_mode_description)) {
+            card.addView(button(getString(R.string.settings_cluster_map_howto), false) { showClusterMapHowTo() },
+                matchButton(0, 60))
+            card.addView(space(12))
+            toggle(card, getString(R.string.settings_hud_map_mode), getString(R.string.settings_hud_map_mode_short),
+                GeelyClusterMap.hudMode(this), details = getString(R.string.settings_hud_map_mode_description)) {
+                logSettingChange(ExperimentKeys.HUD_MAP, it)
                 GeelyClusterMap.saveHudMode(this, it)
                 markReconnectNeeded()
                 render()
@@ -2913,9 +2989,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 getString(R.string.settings_attention_allow)) { grantOverlayPermission() }
         }
         if (clusterMapEnabled) {
-            clusterMusicControls(card)
-            experimentToggle(card, ExperimentKeys.CALL_CARD, getString(R.string.settings_call_card_short),
-                details = getString(R.string.settings_call_card_description)) { CallCardSettings.setEnabled(this, it) }
             toggle(card, getString(R.string.center_map_card),
                 getString(if (onCluster) R.string.settings_center_map_card_short else R.string.settings_center_map_card_virtual_short),
                 AirPlayPersistence.loadCenterMapOverlay(this),
@@ -4385,11 +4458,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     AirPlayPersistence.loadLocationReportingEnabled(this),
                     details = getString(R.string.settings_car_gps_details), save = ::onLocationReportingChanged)
                 SetupGuide.Feature.CLUSTER_MAP -> reconnectingToggle(card,
-                    getString(R.string.carplay_map_on_instrument_cluster_experimental),
+                    getString(R.string.carplay_map_on_instrument_cluster),
                     getString(R.string.settings_cluster_map_short),
                     AirPlayPersistence.loadClusterMapEnabled(this),
                     details = getString(R.string.shows_the_iphone_s_cluster_map_on_the_instrument_cluster_c)) {
-                    ExperimentLog.toggled(this, ExperimentKeys.CLUSTER_MAP, it, reason = "setup guide")
+                    logSettingChange(ExperimentKeys.CLUSTER_MAP, it, reason = "setup guide")
                     AirPlayPersistence.saveClusterMapEnabled(this, it)
                     render()
                 }
@@ -4398,7 +4471,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     getString(R.string.settings_hud_map_mode),
                     getString(R.string.settings_hud_map_mode_short), GeelyClusterMap.hudMode(this),
                     details = getString(R.string.settings_hud_map_mode_description)) {
-                    ExperimentLog.toggled(this, ExperimentKeys.HUD_MAP, it, reason = "setup guide")
+                    logSettingChange(ExperimentKeys.HUD_MAP, it, reason = "setup guide")
                     GeelyClusterMap.saveHudMode(this, it)
                     markReconnectNeeded()
                 }
@@ -4422,11 +4495,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
             setPadding(dp(10), dp(3), dp(10), dp(3))
         }
-        val tested = entry.status == SetupGuide.Status.TESTED
-        addView(badge(getString(if (tested) R.string.setup_badge_tested else R.string.setup_badge_experimental),
-            if (tested) READY else WARNING), LinearLayout.LayoutParams(-2, -2))
+        // A plain setting (no status) has no badge; the row still keeps the gap below the switch.
+        if (entry.status == SetupGuide.Status.TESTED) {
+            addView(badge(getString(R.string.setup_badge_tested), READY), LinearLayout.LayoutParams(-2, -2))
+        }
         if (entry.needsAdb) addView(badge(getString(R.string.setup_badge_adb), ACCENT),
-            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+            LinearLayout.LayoutParams(-2, -2).apply { if (childCount > 0) marginStart = dp(8) })
     }
 
     private fun setupDoneStep(content: LinearLayout) {
@@ -5419,7 +5493,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     // its current link. The position choices need no call: getString(R.string.apply_and_reconnect) already does it.
     /**
      * The HUD map window on display 2 (1920×1080): where it is and how large, in the steps the HUD shows.
-     * The stream is sized from the window, so a change applies at the next connection.
+     * An open window follows at once. The stream is sized from the window at the connection, so a new size
+     * fits the old picture until then and asks for a reconnect; a move does not.
      */
     private fun hudWindowControls(card: LinearLayout) {
         val rect = GeelyClusterMap.hudRect(this)
@@ -5427,17 +5502,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             .apply { setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0) })
         card.addView(label(getString(R.string.settings_hud_window_description), 14, MUTED))
         val pixels = { value: Int -> getString(R.string.settings_hud_window_pixels, value) }
-        fun slider(title: Int, values: List<Int>, current: Int, update: (HudRect, Int) -> HudRect) =
+        fun slider(title: Int, values: List<Int>, current: Int, resizes: Boolean, update: (HudRect, Int) -> HudRect) =
             card.addView(overlaySliderRow(getString(title), values, nearestStep(values, current), pixels).also { row ->
-                row.onSave = { value -> GeelyClusterMap.saveHudRect(this, update(GeelyClusterMap.hudRect(this), value)) }
-                row.onCommit = { markReconnectNeeded() }
+                row.onSave = { value ->
+                    GeelyClusterMap.saveHudRect(this, update(GeelyClusterMap.hudRect(this), value))
+                    GeelyClusterMap.applyHudRect()
+                }
+                if (resizes) row.onCommit = { markReconnectNeeded() }
             })
-        slider(R.string.settings_hud_window_x, HUD_POSITION_STEPS_X, rect.x) { r, v -> r.copy(x = v) }
-        slider(R.string.settings_hud_window_y, HUD_POSITION_STEPS_Y, rect.y) { r, v -> r.copy(y = v) }
-        slider(R.string.settings_hud_window_width, HUD_SIZE_STEPS, rect.width) { r, v -> r.copy(width = v) }
-        slider(R.string.settings_hud_window_height, HUD_HEIGHT_STEPS, rect.height) { r, v -> r.copy(height = v) }
+        slider(R.string.settings_hud_window_x, HUD_POSITION_STEPS_X, rect.x, resizes = false) { r, v -> r.copy(x = v) }
+        slider(R.string.settings_hud_window_y, HUD_POSITION_STEPS_Y, rect.y, resizes = false) { r, v -> r.copy(y = v) }
+        slider(R.string.settings_hud_window_width, HUD_SIZE_STEPS, rect.width, resizes = true) { r, v -> r.copy(width = v) }
+        slider(R.string.settings_hud_window_height, HUD_HEIGHT_STEPS, rect.height, resizes = true) { r, v -> r.copy(height = v) }
         card.addView(button(getString(R.string.settings_hud_window_reset), false) {
             GeelyClusterMap.resetHudRect(this)
+            GeelyClusterMap.applyHudRect()
             markReconnectNeeded()
             render()
         }, matchButton(SETTINGS_NOTE_GAP_DP, 54))
@@ -6352,6 +6431,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         appendLine("Saved video preference (may differ from active session): ${if (AirPlayPersistence.loadHevcEnabled(appContext)) "HEVC" else "H.264"}; ${AirPlayPersistence.loadFps(appContext)} fps")
         appendLine("Media-key audio focus: ${if (AirPlayPersistence.loadDisableMediaKeyAudioFocus(appContext)) "disabled" else "enabled"}")
         appendLine("MTK decoder tuning preference: ${if (AirPlayPersistence.loadMtkDecoderTuning(appContext)) "enabled" else "disabled"}")
+        // Out of Experiments in 1.4.0, so no longer in that block: their current values, defaults included.
+        appendLine("Video settings: directVideoOutput=${AirPlayPersistence.loadDirectVideoOutput(appContext)} " +
+            "lowLatencyDecoder=${AirPlayPersistence.loadLowLatencyDecoder(appContext)}")
+        appendLine("Audio settings: bufferedMusic=${AirPlayPersistence.loadMainBufferedAudio(appContext)}")
+        appendLine("Dashboard map settings: clusterMap=${AirPlayPersistence.loadClusterMapEnabled(appContext)} " +
+            "hudMap=${GeelyClusterMap.hudMode(appContext)}")
         appendLine("CarPlay size: ${AirPlayPersistence.loadWidthPhysicalMm(appContext).let { mm -> "${com.shilapi.xcertplay.airplay.CarPlaySize.exact(mm)?.label ?: "Custom"}, $mm mm" }}")
         appendLine("Saved resolution preference (may differ from active session): ${AirPlayPersistence.loadDisplayScalePercent(appContext)}%")
         appendLine("Session: ${if (CarPlayBackgroundSession.active) "active" else if (CarPlayBackgroundSession.hasSession()) "connecting" else "stopped"}")
@@ -6790,6 +6875,28 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     // [announcesReconnect] labels a choice whose [save] reconnects by itself.
+    /** Where MConfig+ 49 sets the SRC key to open the map, as its own menus name it, and the commands DiPlay takes. */
+    private fun showClusterMapHowTo() {
+        val dialog = appDialogBuilder()
+            .setTitle(getString(R.string.settings_cluster_map_howto))
+            .setMessage(getString(R.string.settings_cluster_map_howto_message,
+                GeelyClusterMap.ACTION_SHOW, GeelyClusterMap.ACTION_HIDE, GeelyClusterMap.ACTION_TOGGLE, packageName))
+            .setPositiveButton(getString(R.string.settings_cluster_map_howto_try)) { _, _ ->
+                SessionLogLines.append(applicationContext, "Cluster map: open or close asked from the how-to")
+                GeelyClusterMap.toggle()
+            }
+            .setNegativeButton(getString(R.string.close), null)
+            .show()
+        // The commands are typed into MConfig+ on the same screen: copying beats retyping them.
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
+    }
+
+    private fun turnHintLabel(mode: TurnHintMode): Int = when (mode) {
+        TurnHintMode.AUTO -> R.string.settings_turn_hints_auto
+        TurnHintMode.ALWAYS -> R.string.settings_turn_hints_always
+        TurnHintMode.OFF -> R.string.settings_turn_hints_off
+    }
+
     private fun choice(parent: LinearLayout, title: String, options: List<String>, current: Int, reconnects: Boolean = true,
         announcesReconnect: Boolean = reconnects, enabled: Boolean = true, save: (Int) -> Unit) {
         var selection = current

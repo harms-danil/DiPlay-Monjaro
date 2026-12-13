@@ -6,19 +6,17 @@ import kotlin.math.roundToInt
 internal enum class CarPlayVideoSurfaceMode { TEXTURE, SURFACE }
 
 /**
- * Decide from the attached window, not the declared manifest flag or vehicle model. Smooth video also
- * needs a SurfaceView: only the compositor honours the frame timestamps it releases with. Direct video
- * output (a setting) picks one too: frames go straight to the compositor instead of through the app's
- * own drawing, which can save about a refresh. So does a decoder whose pictures the app's drawing
- * cannot take as a texture ([textureUnsafeDecoder]).
+ * Decide from the attached window, not the declared manifest flag or vehicle model. Direct video output
+ * (a setting) picks a SurfaceView: frames go straight to the compositor instead of through the app's own
+ * drawing, which can save about a refresh. So does a decoder whose pictures the app's drawing cannot take
+ * as a texture ([textureUnsafeDecoder]).
  */
 internal fun carPlayVideoSurfaceMode(
     hardwareAccelerated: Boolean,
-    smoothVideo: Boolean = false,
     directVideoOutput: Boolean = false,
     textureUnsafeDecoder: Boolean = false,
 ): CarPlayVideoSurfaceMode =
-    if (hardwareAccelerated && !smoothVideo && !directVideoOutput && !textureUnsafeDecoder) CarPlayVideoSurfaceMode.TEXTURE
+    if (hardwareAccelerated && !directVideoOutput && !textureUnsafeDecoder) CarPlayVideoSurfaceMode.TEXTURE
     else CarPlayVideoSurfaceMode.SURFACE
 
 /** An installed video decoder, in MediaCodecList order. */
@@ -54,26 +52,11 @@ internal data class CarPlaySurfaceBounds(val left: Int, val top: Int, val width:
 }
 
 /**
- * Smooth video's starting delay over the link's base delay; it then adjusts to the frames the decoder
- * releases. On my Tang the Qualcomm decoder released a frame only after about two more had been queued
- * (p90 69-77 ms at about 56 fps, runs A1/A2 in docs/SMOOTH_WIRELESS.md), so it starts at three frame
- * intervals plus 40 ms: 90 ms at 60 fps.
- */
-internal fun smoothVideoDelayMillis(fps: Int): Int = 40 + 3_000 / fps.coerceIn(30, 60)
-
-/**
  * Whether the last picture shown over a SurfaceView that came back can go: a frame was rendered since it came
  * back ([rendered] moved on from [baseline], also from 0 on a new decoder), or [maxMillis] passed.
  */
 internal fun lastPictureDone(rendered: Long, baseline: Long, elapsedMillis: Long, maxMillis: Long): Boolean =
     (rendered > 0 && rendered != baseline) || elapsedMillis > maxMillis
-
-/**
- * A retained background session can be adopted only when its sink's pacing matches the video view this
- * host built: the sink fixes pacing at creation and the host picks its view once.
- */
-internal fun backgroundSessionMatchesView(sinkPaces: Boolean, viewSmoothVideo: Boolean): Boolean =
-    sinkPaces == viewSmoothVideo
 
 /** Texture wrappers are ours to release; SurfaceHolder surfaces belong to the framework. */
 internal class CarPlayVideoSurfaceOwner<T : Any>(

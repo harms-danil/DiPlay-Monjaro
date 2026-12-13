@@ -82,7 +82,6 @@ object AirPlayPersistence {
     private const val KEY_CALL_ECHO_CANCELLATION = "call_echo_cancellation"
     private const val KEY_CALL_VOICE_FILTER = "call_voice_filter"
     private const val KEY_CALL_SPEAKERPHONE = "call_speakerphone"
-    private const val KEY_SMOOTH_VIDEO = "smooth_video"
     private const val KEY_MTK_DECODER_TUNING = "mtk_decoder_tuning"
     private const val KEY_DIRECT_VIDEO_OUTPUT = "direct_video_output"
     private const val KEY_LOW_LATENCY_DECODER = "low_latency_decoder"
@@ -680,9 +679,13 @@ object AirPlayPersistence {
         }
     }
 
-    /** CarPlay's buffered music (Apple Music sends ahead over TCP); off by default, applies at reconnect. */
+    /**
+     * CarPlay's buffered music (Apple Music sends ahead over TCP); applies at reconnect. On by default on a
+     * Geely head unit, where it ran without a fault in the owner's Monjaro sessions (1.4.0); off elsewhere.
+     * A stored choice, on or off, always wins: an absent key is a driver who never changed it.
+     */
     fun loadMainBufferedAudio(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MAIN_BUFFERED_AUDIO, false)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MAIN_BUFFERED_AUDIO, geelyDefault(context))
 
     fun saveMainBufferedAudio(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_MAIN_BUFFERED_AUDIO, enabled).apply()
@@ -712,13 +715,6 @@ object AirPlayPersistence {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CAR_PHONE_CALLS_ONLY, enabled).apply()
     }
 
-    fun loadSmoothVideo(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SMOOTH_VIDEO, false)
-
-    fun saveSmoothVideo(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SMOOTH_VIDEO, enabled).apply()
-    }
-
     /** MediaTek's legacy low-latency/no-reorder decoder path; opt-in and applied at reconnect. */
     fun loadMtkDecoderTuning(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MTK_DECODER_TUNING, false)
@@ -728,8 +724,21 @@ object AirPlayPersistence {
             .putBoolean(KEY_MTK_DECODER_TUNING, enabled).apply()
     }
 
-    fun loadDirectVideoOutput(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DIRECT_VIDEO_OUTPUT, false)
+    /**
+     * SurfaceView output, frames shown as soon as they are decoded. On by default on a Geely head unit, where
+     * it ran in every session of the 2026-12-13 Monjaro log, but only while the picture adjustments are untouched:
+     * a SurfaceView cannot apply them, so a driver who set brightness or warmth keeps a TextureView until
+     * they turn this on themselves. Off elsewhere. A stored choice, on or off, always wins.
+     */
+    fun loadDirectVideoOutput(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_DIRECT_VIDEO_OUTPUT)) return prefs.getBoolean(KEY_DIRECT_VIDEO_OUTPUT, false)
+        if (!geelyDefault(context)) return false
+        if (CarPlayPicture.neutral(CarPlayPicture.preferences(context))) return true
+        // Kept off from now on: resetting the picture later must not switch the output by itself.
+        prefs.edit().putBoolean(KEY_DIRECT_VIDEO_OUTPUT, false).apply()
+        return false
+    }
 
     fun saveDirectVideoOutput(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DIRECT_VIDEO_OUTPUT, enabled).apply()
@@ -742,8 +751,23 @@ object AirPlayPersistence {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FPS_COUNTER, enabled).apply()
     }
 
+    /**
+     * Qualcomm's vendor low-latency output and a dedicated output thread; applies at the next connection.
+     * On by default on a Geely head unit with a Qualcomm decoder (the Monjaro's; it ran in every session of the 2026-12-13 Monjaro log);
+     * off elsewhere. A stored choice, on or off, always wins.
+     */
     fun loadLowLatencyDecoder(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LOW_LATENCY_DECODER, false)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LOW_LATENCY_DECODER,
+            geelyDefault(context) && qualcommDecoder)
+
+    /** Whether the head unit has a Qualcomm video decoder, the only kind the low-latency keys are for. */
+    private val qualcommDecoder: Boolean by lazy {
+        runCatching {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                !info.isEncoder && (info.name.startsWith("c2.qti.") || info.name.startsWith("OMX.qcom."))
+            }
+        }.getOrDefault(false)
+    }
 
     fun saveLowLatencyDecoder(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LOW_LATENCY_DECODER, enabled).apply()
@@ -848,6 +872,14 @@ object AirPlayPersistence {
             .putInt(KEY_MAX_DETECTED_HEIGHT, heightPixels.coerceAtLeast(0))
             .apply()
     }
+
+    /**
+     * The default of a setting proven on the owner's Geely: on where the driver's car is a Geely (chosen in the
+     * setup guide, else detected), as the car button's label follows the make.
+     */
+    private fun geelyDefault(context: Context): Boolean =
+        runCatching { com.shilapi.xcertplay.setup.CarMake.current(context) == com.shilapi.xcertplay.setup.CarMake.GEELY }
+            .getOrDefault(false)
 
     fun loadClusterMapEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CLUSTER_MAP, GeelyClusterMap.available(context))

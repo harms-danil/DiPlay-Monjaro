@@ -26,6 +26,7 @@ import com.shilapi.xcertplay.airplay.VideoCodec
 import com.shilapi.xcertplay.airplay.toHexString
 import com.shilapi.xcertplay.compat.AudioFocusRequestCompat
 import com.shilapi.xcertplay.hud.BluetoothSuspend
+import com.shilapi.xcertplay.media.CarBluetoothFocusYield.Requester
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
@@ -46,6 +47,7 @@ internal class AudioFocusCoordinator(
     private val enabled: Boolean,
     private val muteMediaOnTransientLoss: Boolean = true,
     private val report: (String) -> Unit = {},
+    private val carBluetoothYield: CarBluetoothFocusYield = CarBluetoothFocusYield(report = report),
 ) {
     private data class Entry(val channel: AudioChannel, val attributes: AudioAttributes, var appliedVolume: Float = FULL_VOLUME)
 
@@ -55,13 +57,23 @@ internal class AudioFocusCoordinator(
     private var requestedChannel: AudioChannel? = null
     private var mediaVolume = FULL_VOLUME
     private var closed = false
-    private var focusGeneration = 0L
+    @Volatile private var focusGeneration = 0L
     private var retryHandler: Handler? = null
     private var currentListener = listenerFor(focusGeneration)
     internal val listener: AudioManager.OnAudioFocusChangeListener get() = currentListener
 
     private fun listenerFor(generation: Long) = AudioManager.OnAudioFocusChangeListener { change ->
+        onFocusChange(generation, change, Requester.SINK)
+    }
+
+    private fun onFocusChange(generation: Long, change: Int, from: Requester) {
+        // Who else plays when DiPlay loses focus (2026-12-13 Monjaro log: the car's Bluetooth player).
+        // Read before taking the lock: it is a binder call, and audio threads wait on this lock.
+        // A callback of a replaced request is only dropped, so it reads nothing.
+        val others = if (change < 0 && generation == focusGeneration) carBluetoothYield.lossDetails() else ""
         synchronized(this) {
+            // The media-key request's changes count even while this coordinator holds no request of its own.
+            if (from == Requester.MEDIA_KEYS || generation == focusGeneration) carBluetoothYield.onFocusChange(from, change)
             // Android may have queued callbacks before a request was abandoned or replaced.
             if (generation != focusGeneration || request == null || active.isEmpty()) {
                 // Dropping this silently hides the one window that matters: between a telephony
@@ -70,11 +82,11 @@ internal class AudioFocusCoordinator(
                 runCatching {
                     report("Audio: focus change=$change dropped" +
                         " stale=${generation != focusGeneration} noRequest=${request == null}" +
-                        " activeTracks=${active.size}")
+                        " activeTracks=${active.size}$others")
                 }
                 return@synchronized
             }
-            runCatching { report("Audio: focus change=$change activeTracks=${active.size}") }
+            runCatching { report("Audio: focus change=$change activeTracks=${active.size}$others") }
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setMediaVolume(DUCKED_VOLUME)
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -85,29 +97,41 @@ internal class AudioFocusCoordinator(
                     }
                 }
                 AudioManager.AUDIOFOCUS_GAIN -> setMediaVolume(FULL_VOLUME)
-                // Keep CarPlay audio running on permanent loss. Some head units
-                // do not send a later gain callback after taking focus back.
+                // Keep CarPlay audio running on permanent loss, at full volume: some head units do not send
+                // a later gain callback after taking focus back, and while DiPlay leaves focus to the car's
+                // Bluetooth player nothing else would undo a mute or duck from before the loss. The media keys
+                // losing focus to this coordinator's own request changes nothing here.
+                AudioManager.AUDIOFOCUS_LOSS ->
+                    if (!carBluetoothYield.holds(Requester.SINK)) setMediaVolume(FULL_VOLUME)
             }
         }
     }
 
-    @Synchronized
     fun acquire(track: AudioTrack, channel: AudioChannel, attributes: AudioAttributes) {
-        if (closed || !enabled || manager == null || channel == AudioChannel.NAVIGATION) return
-        active[track] = Entry(channel, attributes)
-        refreshRequest()
-        applyMediaVolume(track, active.getValue(track))
+        // For every channel: a call or Siri starting while media is left to the car's player still decides for media,
+        // and the binder read must stay out of the lock below. Without a loss it reads nothing.
+        val read = carBluetoothYield.sessionsIfLost()
+        synchronized(this) {
+            if (closed || !enabled || manager == null || channel == AudioChannel.NAVIGATION) return
+            active[track] = Entry(channel, attributes)
+            refreshRequest(read)
+            applyMediaVolume(track, active.getValue(track))
+        }
     }
 
-    @Synchronized
     fun release(track: AudioTrack) {
-        if (active.remove(track) != null) refreshRequest()
+        val read = carBluetoothYield.sessionsIfLost()
+        synchronized(this) {
+            if (active.remove(track) != null) refreshRequest(read)
+        }
     }
 
     fun onExternalFocusChange(change: Int) {
-        val current = synchronized(this) { currentListener }
-        current.onAudioFocusChange(change)
+        onFocusChange(focusGeneration, change, Requester.MEDIA_KEYS)
     }
+
+    /** False while DiPlay leaves media focus to the car's Bluetooth player; see [CarBluetoothFocusYield]. */
+    fun mayTakeMediaFocus(requester: String): Boolean = carBluetoothYield.mayTakeMediaFocus(requester)
 
     @Synchronized
     fun close() {
@@ -115,10 +139,11 @@ internal class AudioFocusCoordinator(
         closed = true
         retryHandler?.removeCallbacksAndMessages(null)
         active.clear()
-        refreshRequest()
+        refreshRequest(null)
     }
 
-    private fun refreshRequest() {
+    /** [read]: the other media sessions, read before the lock when a media decision may need them. */
+    private fun refreshRequest(read: CarBluetoothFocusYield.Sessions?) {
         val primary = active.values.maxByOrNull { it.channel.focusPriority() }
         if (primary == null) {
             focusGeneration += 1
@@ -127,11 +152,17 @@ internal class AudioFocusCoordinator(
             requestedChannel = null
             mediaVolume = FULL_VOLUME
             manager?.let { abandoned?.abandon(it) }
+            carBluetoothYield.onAbandoned(Requester.SINK)
             return
         }
         if (request != null && requestedChannel == primary.channel) return
+        if (primary.channel == AudioChannel.MEDIA && !carBluetoothYield.mayTakeMediaFocus("music stream", read)) {
+            leaveFocusToCarBluetooth()
+            return
+        }
         focusGeneration += 1
         manager?.let { request?.abandon(it) }
+        carBluetoothYield.onAbandoned(Requester.SINK)
         val gain = when (primary.channel) {
             AudioChannel.MEDIA -> AudioManager.AUDIOFOCUS_GAIN
             AudioChannel.PHONE -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
@@ -143,7 +174,10 @@ internal class AudioFocusCoordinator(
         request = next
         requestedChannel = primary.channel
         val result = manager?.let(next::request)
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) setMediaVolume(FULL_VOLUME)
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            carBluetoothYield.onGranted(Requester.SINK)
+            setMediaVolume(FULL_VOLUME)
+        }
         val line = "Audio: focus requested channel=${primary.channel} gain=$gain granted=$result activeTracks=${active.size}"
         Log.i(TAG, line)
         runCatching { report(line) }
@@ -161,7 +195,29 @@ internal class AudioFocusCoordinator(
         if (attempt == FOCUS_RETRY_MAX + 1) giveUpWaitingForFocus(generation)
         val delay = if (attempt > FOCUS_RETRY_MAX) FOCUS_RETRY_SLOW_DELAY_MS else FOCUS_RETRY_DELAY_MS
         val handler = retryHandler ?: Handler(Looper.getMainLooper()).also { retryHandler = it }
-        handler.postDelayed({ retryFocus(generation, attempt) }, delay)
+        handler.postDelayed({ retryFocus(generation, attempt, carBluetoothYield.sessionsIfLost()) }, delay)
+    }
+
+    // 2026-12-13 Monjaro log: a media request taken while the car's Bluetooth player plays the same iPhone
+    // makes that player send AVRCP pause, and the iPhone's music stops. Hold no request and play at full volume
+    // (as after any permanent loss: no gain would come to undo a mute or duck), and look again now and then:
+    // once that player stops, request as usual.
+    private fun leaveFocusToCarBluetooth() {
+        focusGeneration += 1
+        manager?.let { request?.abandon(it) }
+        request = null
+        requestedChannel = null
+        carBluetoothYield.onAbandoned(Requester.SINK)
+        setMediaVolume(FULL_VOLUME)
+        val generation = focusGeneration
+        val handler = retryHandler ?: Handler(Looper.getMainLooper()).also { retryHandler = it }
+        handler.postDelayed({ recheckCarBluetooth(generation, carBluetoothYield.sessionsIfLost()) }, CAR_BLUETOOTH_RECHECK_MS)
+    }
+
+    @Synchronized
+    private fun recheckCarBluetooth(generation: Long, read: CarBluetoothFocusYield.Sessions?) {
+        if (closed || generation != focusGeneration || request != null || active.isEmpty()) return
+        refreshRequest(read)
     }
 
     private fun giveUpWaitingForFocus(generation: Long) {
@@ -174,11 +230,19 @@ internal class AudioFocusCoordinator(
     }
 
     @Synchronized
-    private fun retryFocus(generation: Long, attempt: Int) {
+    private fun retryFocus(generation: Long, attempt: Int, read: CarBluetoothFocusYield.Sessions?) {
         val pending = request
         if (closed || generation != focusGeneration || pending == null || active.isEmpty()) return
+        // A retry that succeeds takes focus like a first request, so it must not take it from the car's Bluetooth player.
+        if (requestedChannel == AudioChannel.MEDIA && !carBluetoothYield.mayTakeMediaFocus("focus retry", read)) {
+            leaveFocusToCarBluetooth()
+            return
+        }
         val result = manager?.let(pending::request) ?: return
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) setMediaVolume(FULL_VOLUME)
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            carBluetoothYield.onGranted(Requester.SINK)
+            setMediaVolume(FULL_VOLUME)
+        }
         val line = "Audio: focus retry $attempt granted=$result activeTracks=${active.size}"
         Log.i(TAG, line)
         runCatching { report(line) }
@@ -212,6 +276,7 @@ internal class AudioFocusCoordinator(
         const val FOCUS_RETRY_DELAY_MS = 300L
         const val FOCUS_RETRY_MAX = 10
         const val FOCUS_RETRY_SLOW_DELAY_MS = 5_000L
+        const val CAR_BLUETOOTH_RECHECK_MS = 2_000L
     }
 }
 
@@ -250,12 +315,6 @@ class AndroidMediaSink(
     private val voiceLossConcealment: Boolean = false,
     /** Read at each call: a phone or tablet used as the head unit plays calls on its loudspeaker (#701). */
     private val callSpeakerphone: () -> Boolean = { false },
-    /**
-     * Smooth video: show main-screen frames at the iPhone's frame time plus a delay that starts here and
-     * then follows how late the decoder releases frames ([PacingDelay]); 0 shows each as soon as it is
-     * decoded. Only a SurfaceView honours the timestamps, so the host sets it with one.
-     */
-    private val videoPacingDelayMillis: Int = 0,
     /** The main screen's frame rate (the frame-rate setting), requested from its decoder as the operating rate; 0 for none. */
     private val mainVideoFrameRate: Int = 0,
     /**
@@ -301,6 +360,12 @@ class AndroidMediaSink(
     fun onMediaAudioFocusChanged(change: Int) {
         audioFocusCoordinator.onExternalFocusChange(change)
     }
+
+    /**
+     * False while this session leaves media focus to the car's Bluetooth player (2026-12-13 Monjaro log):
+     * the media-key session asks before it takes focus back. Reads other media sessions after a loss.
+     */
+    fun mayTakeMediaFocus(requester: String): Boolean = audioFocusCoordinator.mayTakeMediaFocus(requester)
 
     private val screenStateLock = Any()
     private val activeScreenTypes = mutableSetOf<Int>()
@@ -384,8 +449,9 @@ class AndroidMediaSink(
      * Starts moving every decoder of this sink off [surface], which a SurfaceHolder destroy callback must
      * not return before. Each worker decides from the surface its codec actually renders to, after any
      * surface change queued before this: one already elsewhere has nothing to do. With [parkMain] the
-     * main-screen decoder moves to an offscreen consumer it owns and keeps its state (smooth video, so the
-     * picture can return at once); other decoders are released. Decoders closed earlier whose workers have
+     * main-screen decoder moves to an offscreen consumer it owns and keeps its state, so the picture can
+     * return at once; other decoders are released. The host no longer asks for this since Smooth video was
+     * removed in 1.4.0; the path stays because it is the tested way to keep a codec across a surface loss. Decoders closed earlier whose workers have
      * not exited yet are waited for too. [SurfaceDetach.await] returns the result.
      */
     fun beginSurfaceDetach(surface: Surface, parkMain: Boolean): SurfaceDetach {
@@ -471,9 +537,6 @@ class AndroidMediaSink(
         listeners.forEach { runCatching(it) }
     }
 
-    /** True when this sink paces main-screen frames (smooth video); fixed for its lifetime. */
-    val videoPacingEnabled: Boolean get() = videoPacingDelayMillis > 0
-
     /**
      * False until the main screen's first video frame. The screen stream's keepalives never reach the sink,
      * so a stream that carries only those, as from the stuck iPhones in #975 and #249, leaves it false.
@@ -547,15 +610,6 @@ class AndroidMediaSink(
         synchronized(videoOwnershipLock) {
             if (videoClosed) return
             videoDecoder(type).submit(naluBytes)
-            mirrorDecoders(type).forEach { it.submit(naluBytes) }
-        }
-    }
-
-    override fun onVideoFrame(type: Int, naluBytes: ByteArray, senderNanos: Long, arrivalNanos: Long) {
-        if (type == MAIN_SCREEN_TYPE) mainVideoReceived = true
-        synchronized(videoOwnershipLock) {
-            if (videoClosed) return
-            videoDecoder(type).submit(naluBytes, senderNanos, arrivalNanos)
             mirrorDecoders(type).forEach { it.submit(naluBytes) }
         }
     }
@@ -760,12 +814,9 @@ class AndroidMediaSink(
         report = { videoDiagnosticHandlers[type]?.invoke(it) },
         statsLabel = statsLabel,
         onExit = ::onVideoDecoderExit,
-        // Only the main screen goes to the host's SurfaceView; mirrors and the cluster keep their path.
-        pacingDelayNanos = if (type == MAIN_SCREEN_TYPE && statsLabel == null) videoPacingDelayMillis * 1_000_000L else 0L,
         operatingRate = videoOperatingRate(type, statsLabel, mainVideoFrameRate),
         vendorLowLatency = vendorLowLatencyDecoder,
         dedicatedOutputThread = vendorLowLatencyDecoder,
-        framesAtOnce = type == MAIN_SCREEN_TYPE && statsLabel == null && videoPacingDelayMillis > 0,
         // Keep the experimental MTK mode on the main CarPlay picture only. Mirrors and the
         // cluster have separate timing and must retain their established decoder configuration.
         mtkDecoderTuningEnabled = mtkDecoderTuningEnabled && type == MAIN_SCREEN_TYPE && statsLabel == null,
@@ -954,28 +1005,9 @@ internal fun vendorLowLatencyKeys(codecName: String): List<String> =
         listOf("vendor.qti-ext-dec-low-latency.enable", "vendor.qti-ext-dec-picture-order.enable")
     } else emptyList()
 
-/** One regular decoder of the stream's type, as [lowLatencyDecoderName] sees it. */
-internal data class DecoderCandidate(val name: String, val hardware: Boolean, val alias: Boolean, val lowLatency: Boolean)
-
-/**
- * The decoder the main screen tries first with smooth video: the first hardware decoder (not an alias) that
- * advertises the low-latency feature, whose tuned format then asks for low latency. On my Tang this is
- * c2.qti.avc.decoder.low_latency; the default c2.qti.avc.decoder does not advertise the feature.
- */
-internal fun lowLatencyDecoderName(candidates: List<DecoderCandidate>): String? =
-    candidates.firstOrNull { it.lowLatency && it.hardware && !it.alias }?.name
-
 /** The low-latency decoder to try at the next configure: none once another decoder ([used]) worked after it. */
 internal fun nextLowLatencyDecoder(requested: String?, used: DecoderAttempt?): String? =
     if (requested != null && used != null && used.codecName != requested) null else requested
-
-/**
- * Qualcomm's decoder parameter for output in decoding order. Without it my Tang's decoders released a frame
- * only once one or two later frames had been queued. Decoding order is the display order only for a stream
- * without reordered (B) frames; the iPhone's CarPlay H.264 had none. It is set only for the main screen's H.264
- * with smooth video, and only on a decoder that lists the parameter.
- */
-internal const val PICTURE_ORDER_PARAMETER = "vendor.qti-ext-dec-picture-order.enable"
 
 /** Failure lines one video decoder worker writes at most, of each kind. */
 private const val MAX_FAILURE_REPORTS = 8
@@ -990,7 +1022,6 @@ private class VideoDecoder(
     private val requestKeyFrame: () -> Unit,
     private val report: (String) -> Unit,
     statsLabel: String? = null,
-    pacingDelayNanos: Long = 0L,
     /** Called on the worker as its last step, after it has released its codec. */
     private val onExit: (VideoDecoder) -> Unit = {},
     operatingRate: Int = 0,
@@ -1001,31 +1032,16 @@ private class VideoDecoder(
      * next comes back from its queue or from feeding: a frame is shown as soon as it is decoded.
      */
     dedicatedOutputThread: Boolean = false,
-    /**
-     * The main screen with smooth video: for H.264, try a low-latency decoder first ([lowLatencyDecoderName]) and
-     * ask decoders that list it for [PICTURE_ORDER_PARAMETER], so each frame leaves the decoder as soon as it can.
-     */
-    private val framesAtOnce: Boolean = false,
     private val mtkDecoderTuningEnabled: Boolean = false,
 ) : Closeable {
-    private val pacer = FramePacer()
-    private val pacingDelay = if (pacingDelayNanos > 0) PacingDelay(pacingDelayNanos) else null
-    // Per queued presentation time (decode thread only): when it was queued, and whether it is a paced
-    // frame's local time rather than the queue time.
+    // Per queued presentation time (decode thread only): when it was queued.
     private val queuedPresentationUs = LongArray(64)
     private val queuedAtNanos = LongArray(64)
-    private val queuedPaced = BooleanArray(64)
-    // Set on the paced frames queued just before a pause in the iPhone's frames: the decoder releases a
-    // frame only once about two more are queued, so they waited for that pause, which no display delay
-    // can hide.
-    private val queuedBeforePause = BooleanArray(64)
-    private val recentPacedSlots = IntArray(PAUSE_HELD_FRAMES) { -1 }
     private var queuedSlot = 0
     // The decoder releases a frame only once later input arrives, so a frame queued before a still-screen
     // gap waits for the next one; such waits are not decode time and are left out of the stats.
     private var lastQueuedNanos = 0L
     private var resumedAtNanos = 0L
-    private var lastQueuedLocalNanos = 0L
     private val queue = VideoDecodeQueue()
     @Volatile private var running = true
     @Volatile private var decoder: MediaCodec? = null
@@ -1044,11 +1060,8 @@ private class VideoDecoder(
     private var configuredMtkCodec2LowLatency = false
     // Whether the vendor low-latency parameters were set on the codec being configured.
     private var configuredVendorLowLatency = false
-    // Likewise the low-latency decoder, not tried again once another decoder had to take over; and what the
-    // codec that tryConfigure started last was given.
+    // Likewise the MTK Codec2 low-latency decoder, not tried again once another decoder had to take over.
     private var lowLatencyDecoderRefused = false
-    private var startedLowLatency = false
-    private var startedPictureOrder = false
     private var submittedFrameLogged = false
     private var duplicateConfigLogged = false
     private var failureReports = 0
@@ -1100,11 +1113,10 @@ private class VideoDecoder(
         queue.offer(VideoJob.Config(codec, codecData))
     }
 
-    fun submit(nalus: ByteArray, senderNanos: Long = 0L, arrivalNanos: Long = 0L) {
+    fun submit(nalus: ByteArray) {
         stats.onReceived(nalus.size)
         liveReceived.incrementAndGet()
-        // Pacing runs on the worker, in queue order: callbacks of a replaced stream may still deliver here.
-        queue.offer(VideoJob.Frame(nalus, senderNanos = senderNanos, arrivalNanos = arrivalNanos))
+        queue.offer(VideoJob.Frame(nalus))
     }
 
     fun setSurface(surface: Surface?) {
@@ -1170,7 +1182,7 @@ private class VideoDecoder(
                             )
                             if (overloaded) {
                                 recover("video backlog kept growing or exceeded hard limit")
-                            } else feed(job.nalus, job.receivedNs, localTimeOf(job))
+                            } else feed(job.nalus, job.receivedNs)
                         }
                         is VideoJob.SurfaceChanged -> changeSurface(job.surface)
                         is VideoJob.DetachSurface -> detach(job.request)
@@ -1312,12 +1324,10 @@ private class VideoDecoder(
             )
         }
         val requestedRate = operatingRate
-        val atOnce = framesAtOnce && codec == VideoCodec.H264
         val requestedMtkCodec2 = if (mtkDecoderTuningEnabled && !lowLatencyDecoderRefused) {
             MtkDecoderTuning.codec2LowLatencyDecoderName(mime)
         } else null
         val requestedLowLatency = requestedMtkCodec2
-            ?: if (atOnce && !lowLatencyDecoderRefused) findLowLatencyDecoder(mime) else null
         val requestedMtkMode = if (mtkDecoderTuningEnabled &&
             MtkDecoderTuning.legacyAcodecDecoderName(mime) != null) maximumMtkMode else MtkDecoderMode.NONE
         var configured: ConfiguredVideoDecoder? = null
@@ -1328,7 +1338,7 @@ private class VideoDecoder(
             requestedLowLatency,
             requestedMtkMode,
         )) {
-            configured = tryConfigure(mime, csd, surface, attempt, atOnce)
+            configured = tryConfigure(mime, csd, surface, attempt)
             if (configured != null) { used = attempt; break }
         }
         if (configured == null) {
@@ -1362,7 +1372,6 @@ private class VideoDecoder(
             val rate = if (requestedRate > 0) " operatingRate=$configuredRate" else ""
             val lowLatency = if (vendorLowLatency) " vendorLowLatency=$configuredVendorLowLatency" else ""
             val output = if (outputThread != null) " outputThread=true" else ""
-            val atOnceReport = if (atOnce) " lowLatency=$startedLowLatency pictureOrder=$startedPictureOrder" else ""
             val mtk = when {
                 configuredMtkCodec2LowLatency -> " mtkTuning=codec2-low-latency"
                 MtkDecoderTuning.isDecoderName(configured.codecName) ->
@@ -1370,7 +1379,7 @@ private class VideoDecoder(
                 else -> ""
             }
             report("decoder=${configured.codecName} mime=$mime size=${width}x$height" +
-                "$rate$lowLatency$output$atOnceReport$mtk")
+                "$rate$lowLatency$output$mtk")
             if (vendorLowLatency) {
                 report(ExperimentKeys.line(ExperimentKeys.LOW_LATENCY_DECODER,
                     if (configuredVendorLowLatency) "applied decoder=${configured.codecName}"
@@ -1441,8 +1450,6 @@ private class VideoDecoder(
         csd: List<ByteArray>,
         surface: Surface,
         attempt: DecoderAttempt,
-        /** Ask for [PICTURE_ORDER_PARAMETER] when the decoder lists it ([framesAtOnce], H.264). */
-        atOnce: Boolean = false,
     ): ConfiguredVideoDecoder? {
         var candidate: MediaCodec? = null
         var mtkMode = MtkDecoderMode.NONE
@@ -1465,14 +1472,10 @@ private class VideoDecoder(
             val vendorKeys = if (attempt.tuned && vendorLowLatency) vendorLowLatencyKeys(codec.name.orEmpty()) else emptyList()
             vendorKeys.forEach { format.setInteger(it, 1) }
             configuredVendorLowLatency = vendorKeys.isNotEmpty()
-            val pictureOrder = attempt.tuned && atOnce && listsPictureOrder(codec)
-            if (pictureOrder) format.setInteger(PICTURE_ORDER_PARAMETER, 1)
             codec.configure(format, surface, null, 0)
             phase = "start"
             phaseStartNs = System.nanoTime()
             codec.start()
-            startedLowLatency = lowLatency
-            startedPictureOrder = pictureOrder
             val configuredName = runCatching { codec.name }.getOrNull().orEmpty()
                 .ifEmpty { createdName }
                 .ifEmpty { attempt.codecName ?: "default" }
@@ -1496,28 +1499,6 @@ private class VideoDecoder(
             null
         }
     }
-
-    /** Android 11 added the low-latency feature; aliases and software-only flags exist from Android 10. */
-    private fun findLowLatencyDecoder(mime: String): String? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        return runCatching {
-            lowLatencyDecoderName(MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-                .filter { !it.isEncoder && mime in it.supportedTypes }
-                .map { info ->
-                    DecoderCandidate(
-                        name = info.name,
-                        hardware = info.isHardwareAccelerated,
-                        alias = info.isAlias,
-                        lowLatency = info.getCapabilitiesForType(mime).isFeatureSupported("low-latency"),
-                    )
-                })
-        }.getOrNull()
-    }
-
-    /** Android 12 lets a codec list its vendor parameters. */
-    private fun listsPictureOrder(codec: MediaCodec): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            runCatching { PICTURE_ORDER_PARAMETER in codec.supportedVendorParameters }.getOrDefault(false)
 
     private fun softwareDecoderName(mime: String): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
@@ -1544,11 +1525,6 @@ private class VideoDecoder(
         }
         return MediaCodec.createDecoderByType(mime)
     }
-
-    private fun localTimeOf(frame: VideoJob.Frame): Long =
-        if (pacingDelay != null && frame.senderNanos > 0 && frame.arrivalNanos > 0) {
-            pacer.localTime(frame.senderNanos, frame.arrivalNanos)
-        } else 0L
 
     /** Completes [request] once the codec no longer renders to its surface, whatever happens here. */
     private fun detach(request: SurfaceDetachRequest): Unit = synchronized(outputLock) {
@@ -1611,7 +1587,7 @@ private class VideoDecoder(
         lastConfig?.let(::configureDecoder)
     }
 
-    private fun feed(nalus: ByteArray, receivedNs: Long, presentNs: Long = 0L) {
+    private fun feed(nalus: ByteArray, receivedNs: Long) {
         val annexB = MediaCodecSupport.toAnnexB(nalus)
         val config = lastConfig ?: return
         if (outputSurface == null) return
@@ -1652,8 +1628,8 @@ private class VideoDecoder(
         input.clear()
         if (annexB.size <= input.remaining()) {
             input.put(annexB)
-            // A paced frame carries its local time; MediaCodec returns it with the decoded output.
-            val presentationUs = if (presentNs > 0) presentNs / 1000 else System.nanoTime() / 1000
+            // The queue time, which MediaCodec returns with the decoded output for the decode-time stats.
+            val presentationUs = System.nanoTime() / 1000
             // Recorded before queueing: the output thread may dequeue the frame as soon as it is queued.
             synchronized(outputLock) {
                 val queuedNow = System.nanoTime()
@@ -1661,17 +1637,6 @@ private class VideoDecoder(
                 lastQueuedNanos = queuedNow
                 queuedPresentationUs[queuedSlot] = presentationUs
                 queuedAtNanos[queuedSlot] = queuedNow
-                queuedPaced[queuedSlot] = presentNs > 0
-                queuedBeforePause[queuedSlot] = false
-                if (presentNs > 0) {
-                    // A gap between consecutive iPhone frame times, not a decoder backlog, marks a pause.
-                    if (lastQueuedLocalNanos != 0L && presentNs - lastQueuedLocalNanos > SENDER_PAUSE_NS) {
-                        recentPacedSlots.forEach { if (it >= 0) queuedBeforePause[it] = true }
-                    }
-                    lastQueuedLocalNanos = presentNs
-                    recentPacedSlots.copyInto(recentPacedSlots, 1, 0, PAUSE_HELD_FRAMES - 1)
-                    recentPacedSlots[0] = queuedSlot
-                }
                 queuedSlot = (queuedSlot + 1) % queuedPresentationUs.size
             }
             codec.queueInputBuffer(index, 0, annexB.size, presentationUs, 0)
@@ -1719,7 +1684,7 @@ private class VideoDecoder(
             index >= 0 -> {
                 val render = outputSurface != null
                 // Parked output goes to the offscreen consumer: it keeps the codec's state, but it is
-                // not shown, so it is neither paced nor counted.
+                // not shown, so it is not counted.
                 val shown = render && outputSurface !== parking?.surface
                 val now = System.nanoTime()
                 val slot = queuedSlotOf(info.presentationTimeUs)
@@ -1730,22 +1695,7 @@ private class VideoDecoder(
                     liveDecodeNanos.addAndGet(now - queued)
                     liveDecodeSamples.incrementAndGet()
                 }
-                val delay = pacingDelay
-                val paced = shown && delay != null && slot >= 0 && queuedPaced[slot]
-                val localNs = info.presentationTimeUs * 1000
-                val pauseHeld = paced && queuedBeforePause[slot]
-                val targetNs = if (paced && delay != null) {
-                    if (!heldOverGap && !pauseHeld) delay.onFrame(now - localNs)
-                    stats.onPacingDelay(delay.nanos)
-                    pacingDelayDetail(delay.nanos, now)
-                    localNs + delay.nanos
-                } else 0L
-                if (targetNs - now in 1..MAX_PACING_AHEAD_NS) {
-                    codec.releaseOutputBuffer(index, targetNs)
-                } else {
-                    if (shown && delay != null && !heldOverGap && !pauseHeld) stats.onLate()
-                    codec.releaseOutputBuffer(index, render)
-                }
+                codec.releaseOutputBuffer(index, render)
                 if (shown) {
                     stats.onRendered()
                     liveRendered.incrementAndGet()
@@ -1780,19 +1730,6 @@ private class VideoDecoder(
                 "range=${format.intOrNull(MediaFormat.KEY_COLOR_RANGE)} " +
                 "transfer=${format.intOrNull(MediaFormat.KEY_COLOR_TRANSFER)}",
         )
-    }
-
-    private var loggedPacingMillis = -1L
-    private var loggedPacingAtNanos = 0L
-
-    /** Smooth video's delay, for the detailed log: a change of 5 ms or more, at most every 2 s. */
-    private fun pacingDelayDetail(delayNanos: Long, nowNanos: Long) {
-        val millis = delayNanos / 1_000_000
-        if (loggedPacingMillis >= 0 && (kotlin.math.abs(millis - loggedPacingMillis) < 5 ||
-                nowNanos - loggedPacingAtNanos < 2_000_000_000L)) return
-        loggedPacingMillis = millis
-        loggedPacingAtNanos = nowNanos
-        experimentDetail(ExperimentKeys.SMOOTH_VIDEO, "delay $millis ms")
     }
 
     private fun reportFailure(context: String, error: Throwable) {
@@ -1862,15 +1799,8 @@ private class VideoDecoder(
         const val OUTPUT_IDLE_WAIT_MS = 10L
         const val OUTPUT_EXIT_WAIT_MS = 500L
         const val INPUT_TIMEOUT_US = 10_000L
-        // A paced frame more than this ahead is treated as a bad mapping and shown at once.
-        const val MAX_PACING_AHEAD_NS = 1_000_000_000L
         // Longer input gaps are a still screen, not decoding work.
         const val STILL_GAP_NS = 500_000_000L
-        // Consecutive frames this far apart in iPhone time are a pause in its frames: about four frame
-        // intervals at 30 fps.
-        const val SENDER_PAUSE_NS = 120_000_000L
-        // Frames before a pause that wait for it: the decoder holds about two, sometimes three.
-        const val PAUSE_HELD_FRAMES = 3
         val START_CODE = byteArrayOf(0x00, 0x00, 0x00, 0x01)
     }
 }
@@ -2740,11 +2670,11 @@ private class AudioRenderer(
 
     private fun maintainPlaybackBuffer() {
         val track = track ?: return
-        if (bufferProgress.shouldRebuffer(mappedChannel == AudioChannel.MEDIA, playbackStarted,
+        if (bufferProgress.shouldRebuffer(AudioBufferProgress.rebuffersAfterStarving(mappedChannel, callBufferMillis), playbackStarted,
                 track.underrunCount > underrunsAtPlaybackStart, queue.isEmpty(), track.playbackHeadPosition,
                 startThresholdBytes / 2L)) {
             // The hardware buffer has starved below the recovery floor. Pause without flushing
-            // or discarding PCM, then use the configured start threshold again when music resumes.
+            // or discarding PCM, then use the configured start threshold again when playback resumes.
             track.pause()
             playbackStarted = false
             // Pausing retains queued PCM. Count it toward the restart threshold so a

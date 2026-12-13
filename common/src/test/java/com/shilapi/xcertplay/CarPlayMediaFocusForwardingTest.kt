@@ -27,6 +27,7 @@ class CarPlayMediaFocusForwardingTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val controllers = mutableListOf<CarPlayController>()
     private val sinks = mutableListOf<AndroidMediaSink>()
+    private val realSessions = MediaPauseWitness.readSessions
 
     @Before fun enableFocusAndGrantRequests() {
         AirPlayPersistence.saveDisableMediaKeyAudioFocus(app, false)
@@ -127,6 +128,35 @@ class CarPlayMediaFocusForwardingTest {
             .invoke(CarPlayMediaKeys, controller, true)
         shadowOf(Looper.getMainLooper()).idle()
         verify(sink).onMediaAudioFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+    }
+
+    // 2026-12-13 Monjaro: after a focus loss the media keys took focus back as the iPhone played, and the car's
+    // Bluetooth player, playing the same iPhone, paused it. While that player plays they leave focus to it.
+    @Test fun afterAPermanentLossMediaKeysLeaveFocusToThePlayingCarBluetoothPlayer() {
+        val controller = mock(CarPlayController::class.java).also(controllers::add)
+        val sink = spy(AndroidMediaSink()).also(sinks::add)
+        val listener = start(controller, sink)
+        var bluetooth = android.media.session.PlaybackState.STATE_PLAYING
+        MediaPauseWitness.readSessions = { listOf("com.android.bluetooth" to bluetooth) }
+        try {
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            clearInvocations(sink)
+            CarPlayMediaKeys::class.java.getDeclaredMethod("onIphonePlaying",
+                CarPlayController::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+                .invoke(CarPlayMediaKeys, controller, true)
+            CarPlayMediaKeys.onMediaAudioChanged(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            verify(sink, never()).onMediaAudioFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(ReflectionHelpers.getField<Boolean>(CarPlayMediaKeys, "focusHeld"))
+
+            // Once it stops, the next start takes focus as before.
+            bluetooth = android.media.session.PlaybackState.STATE_PAUSED
+            CarPlayMediaKeys.onMediaAudioChanged(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            verify(sink).onMediaAudioFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+        } finally {
+            MediaPauseWitness.readSessions = realSessions
+        }
     }
 
     @Test fun refusedResumedPlaybackFocusDoesNotUnmuteUntilAndroidGrantsIt() {

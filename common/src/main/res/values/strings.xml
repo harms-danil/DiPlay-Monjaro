@@ -138,7 +138,8 @@
     <string name="carplay_control_running">CarPlay control running</string>
     <string name="carplay_control_window_ended">CarPlay control window ended</string>
     <string name="carplay_icon">CarPlay icon</string>
-    <string name="carplay_map_on_instrument_cluster_experimental">CarPlay map on dashboard (experimental)</string>
+    <string name="carplay_map_on_instrument_cluster">CarPlay map on dashboard</string>
+    <string name="settings_dashboard_map_card">Map on the dashboard and HUD</string>
     <string name="carplay_service_already_running">CarPlay service already running</string>
     <string name="carplay_session_already_running">CarPlay session already running</string>
     <string name="carplay_session_ended_reconnecting">CarPlay session ended; reconnecting</string>
@@ -370,14 +371,14 @@
     <string name="settings_connection_summary">Phone, cable, wireless and automatic connection</string>
     <string name="settings_display_summary">Appearance, full screen, resolution and frame rate</string>
     <string name="settings_audio_summary">Speaker routing and music buffering</string>
-    <string name="settings_navigation_summary">The car’s GPS in CarPlay and supported dashboard guidance</string>
+    <string name="settings_navigation_summary">The car’s GPS in CarPlay, the map on the dashboard and HUD, and supported guidance</string>
     <string name="settings_vehicle_summary">Driving side, wheel keys, car button, car Bluetooth and CarPlay gestures</string>
     <string name="settings_reconnect_pending">Saved. Some changes apply when CarPlay reconnects.</string>
     <string name="settings_reconnect_now">Reconnect now</string>
     <string name="settings_wheel_keys">Wheel keys</string>
     <string name="settings_diagnostics_summary">Save a local report when troubleshooting a connection</string>
     <string name="settings_full_screen_description">Hide the status and navigation bars in DiPlay and CarPlay.</string>
-    <string name="settings_vehicle_description">Dashboard features vary by model and firmware. They are in Experiments: turn them on one at a time.</string>
+    <string name="settings_vehicle_description">Dashboard features vary by model and firmware. The map on the dashboard and HUD is under Navigation; the features still under test are in Experiments: turn them on one at a time.</string>
     <string name="setup_needs_attention">Setup needs attention</string>
     <string name="share">Share</string>
     <string name="show_on_screen_debug_logs">Show on-screen debug logs</string>
@@ -638,8 +639,8 @@
     <string name="carplay_call_controls_experimental_description">The call key answers incoming CarPlay calls; the end-call key declines or ends them. While a call rings, next track also answers and previous track declines; neither ends a connected call. Disabled by default; support must be checked on your vehicle and firmware.</string>
     <string name="side_panel_show">Side panel</string>
     <string name="side_panel_full_screen">⤢ Full screen</string>
-    <string name="main_buffered_audio">Buffered music (experimental)</string>
-    <string name="main_buffered_audio_description">Apps that support it, such as Apple Music, send up to about two minutes of music ahead, so short Wi-Fi gaps are not heard. Other apps keep the normal stream. Reconnects CarPlay.</string>
+    <string name="main_buffered_audio">Buffered music</string>
+    <string name="main_buffered_audio_description">Apps that support it, such as Apple Music, send up to about two minutes of music ahead, so short Wi-Fi gaps are not heard. Other apps keep the normal stream. On by default on a Geely head unit. Reconnects CarPlay.</string>
     <string name="call_echo_cancellation">Call echo cancellation (experimental)</string>
     <string name="call_echo_cancellation_description">Tries to reduce speaker echo sent to the other person during CarPlay calls. Results depend on the head unit. Applies at the next CarPlay connection.</string>
     <string name="call_voice_filter">Clearer call voices (experimental)</string>
@@ -650,14 +651,12 @@
     <string name="phone_audio_route_description">Holds a Telecom call during CarPlay calls so the car switches to its phone audio state and its own echo cancellation works. DiPlay’s echo canceller stays out of those calls. Your voice can come out louder or distorted. Off by default; applies at the next call.</string>
     <string name="phone_audio_route_apps">Car phone audio for VoIP calls in other apps (experimental)</string>
     <string name="phone_audio_route_apps_description">Does the same while another app, such as WhatsApp, Telegram or Zoom, is in a voice or video call. Voice notes and plain recordings are left alone because the car mutes the plain microphone in this state. Needs DiPlay running, so this also turns on the wheel-key accessibility service. Off by default.</string>
-    <string name="smooth_video">Smooth video (experimental)</string>
-    <string name="smooth_video_description">Shows each main-screen CarPlay frame at the time the iPhone stamped on it plus a short delay, instead of as soon as it is decoded. The delay adjusts itself so that most frames are decoded in time; frames still not ready by their time are shown at once. Scrolling can look more even, but touches respond later. Picture adjustments do not apply. Reconnects CarPlay.</string>
     <string name="settings_mtk_decoder_tuning">MTK decoder low latency (experimental)</string>
     <string name="settings_mtk_decoder_tuning_description">Detected %1$s for the selected video format. Uses a dedicated MTK low-latency decoder when available. Legacy OMX decoders instead try no-reorder plus low latency, then low latency alone. Automatically falls back if the decoder rejects or fails. It may reduce video delay, but some firmware can stutter or fail. Applies at the next CarPlay connection.</string>
-    <string name="settings_direct_video_output">Direct video output (experimental)</string>
-    <string name="settings_direct_video_output_description">Sends the CarPlay picture straight to the head unit\'s compositor instead of drawing it inside the DiPlay window. Can lower the delay by about one screen refresh. Picture adjustments do not apply. Reconnects CarPlay.</string>
-    <string name="settings_low_latency_decoder">Low-latency decoding (experimental)</string>
-    <string name="settings_low_latency_decoder_description">Asks Qualcomm video decoders to output each frame as soon as it is decoded instead of holding the next ones, and shows each decoded frame from a dedicated thread without waiting for the next one to arrive. Can lower the delay by tens of milliseconds. Turn it off if the picture shows artifacts or freezes. Applies at the next connection.</string>
+    <string name="settings_direct_video_output">Direct video output</string>
+    <string name="settings_direct_video_output_description">Sends the CarPlay picture straight to the head unit\'s compositor instead of drawing it inside the DiPlay window. Can lower the delay by about one screen refresh. Picture adjustments do not apply. On by default on a Geely head unit while the picture adjustments are unchanged. Reconnects CarPlay.</string>
+    <string name="settings_low_latency_decoder">Low-latency decoding</string>
+    <string name="settings_low_latency_decoder_description">Asks Qualcomm video decoders to output each frame as soon as it is decoded instead of holding the next ones, and shows each decoded frame from a dedicated thread without waiting for the next one to arrive. Can lower the delay by tens of milliseconds. Turn it off if the picture shows artifacts or freezes. On by default on a Geely head unit. Applies at the next connection.</string>
     <string name="settings_fps_counter">FPS counter</string>
     <string name="settings_fps_counter_description">Shows a counter in the top-right corner of CarPlay: frames shown per second (green from 50, yellow from 30, red below), frames received from the iPhone per second, and the decode time. A still screen shows few frames because the iPhone sends none.</string>
     <string name="fps_counter_text" translatable="false">%1$d FPS\nRX %2$d · %3$s</string>
@@ -737,7 +736,6 @@
     <string name="setup_features_description">Suggested for %1$s. Turn on what you want now; everything stays in Settings and can be changed later.</string>
     <string name="setup_features_description_unknown">Turn on what you want now; everything stays in Settings and can be changed later.</string>
     <string name="setup_badge_tested">Tested on some cars</string>
-    <string name="setup_badge_experimental">Experimental</string>
     <string name="setup_badge_adb">Needs ADB over network</string>
     <string name="setup_done_title">You’re ready</string>
     <string name="setup_done_description">Connect your iPhone now. You can open this guide again from Settings.</string>
@@ -845,7 +843,7 @@
     <string name="hud_info_km">km</string>
     <string name="settings_hud_map_auto">HUD map with navigation</string>
     <string name="settings_hud_window">HUD map window</string>
-    <string name="settings_hud_window_description">Where the small map sits on the HUD and how large it is, in display 2 pixels (1920×1080). The iPhone draws the map for this size, so a change applies at the next connection.</string>
+    <string name="settings_hud_window_description">Where the small map sits on the HUD and how large it is, in display 2 pixels (1920×1080). An open map follows at once. The iPhone draws the map for the size it had at the connection, so after a new size the picture fits the window, and it fills it sharply after the next connection.</string>
     <string name="settings_hud_window_x">From the left</string>
     <string name="settings_hud_window_y">From the top</string>
     <string name="settings_hud_window_width">Width</string>
@@ -853,7 +851,7 @@
     <string name="settings_hud_window_pixels">%1$d px</string>
     <string name="settings_hud_window_reset">Reset the HUD window</string>
     <string name="settings_hud_map_auto_description">Opens the small CarPlay map on the windshield HUD by itself when the iPhone starts guiding a route, and closes it at the end. Off by default: then the map is opened and closed with a button (the MConfig+ SRC key: action 38, or a custom Intent com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE for com.shihab.diplay); with this switch on, the key overrides the route until the next route. Applies at once.</string>
-    <string name="settings_hud_map_mode">Map on the HUD instead of the cluster (experimental)</string>
+    <string name="settings_hud_map_mode">Map on the HUD instead of the cluster</string>
     <string name="settings_hud_map_mode_description">The SRC key (MConfig+ action 38) opens the CarPlay map on the windshield HUD, in a small window, instead of the full-width map on the instrument cluster. Off by default: the map opens on the cluster. Applies at the next connection.</string>
     <string name="settings_head_unit_adb_title">ADB access</string>
     <string name="settings_head_unit_adb_description">With ADB over the network turned on, DiPlay can set up its own permissions: iPhone USB access, usage access, drawing over other apps, a Wi-Fi scan pause during wireless CarPlay and quiet updates. CarPlay itself works without ADB.</string>
@@ -969,4 +967,12 @@
     <string name="settings_wireless_help_still_fails">Still no CarPlay? On the iPhone, open Settings → General → CarPlay, forget this car, and connect again. If that does not help, save a diagnostic report.</string>
     <string name="settings_other_sound_as_music">Other iPhone sound as music</string>
     <string name="settings_other_sound_as_music_description">CarPlay sends music, calls, Siri and navigation prompts as separate streams. Other sound comes in its own stream (CarPlay calls it “compatibility”), for example from apps that do not say what they play. Off (default): DiPlay plays that sound like a navigation prompt, in the prompt channel over the music. On: it plays like music, in the music channel with its buffer and volume. Try it if such sound is too quiet, cut short or comes from the wrong speakers. Applies at the next connection.</string>
+    <string name="settings_turn_hints">Turn hints on the cluster and HUD</string>
+    <string name="settings_turn_hints_auto">Auto</string>
+    <string name="settings_turn_hints_always">Always</string>
+    <string name="settings_turn_hints_off">Off</string>
+    <string name="settings_turn_hints_description">DiPlay passes the turns of a CarPlay route to MConfig+, mSpeed, mHUD and the screensaver. Auto: while Yandex Navigator guides a route of its own, DiPlay stays quiet so the two navigators do not take turns on the HUD; 2.5 minutes after Yandex\'s last hint DiPlay passes its turns again. DiPlay knows Yandex is guiding from the same hints MConfig+ receives from it. Always: passes them even while Yandex guides. Off: passes nothing.</string>
+    <string name="settings_cluster_map_howto">How to open the map on the cluster</string>
+    <string name="settings_cluster_map_howto_try">Open or close now</string>
+    <string name="settings_cluster_map_howto_message">The map on the cluster (or in the HUD, in HUD mode) opens and closes with a wheel key set in MConfig+ (48.3 or later).\n\nIn MConfig+:\n1. On the left, \"Buttons\"; at the top, the \"SRC / WeChat\" tab.\n2. Turn on \"Enable\".\n3. Pick a press: \"1X\", \"2X\", \"3X\" or \"Long\".\n4. In the list below, pick \"Dash/HUD Map (Android Auto / CarPlay)\".\nSo that SRC does not also switch the sound source, turn on \"Disable default action\".\n\nThat key sends DiPlay %1$s, and at the next press %2$s.\n\nAnother way: the action \"Send broadcast intent\".\nBroadcast: %3$s\nApp: %4$s\nEach press opens or closes the map.\n\nThe map opens only while CarPlay is connected. The button below tries it now.</string>
 </resources>

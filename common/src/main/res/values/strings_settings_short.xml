@@ -52,7 +52,6 @@
     <string name="settings_phone_audio_route_apps_short">The same for WhatsApp, Telegram and Zoom calls.</string>
     <string name="settings_phone_audio_route_short">CarPlay calls use the car\'s phone mode and its echo cancellation.</string>
     <string name="settings_screen_gestures_short">Your own actions for swipes and hold on the CarPlay screen.</string>
-    <string name="settings_smooth_video_short">Smoother scrolling, but touches respond a little later. Reconnects CarPlay.</string>
     <string name="settings_speech_without_low_rates_short">Clearer prompts and Siri over USB, without 8 kHz. Reconnects CarPlay.</string>
     <string name="settings_split_screen_areas_short">CarPlay fills a split-screen window without black bars. From the next connection.</string>
     <string name="settings_turn_card_overlay_short" formatted="false">A card over the map, in 2 % steps. Applies at once.</string>

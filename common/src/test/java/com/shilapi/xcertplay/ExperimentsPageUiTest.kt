@@ -54,7 +54,7 @@ class ExperimentsPageUiTest {
 
     private fun capture(name: String, fontScale: Float) {
         RuntimeEnvironment.setFontScale(fontScale)
-        AirPlayPersistence.saveSmoothVideo(context, true)
+        AirPlayPersistence.saveSpeechWithout8And16Khz(context, true)
         AirPlayPersistence.saveExternalController(context, true)
         // The 1.0.14 experiments, open with their own rows.
         ScreenGestureSettings.setEnabled(context, true)

@@ -2,7 +2,7 @@
 
 Based on v0.2.18; branch `feature/cluster-music-card`.
 
-Enable the cluster map, then open Settings → Experiments → Dashboard →
+Enable the cluster map (Settings → Navigation), then open Settings → Experiments → Dashboard →
 Music on cluster (experimental). The feature defaults to off.
 
 - Temporary: show the card for 8 seconds after the current track metadata changes.

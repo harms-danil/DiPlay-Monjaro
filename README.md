@@ -24,7 +24,8 @@ Install DiPlay on the **car**, not the iPhone. Download `DiPlay-<version>-geely.
 - Wired and wireless CarPlay with local authentication.
 - The car's speed and gear for the iPhone, meant to help navigation in tunnels (not yet confirmed). The KX11 has no working GPS receiver, so no position is sent; see [car data](docs/CAR_INTEGRATION.md).
 - Steering-wheel keys for Siri, CarPlay's joystick and map zoom.
-- Features under test on **Settings → Experiments**: the CarPlay map on the dashboard (on by default where the head unit supports it) and, off by default, the map on the HUD, MConfig+ commands that open CarPlay screens, buffered music, smooth video and more.
+- The CarPlay map on the dashboard (on by default where the head unit supports it) and, off by default, on the HUD: **Settings → Navigation**. Direct video output, low-latency decoding (**Settings → Display**) and buffered music (**Settings → Audio**) are on by default on a Geely head unit.
+- Features under test on **Settings → Experiments**, off by default: MConfig+ commands that open CarPlay screens, music and calls on the cluster, and more.
 - Local diagnostic reports. They are sent only if you share them.
 
 This is **not an Apple-certified product**. The APK bundles an experimental accessory identity recovered from public Carlinkit firmware, not a newly provisioned MFi identity for DiPlay. A bundled private key is extractable. Acceptance after future iOS updates is not guaranteed.

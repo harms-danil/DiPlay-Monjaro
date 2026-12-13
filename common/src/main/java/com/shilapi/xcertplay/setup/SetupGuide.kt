@@ -14,15 +14,19 @@ object SetupGuide {
     enum class Feature { AUTO_CONNECT, LOCATION, CLUSTER_MAP, GEELY_HUD_MAP }
 
     /** TESTED: confirmed on at least one car of this make. */
-    enum class Status { TESTED, EXPERIMENTAL }
+    enum class Status { TESTED }
 
-    data class Entry(val feature: Feature, val status: Status, val needsAdb: Boolean)
+    /**
+     * [status] null: a plain setting with no badge. The dashboard and HUD maps left Experiments in 1.4.0, so the
+     * guide no longer marks them "Experimental", and a car other than the owner's Geely is not called tested.
+     */
+    data class Entry(val feature: Feature, val status: Status?, val needsAdb: Boolean)
 
     /** Another car: the map goes to a card on the centre screen when there is no cluster display. */
     fun features(): List<Entry> = listOf(
         Entry(Feature.AUTO_CONNECT, Status.TESTED, needsAdb = false),
         Entry(Feature.LOCATION, Status.TESTED, needsAdb = false),
-        Entry(Feature.CLUSTER_MAP, Status.EXPERIMENTAL, needsAdb = false),
+        Entry(Feature.CLUSTER_MAP, status = null, needsAdb = false),
     )
 
     /**
@@ -33,8 +37,8 @@ object SetupGuide {
         add(Entry(Feature.AUTO_CONNECT, Status.TESTED, needsAdb = false))
         add(Entry(Feature.LOCATION, Status.TESTED, needsAdb = false))
         if (clusterMapAvailable) {
-            add(Entry(Feature.CLUSTER_MAP, Status.EXPERIMENTAL, needsAdb = false))
-            add(Entry(Feature.GEELY_HUD_MAP, Status.EXPERIMENTAL, needsAdb = false))
+            add(Entry(Feature.CLUSTER_MAP, status = null, needsAdb = false))
+            add(Entry(Feature.GEELY_HUD_MAP, status = null, needsAdb = false))
         }
     }
 

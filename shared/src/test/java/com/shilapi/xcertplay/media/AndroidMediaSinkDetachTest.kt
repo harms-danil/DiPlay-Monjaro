@@ -17,8 +17,8 @@ class AndroidMediaSinkDetachTest {
 
     @Test fun aDetachIsConfirmedWhileFramesAreQueued() {
         val surface = Surface(SurfaceTexture(0))
-        val sink = AndroidMediaSink(surface = surface, videoPacingDelayMillis = 90)
-        repeat(50) { sink.onVideoFrame(110, predicted, it * 16_666_667L + 1, System.nanoTime()) }
+        val sink = AndroidMediaSink(surface = surface)
+        repeat(50) { sink.onVideoFrame(110, predicted) }
         val started = System.nanoTime()
         assertTrue(sink.beginSurfaceDetach(surface, parkMain = true).await())
         assertTrue(System.nanoTime() - started < 2_000_000_000L)
@@ -35,18 +35,16 @@ class AndroidMediaSinkDetachTest {
         assertTrue(sink.beginSurfaceDetach(surface, parkMain = false).await())
     }
 
-    @Test fun pacedFramesFromAReplacedAndANewStreamThreadDoNotRace() {
-        // Callbacks of a replaced stream can overlap its successor's; pacing state lives on the worker.
-        val sink = AndroidMediaSink(videoPacingDelayMillis = 90)
+    @Test fun framesFromAReplacedAndANewStreamThreadDoNotRace() {
+        // Callbacks of a replaced stream can overlap its successor's; decoder state lives on the worker.
+        val sink = AndroidMediaSink()
         val failures = ConcurrentLinkedQueue<String>()
         sink.setVideoDiagnosticHandler(110) { if ("failed" in it) failures += it }
         val errors = ConcurrentLinkedQueue<Throwable>()
-        val senders = (0 until 2).map { stream ->
+        val senders = (0 until 2).map {
             thread {
                 try {
-                    repeat(20_000) { i ->
-                        sink.onVideoFrame(110, predicted, (2L * i + stream) * 16_666_667L + 1, System.nanoTime())
-                    }
+                    repeat(20_000) { sink.onVideoFrame(110, predicted) }
                 } catch (error: Throwable) {
                     errors += error
                 }

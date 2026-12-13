@@ -77,9 +77,11 @@ internal object CarPlayPicture {
         }
     }
 
+    /** True while every adjustment is at its default, so a view without them shows the same picture. */
+    fun neutral(prefs: SharedPreferences): Boolean = keys.all { value(prefs, it) == defaultValue(it) }
+
     fun apply(view: TextureView, prefs: SharedPreferences) {
-        val neutral = originalPreview || keys
-            .all { value(prefs, it) == defaultValue(it) }
+        val neutral = originalPreview || neutral(prefs)
         view.setLayerPaint(if (neutral) null else Paint().apply {
             colorFilter = ColorMatrixColorFilter(matrix(prefs))
         })

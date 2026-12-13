@@ -104,7 +104,7 @@ class AndroidMediaSinkCodecDetachTest {
         Thread.setDefaultUncaughtExceptionHandler(previousHandler)
     }
 
-    @Test fun smoothVideoParksTheMainDecoderOnAConsumerDrainedOffTheMainThread() {
+    @Test fun aParkedMainDecoderRendersToAConsumerDrainedOffTheMainThread() {
         val a = newSurface()
         val sink = configuredSink(a)
         val codecBefore = mediaCodecOf(mainDecoder(sink))
@@ -287,7 +287,7 @@ class AndroidMediaSinkCodecDetachTest {
 
     @Test fun detachCannotMissAWorkerWhoseSurfaceWasCapturedBeforePublication() {
         val a = newSurface()
-        val sink = AndroidMediaSink(videoPacingDelayMillis = 90).also { sinks += it }
+        val sink = AndroidMediaSink().also { sinks += it }
         sink.setSurface(110, a)
         val registry = GatedRegistry().also { it.putGate = RegistryGate() }
         sink.replaceField("videoDecoders", registry)
@@ -354,7 +354,7 @@ class AndroidMediaSinkCodecDetachTest {
         sink.onVideoCodec(110, com.shilapi.xcertplay.airplay.VideoCodec.H264)
         sink.onVideoConfig(110, avcC)
         sink.onVideoFrame(110, idr)
-        sink.onVideoFrame(110, idr, 1L, System.nanoTime())
+        sink.onVideoFrame(110, idr)
         assertTrue(decoders(sink).isEmpty())
 
         val calls = AtomicInteger()
@@ -434,13 +434,13 @@ class AndroidMediaSinkCodecDetachTest {
 
     private fun newSurface() = Surface(SurfaceTexture(0))
 
-    /** A smooth-video sink, as the host makes it: no default surface, the main stream configured on [surface]. */
+    /** A SurfaceView host's sink: no default surface, the main stream configured on [surface]. */
     private fun configuredSink(surface: Surface): AndroidMediaSink {
-        val sink = AndroidMediaSink(surface = null, videoPacingDelayMillis = 90)
+        val sink = AndroidMediaSink(surface = null)
         sinks += sink
         sink.setSurface(110, surface)
         sink.onVideoConfig(110, avcC)
-        sink.onVideoFrame(110, idr, 1L, System.nanoTime())
+        sink.onVideoFrame(110, idr)
         assertTrue(barrier(sink))
         assertEquals(listOf<Surface?>(surface), codec.configuredSurfaces.toList())
         assertNotNull(mediaCodecOf(mainDecoder(sink)))
@@ -450,7 +450,7 @@ class AndroidMediaSinkCodecDetachTest {
     /** Holds the main decoder's worker inside MediaCodec.queueInputBuffer until [GateCodec.release]. */
     private fun holdWorkerInCodec(sink: AndroidMediaSink) {
         codec.blockNext()
-        sink.onVideoFrame(110, idr, 16_666_668L, System.nanoTime())
+        sink.onVideoFrame(110, idr)
         assertTrue("worker entered the codec", codec.entered.await(5, TimeUnit.SECONDS))
     }
 

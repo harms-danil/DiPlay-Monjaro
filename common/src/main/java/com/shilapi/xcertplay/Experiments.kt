@@ -69,18 +69,10 @@ internal object Experiments {
 
         switch(Key.SCREEN_GESTURES, R.string.settings_screen_gestures_title, ExperimentGroup.DISPLAY,
             ScreenGestureSettings::enabled, ScreenGestureSettings::setEnabled),
-        switch(Key.SMOOTH_VIDEO, R.string.smooth_video, ExperimentGroup.DISPLAY,
-            AirPlayPersistence::loadSmoothVideo, AirPlayPersistence::saveSmoothVideo),
-        switch(Key.DIRECT_VIDEO_OUTPUT, R.string.settings_direct_video_output, ExperimentGroup.DISPLAY,
-            AirPlayPersistence::loadDirectVideoOutput, AirPlayPersistence::saveDirectVideoOutput),
-        switch(Key.LOW_LATENCY_DECODER, R.string.settings_low_latency_decoder, ExperimentGroup.DISPLAY,
-            AirPlayPersistence::loadLowLatencyDecoder, AirPlayPersistence::saveLowLatencyDecoder),
         switch(Key.MTK_DECODER, R.string.settings_mtk_decoder_tuning, ExperimentGroup.DISPLAY,
             AirPlayPersistence::loadMtkDecoderTuning, AirPlayPersistence::saveMtkDecoderTuning,
             available = ::mtkDecoderPresent),
 
-        switch(Key.BUFFERED_MUSIC, R.string.main_buffered_audio, ExperimentGroup.AUDIO,
-            AirPlayPersistence::loadMainBufferedAudio, AirPlayPersistence::saveMainBufferedAudio),
         switch(Key.SPEECH_WITHOUT_LOW_RATES, R.string.settings_speech_without_low_rates, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadSpeechWithout8And16Khz, AirPlayPersistence::saveSpeechWithout8And16Khz),
         switch(Key.CALL_AT_CALL_RATE, R.string.settings_call_at_call_rate, ExperimentGroup.AUDIO,
@@ -98,12 +90,8 @@ internal object Experiments {
         switch(Key.MEDIA_KEY_FOCUS_OFF, R.string.settings_disable_media_key_audio_focus, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadDisableMediaKeyAudioFocus, AirPlayPersistence::saveDisableMediaKeyAudioFocus),
 
-        switch(Key.CLUSTER_MAP, R.string.carplay_map_on_instrument_cluster_experimental, ExperimentGroup.DASHBOARD,
-            AirPlayPersistence::loadClusterMapEnabled, AirPlayPersistence::saveClusterMapEnabled),
-        // The HUD takes the dashboard map's window and stream, so only with that map on and where it can open.
-        switch(Key.HUD_MAP, R.string.settings_hud_map_mode, ExperimentGroup.DASHBOARD,
-            GeelyClusterMap::hudMode, GeelyClusterMap::saveHudMode,
-            available = { clusterMap(it) && GeelyClusterMap.available(it) }),
+        // The dashboard map and the HUD map are settings since 1.4.0 (Navigation → Dashboard map); these two
+        // build on that map, so they are shown only while it is on.
         switch(Key.CLUSTER_MUSIC, R.string.settings_cluster_music, ExperimentGroup.DASHBOARD,
             ClusterMusicSettings::enabled, ClusterMusicSettings::saveEnabled, available = ::clusterMap),
         switch(Key.CALL_CARD, R.string.settings_call_card_title, ExperimentGroup.DASHBOARD,

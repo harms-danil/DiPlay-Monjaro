@@ -101,41 +101,52 @@ class ExperimentsTest {
     @Test fun withoutAWindowTheFileStopsAtTheSizeAWindowRotatesAt() {
         val file = File(context.filesDir, "logs/diplay.log").apply { parentFile!!.mkdirs() }
         file.writeText("x".repeat(SessionLogFile.MAX_BYTES.toInt()))
-        ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "applied")
+        ExperimentLog.event(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "applied")
         SessionLogLines.awaitIdle()
         assertEquals(SessionLogFile.MAX_BYTES, file.length())
     }
 
     @Test fun aSwitchWithoutASessionGoesToTheLastSessionLog() {
-        ExperimentLog.toggled(context, ExperimentKeys.SMOOTH_VIDEO, true, nowMillis = 1_000L)
-        ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "applied decoder=c2.test")
+        ExperimentLog.toggled(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, true, nowMillis = 1_000L)
+        ExperimentLog.event(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "applied rates=24000")
         SessionLogLines.awaitIdle()
         val lines = File(context.filesDir, "logs/diplay.log").readLines()
-        assertTrue(lines.toString(), lines[0].endsWith("  exp smooth_video: off → on"))
-        assertTrue(lines.toString(), lines[1].endsWith("  exp smooth_video: applied decoder=c2.test"))
-        assertEquals(1_000L, ExperimentLog.changedAt(context, ExperimentKeys.SMOOTH_VIDEO))
+        assertTrue(lines.toString(), lines[0].endsWith("  exp speech_without_low_rates: off → on"))
+        assertTrue(lines.toString(), lines[1].endsWith("  exp speech_without_low_rates: applied rates=24000"))
+        assertEquals(1_000L, ExperimentLog.changedAt(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES))
     }
 
     @Test fun aSwitchDuringASessionGoesToItsLog() {
         val lines = mutableListOf<String>()
         SessionLogLines.sink = { lines += it }
-        ExperimentLog.toggled(context, ExperimentKeys.CLUSTER_MAP, false, reason = "turn off all")
-        assertEquals(listOf("exp cluster_map: on → off (turn off all)"), lines)
+        ExperimentLog.toggled(context, ExperimentKeys.CALL_CARD, false, reason = "turn off all")
+        assertEquals(listOf("exp call_card: on → off (turn off all)"), lines)
         assertFalse(File(context.filesDir, "logs/diplay.log").exists())
     }
 
     @Test fun theReportListsEveryExperimentWithItsStateAndLastChange() {
-        AirPlayPersistence.saveSmoothVideo(context, true)
-        ExperimentLog.toggled(context, ExperimentKeys.SMOOTH_VIDEO, true, nowMillis = 0L)
+        AirPlayPersistence.saveSpeechWithout8And16Khz(context, true)
+        ExperimentLog.toggled(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, true, nowMillis = 0L)
         ExperimentLog.action(context, ExperimentKeys.WIFI_SINGLE_CHANNEL, "check → OFF", nowMillis = 0L)
         val report = Experiments.report(context, CarMake.GEELY, nowMillis = 120_000L)
         assertEquals(Experiments.all.size + 1, report.size)
         assertTrue(report.first(), report.first().startsWith("enabled "))
-        assertTrue(report.toString(), report.any { it.startsWith("smooth_video: on, changed ") && it.endsWith("(2 min ago)") })
+        assertTrue(report.toString(), report.any { it.startsWith("speech_without_low_rates: on, changed ") && it.endsWith("(2 min ago)") })
         assertTrue(report.toString(), report.any { it.startsWith("wifi_single_channel: action, last check → OFF at ") })
         assertTrue(report.toString(), report.any { it == "screen_gestures: off, never changed" })
         assertEquals("exp active: " + Experiments.enabled(context, CarMake.GEELY).joinToString(", ") { it.key },
             ExperimentLog.activeLine(context, CarMake.GEELY))
+    }
+
+    @Test fun promotedFeaturesAreSettingsNotExperiments() {
+        // Promoted in 1.4.0 (they keep their `exp <key>:` run-time lines); Smooth video was removed.
+        val promoted = setOf(ExperimentKeys.CLUSTER_MAP, ExperimentKeys.HUD_MAP, ExperimentKeys.DIRECT_VIDEO_OUTPUT,
+            ExperimentKeys.LOW_LATENCY_DECODER, ExperimentKeys.BUFFERED_MUSIC)
+        val keys = Experiments.all.map { it.key }.toSet()
+        assertEquals(emptySet<String>(), keys intersect promoted)
+        assertFalse("smooth_video" in keys)
+        val report = Experiments.report(context, CarMake.GEELY)
+        assertTrue(report.toString(), report.none { line -> promoted.any { line.startsWith("$it: ") } })
     }
 
     private fun strings(folder: File): Map<String, String> = folder.listFiles { file -> file.extension == "xml" }!!

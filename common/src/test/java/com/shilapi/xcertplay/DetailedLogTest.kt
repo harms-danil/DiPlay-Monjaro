@@ -395,8 +395,8 @@ class DetailedLogTest {
         val lines = mutableListOf<String>()
         SessionLogLines.sink = { lines += it }
         DetailedLog.init(context)
-        AirPlayPersistence.saveSmoothVideo(context, true)
-        ExperimentLog.toggled(context, ExperimentKeys.SMOOTH_VIDEO, true, nowMillis = at(2026, 12, 10, 9, 30, 0))
+        AirPlayPersistence.saveSpeechWithout8And16Khz(context, true)
+        ExperimentLog.toggled(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, true, nowMillis = at(2026, 12, 10, 9, 30, 0))
         val make = com.shilapi.xcertplay.setup.CarMake.current(context)
 
         // Off: a session leaves nothing extra.
@@ -407,33 +407,33 @@ class DetailedLogTest {
         DetailedLog.setEnabled(context, true)
         lines.clear()
         val owner = ExperimentLog.sessionStarted(context, make)
-        assertTrue(lines.toString(), "exp smooth_video: on since 2026-12-10 09:30" in lines)
-        assertTrue(lines.toString(), "settings xcertplay_airplay.smooth_video=true" in lines)
-        ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "applied SurfaceView")
-        ExperimentLog.detail(context, ExperimentKeys.SMOOTH_VIDEO, "delay 40 ms")
-        ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "refused: the video stays on TextureView")
+        assertTrue(lines.toString(), "exp speech_without_low_rates: on since 2026-12-10 09:30" in lines)
+        assertTrue(lines.toString(), "settings xcertplay_airplay.speech_without_8_16_khz=true" in lines)
+        ExperimentLog.event(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "applied without 8 and 16 kHz")
+        ExperimentLog.detail(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "iPhone opened 48 kHz")
+        ExperimentLog.event(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "refused: the iPhone kept 16 kHz")
         lines.clear()
         ExperimentLog.sessionEnded(context, make, owner)
         ExperimentLog.sessionEnded(context, make, owner)
-        assertEquals(listOf("exp smooth_video: session summary events=3 applied=1 refused=1 fallback=0 errors=0"), lines)
+        assertEquals(listOf("exp speech_without_low_rates: session summary events=3 applied=1 refused=1 fallback=0 errors=0"), lines)
     }
 
     @Test fun anOldWindowThatClosesAfterANewOneOpenedLeavesTheNewSessionsSummaryAlone() {
         val lines = mutableListOf<String>()
         SessionLogLines.sink = { lines += it }
         DetailedLog.init(context)
-        AirPlayPersistence.saveSmoothVideo(context, true)
+        AirPlayPersistence.saveSpeechWithout8And16Khz(context, true)
         val make = com.shilapi.xcertplay.setup.CarMake.current(context)
         DetailedLog.setEnabled(context, true)
         val oldWindow = ExperimentLog.sessionStarted(context, make)
         val newWindow = ExperimentLog.sessionStarted(context, make)
-        ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "applied SurfaceView")
+        ExperimentLog.event(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, "applied without 8 and 16 kHz")
         lines.clear()
         // The old window's late onDestroy.
         ExperimentLog.sessionEnded(context, make, oldWindow)
         assertEquals(emptyList<String>(), lines)
         ExperimentLog.sessionEnded(context, make, newWindow)
-        assertEquals(listOf("exp smooth_video: session summary events=1 applied=1 refused=0 fallback=0 errors=0"), lines)
+        assertEquals(listOf("exp speech_without_low_rates: session summary events=1 applied=1 refused=0 fallback=0 errors=0"), lines)
     }
 
     @Test fun switchingOffDoesNotWaitForTheDisk() {

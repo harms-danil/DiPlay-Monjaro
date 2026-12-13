@@ -44,6 +44,8 @@ internal object GeelyWheelKeys {
     private var bound = false
     private var manager: IInputManager? = null
     private var listener: IInputListener? = null
+    /** The bind result last written to the wheel-key log; null before the first bind. */
+    private var bindLogged: Boolean? = null
 
     /** Binds while a CarPlay session is active; safe to call repeatedly. */
     @Synchronized
@@ -75,6 +77,10 @@ internal object GeelyWheelKeys {
         bound = runCatching { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
             .getOrDefault(false)
         Log.i(TAG, "bind geely input service requested=$bound")
+        // Once per process and on a change: a Monjaro has no com.geely.inputservice, and two lines at each
+        // reconnect filled 38 of the wheel-key log's 40 (2026-12-13, 21:09–21:18), pushing out the key presses.
+        if (bound == bindLogged) return
+        bindLogged = bound
         WheelKeyLog.note("geely wheel: input service bind=$bound" +
             if (bound) "" else " inputPackages=${inputPackages(context)}")
         if (!bound) WheelKeyLog.note("geely wheel: ${ECARX_INPUT_PACKAGE} services=${services(context, ECARX_INPUT_PACKAGE)}")
