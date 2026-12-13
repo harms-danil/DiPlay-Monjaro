@@ -1,7 +1,14 @@
 package com.shilapi.xcertplay.climate
 
 /** The climate controls DiPlay can show. Each is read and set through the car's own climate service. */
-enum class ClimateFunction { TEMP, SEAT_HEAT, SEAT_VENT, WHEEL_HEAT, FAN, AUTO, AC, RECIRCULATION, DEFROST_FRONT, DEFROST_REAR }
+enum class ClimateFunction {
+    TEMP, SEAT_HEAT, SEAT_VENT, WHEEL_HEAT, FAN, AUTO, AC, RECIRCULATION, DEFROST_FRONT, DEFROST_REAR,
+    // Read by the probe only, until climate learns what they answer on the car.
+    POWER, TEMP_DUAL, TEMP_UNIT, AUTO_FAN_SETTING, DEFROST_FRONT_MAX, BLOWING_MODE;
+
+    /** Functions of the whole car: the SDK may want `ZONE_ALL` or no zone for them (MConfig+ and MPlay differ). */
+    val global: Boolean get() = this != TEMP && this != SEAT_HEAT && this != SEAT_VENT && this != FAN && this != BLOWING_MODE
+}
 
 /** Whose control: the driver's side follows the steering wheel, so it is the right seat in a right-hand-drive car. */
 enum class ClimateZone { DRIVER, PASSENGER, ALL }

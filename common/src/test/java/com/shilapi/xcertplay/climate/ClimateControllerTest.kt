@@ -136,7 +136,8 @@ class ClimateControllerTest {
     // The probe decides whether climate is built, so a refusal names its reason: a missing SDK and an SDK
     // that differs in one member must not read alike.
     @Test fun withoutTheSdkTheProbeSaysWhichClassIsMissing() {
-        assertEquals(listOf("sdk present=false (ClassNotFoundException: com.ecarx.xui.adaptapi.car.Car)"),
+        assertEquals(listOf("sdk present=false (ClassNotFoundException: com.ecarx.xui.adaptapi.car.Car)",
+            "MConfig+ (plus.monjaro) installed=false"),
             ClimateProbe.report(RuntimeEnvironment.getApplication()))
     }
 
@@ -147,22 +148,24 @@ class ClimateControllerTest {
 
     @Test fun oneMissingOptionalMethodDoesNotHideTheRest() {
         val lines = probe(fakeNames)
-        assertEquals("sdk present=true (zones as for left-hand drive)", lines[0])
-        assertTrue(lines.toString(), "missing methods=getSupportedFunctionValue" in lines)
+        assertEquals("sdk present=true", lines[0])
+        assertTrue(lines.toString(), lines.any { it.startsWith("missing methods=getSupportedFunctionValue,getSupportedFunctionZones,") })
         assertTrue(lines.toString(), "temp range=16.0..28.0 step=0.5" in lines)
-        assertTrue(lines.toString(), "TEMP DRIVER supported=active value=21.0" in lines)
-        assertTrue(lines.toString(), "SEAT_HEAT PASSENGER supported=active value=1.0" in lines)
+        // Without the car's zone list the probe asks the first row's three zones, by their SDK names.
+        assertTrue(lines.toString(), "TEMP 0xa zones=no method | ZONE_ROW_1_LEFT active value=21.0 | " +
+            "ZONE_ROW_1_RIGHT active value=21.0 | ZONE_ROW_1_ALL active value=21.0" in lines)
+        assertTrue(lines.toString(), lines.any { it.startsWith("SEAT_HEAT 0x14 zones=no method | ZONE_ROW_1_LEFT active value=0x1") })
     }
 
     // Saving a report must not hang when the car never answers: the probe gets a time budget.
     @Test fun aProbeThatStallsIsCutOffWithWhatItHadSoFar() {
         val started = System.nanoTime()
         val lines = ClimateProbe.withTimeout(timeoutMillis = 200) { lines ->
-            lines += "sdk present=true (zones as for left-hand drive)"
+            lines += "sdk present=true"
             Thread.sleep(10_000)
         }
         assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000)
-        assertEquals(listOf("sdk present=true (zones as for left-hand drive)", "timeout after 200 ms: the car did not answer"), lines)
+        assertEquals(listOf("sdk present=true", "timeout after 200 ms: the car did not answer"), lines)
     }
 
     @Test fun aProbeThatFinishesInTimeKeepsAllItsLines() {
