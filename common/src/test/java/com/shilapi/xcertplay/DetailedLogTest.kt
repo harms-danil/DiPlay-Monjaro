@@ -4,6 +4,7 @@ import android.provider.Settings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,6 +77,27 @@ class DetailedLogTest {
         assertTrue(DetailedLogStore.files(directory).all { it.length() <= 100 })
     }
 
+    @Test fun aBootThatOutgrowsTheLimitKeepsNumberingItsPartsAndExportsInOrder() {
+        val directory = folder.newFolder("detailed")
+        // 100-byte parts, at most 300 bytes: one long boot removes its own first parts as it grows.
+        store(directory, "count:7", partBytes = 100, maxBytes = 300).apply {
+            repeat(40) { write("line %02d ".format(it) + "x".repeat(30)) }
+            close()
+        }
+        val files = DetailedLogStore.files(directory)
+        assertFalse("part 1 went for the limit", File(directory, DetailedLogStore.fileName(bootStart, 1)).exists())
+        val parts = files.map { DetailedLogStore.partOf(it) }
+        assertEquals(parts.sorted(), parts)
+        assertTrue(parts.toString(), parts.first() > 1)
+        // A new process of the same boot continues after the newest part, never in a freed earlier one.
+        store(directory, "count:7", partBytes = 100, maxBytes = 300).apply { write("line 40 " + "x".repeat(30)); close() }
+        val out = StringWriter()
+        DetailedLogStore.copyAll(directory, out)
+        val numbers = Regex("line (\\d\\d)").findAll(out.toString()).map { it.groupValues[1].toInt() }.toList()
+        assertEquals(numbers.sorted(), numbers)
+        assertEquals(40, numbers.last())
+    }
+
     @Test fun theOldestFilesGoFirstOnceTheLogOutgrowsItsLimit() {
         val directory = folder.newFolder("detailed")
         val now = bootStart
@@ -141,6 +163,62 @@ class DetailedLogTest {
         assertTrue(DetailedLog.awaitIdle())
         assertFalse(stale.exists())
         assertEquals(1, DetailedLogStore.files(directory).size)
+    }
+
+    @Test fun offFilesPastSevenDaysGoWhenDiPlayStartsAndWhenTheSummaryIsRead() {
+        val directory = DetailedLog.directory(context).apply { mkdirs() }
+        val now = System.currentTimeMillis()
+        fun file(daysAgo: Long) = File(directory, DetailedLogStore.fileName(now - daysAgo * day, 1)).apply {
+            writeText("z\n"); setLastModified(now - daysAgo * day)
+        }
+        val atStart = file(9)
+        val kept = file(2)
+        DetailedLog.init(context)
+        val deadline = System.currentTimeMillis() + 2_000
+        while (atStart.exists() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertFalse("DiPlay starting removes it, the log being off", atStart.exists())
+        val atSummary = file(8)
+        assertEquals(1, DetailedLog.summary(context).files)
+        assertFalse(atSummary.exists())
+        assertTrue(kept.exists())
+        assertFalse(DetailedLog.enabled(context))
+    }
+
+    @Test fun aFileFromAResetClockIsNotPastItsDays() {
+        val directory = folder.newFolder("detailed")
+        val now = bootStart
+        // The head unit started at its factory date; the clock was set right later.
+        val reset = File(directory, DetailedLogStore.fileName(at(2015, 1, 1, 0, 0, 0), 1)).apply {
+            writeText("before the clock was set\n"); setLastModified(at(2015, 1, 1, 0, 5, 0))
+        }
+        assertEquals(0, DetailedLogStore.removeExpired(directory, now))
+        assertTrue(reset.exists())
+        // The size limit still takes it, oldest first.
+        assertEquals(1, store(directory, "count:1", now = now, partBytes = 10, maxBytes = 20).prune(keep = null))
+        assertFalse(reset.exists())
+    }
+
+    @Test fun viewShowsTheLatestWholeLinesOfTheNewestFile() {
+        val directory = folder.newFolder("detailed")
+        store(directory, "count:1").apply { repeat(50) { write("line $it") }; write("password=secret"); write("last line"); close() }
+        val text = DetailedLogStore.latestLines(directory, 40)
+        assertTrue(text, text.startsWith("--- detailed boot-2026-12-13_08-00-00.log, latest lines ---\n"))
+        assertTrue(text, text.endsWith("line 49\nlast line"))
+        assertFalse(text.contains("secret"))
+        assertEquals("", DetailedLogStore.latestLines(folder.newFolder("empty"), 40))
+    }
+
+    @Test fun hotspotImportStepsKeepTheirWordsAndNoExceptionText() {
+        assertEquals("an open hotspot with a Wi-Fi key",
+            ExperimentLog.hotspotImportStep("car hotspot config: an open hotspot with a passphrase"))
+        assertEquals("an open hotspot does not overwrite the car's Wi-Fi key",
+            ExperimentLog.hotspotImportStep("car hotspot config: an open hotspot does not overwrite the car's password"))
+        assertEquals("app read failed (SecurityException)",
+            ExperimentLog.hotspotImportStep("car hotspot config: app read failed SecurityException: uid 10093 lacks NETWORK_SETTINGS for MyCar"))
+        assertEquals("shell write failed", ExperimentLog.hotspotImportStep("car hotspot config: shell write failed: wpa2 MyCar"))
+        for (step in listOf("an open hotspot with a passphrase", "a secured hotspot without a passphrase")) {
+            assertNotNull(DiagnosticRedactor.redact("exp hotspot_import: step " + ExperimentLog.hotspotImportStep(step)))
+        }
     }
 
     @Test fun summaryTellsSinceWhenHowManyAndHowLarge() {
@@ -231,7 +309,7 @@ class DetailedLogTest {
             "--- detailed boot-2026-12-14_08-00-00.log ---\nsecond boot\n", out.toString())
     }
 
-    @Test fun thePhonePageOffersTheFullLogOnlyWhileTheLogIsOnAndHasFiles() {
+    @Test fun thePhonePageOffersTheFullLogWhileTheLogHasFilesOnOrOff() {
         DetailedLog.init(context)
         val directory = DetailedLog.directory(context)
         assertNull("off and empty", DetailedLog.download(context) { "report" })
@@ -239,7 +317,9 @@ class DetailedLogTest {
         val now = System.currentTimeMillis()
         store(directory, "count:1", started = now - 2 * day).apply { write("first boot"); close() }
         store(directory, "count:2", started = now - day).apply { write("second boot"); close() }
-        assertNull("off, files left from before", DetailedLog.download(context) { "report" })
+        // Off, the files left from before are what the head unit's button saves too.
+        val off = java.io.ByteArrayOutputStream().also { DetailedLog.download(context) { "OFF" }!!.writeTo(it) }.toString("UTF-8")
+        assertTrue(off, off.startsWith("OFF\n") && off.contains("first boot") && off.contains("second boot"))
 
         DetailedLog.setEnabled(context, true)
         DetailedLog.awaitIdle()
@@ -265,22 +345,54 @@ class DetailedLogTest {
 
         // Off: a session leaves nothing extra.
         lines.clear()
-        ExperimentLog.sessionStarted(context, make)
-        ExperimentLog.sessionEnded(context, make)
+        ExperimentLog.sessionEnded(context, make, ExperimentLog.sessionStarted(context, make))
         assertEquals(emptyList<String>(), lines)
 
         DetailedLog.setEnabled(context, true)
         lines.clear()
-        ExperimentLog.sessionStarted(context, make)
+        val owner = ExperimentLog.sessionStarted(context, make)
         assertTrue(lines.toString(), "exp smooth_video: on since 2026-12-10 09:30" in lines)
         assertTrue(lines.toString(), "settings xcertplay_airplay.smooth_video=true" in lines)
         ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "applied SurfaceView")
         ExperimentLog.detail(context, ExperimentKeys.SMOOTH_VIDEO, "delay 40 ms")
         ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "refused: the video stays on TextureView")
         lines.clear()
-        ExperimentLog.sessionEnded(context, make)
-        ExperimentLog.sessionEnded(context, make)
+        ExperimentLog.sessionEnded(context, make, owner)
+        ExperimentLog.sessionEnded(context, make, owner)
         assertEquals(listOf("exp smooth_video: session summary events=3 applied=1 refused=1 fallback=0 errors=0"), lines)
+    }
+
+    @Test fun anOldWindowThatClosesAfterANewOneOpenedLeavesTheNewSessionsSummaryAlone() {
+        val lines = mutableListOf<String>()
+        SessionLogLines.sink = { lines += it }
+        DetailedLog.init(context)
+        AirPlayPersistence.saveSmoothVideo(context, true)
+        val make = com.shilapi.xcertplay.setup.CarMake.current(context)
+        DetailedLog.setEnabled(context, true)
+        val oldWindow = ExperimentLog.sessionStarted(context, make)
+        val newWindow = ExperimentLog.sessionStarted(context, make)
+        ExperimentLog.event(context, ExperimentKeys.SMOOTH_VIDEO, "applied SurfaceView")
+        lines.clear()
+        // The old window's late onDestroy.
+        ExperimentLog.sessionEnded(context, make, oldWindow)
+        assertEquals(emptyList<String>(), lines)
+        ExperimentLog.sessionEnded(context, make, newWindow)
+        assertEquals(listOf("exp smooth_video: session summary events=1 applied=1 refused=0 fallback=0 errors=0"), lines)
+    }
+
+    @Test fun switchingOffDoesNotWaitForTheDisk() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 45)
+        DetailedLog.init(context)
+        DetailedLog.setEnabled(context, true)
+        SessionLogLines.awaitIdle()
+        val started = System.nanoTime()
+        DetailedLog.setEnabled(context, false)
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 400)
+        assertFalse(DetailedLog.enabled(context))
+        DetailedLog.append("12:00:00.000  after off")
+        assertTrue(DetailedLog.awaitIdle())
+        val text = DetailedLogStore.files(DetailedLog.directory(context)).single().readText()
+        assertTrue(text, text.trimEnd().endsWith("Detailed log: on → off"))
     }
 
     private fun at(year: Int, month: Int, dayOfMonth: Int, hour: Int, minute: Int, second: Int): Long =

@@ -2,10 +2,11 @@
 <resources>
     <string name="settings_detailed_log_title">Detailed log</string>
     <string name="settings_detailed_log_short">Keeps every line, with its date, for up to %1$d days</string>
-    <string name="settings_detailed_log_description">Off, DiPlay keeps the log of the last eight CarPlay windows only. On, every line of that log is also kept, with its date, in one file per start of the head unit: a reconnect continues the same file. A file is kept for at most %1$d days, and the whole log never grows past %2$d MB: the oldest files go first. Like the report, it keeps no network names, passwords or device names, and nothing is sent anywhere. Save the whole log with the button below.</string>
+    <string name="settings_detailed_log_description">Off, DiPlay keeps the log of the last eight CarPlay windows only. On, every line of that log is also kept, with its date, in one file per start of the head unit: a reconnect continues the same file. A file is kept for at most %1$d days, even after you switch the log off: until then it can be saved with the button below or downloaded as Full log from the phone page. The whole log never grows past %2$d MB: the oldest files go first. Like the report, it keeps no network names, passwords or device names, and nothing is sent anywhere.</string>
     <string name="settings_detailed_log_summary">Kept since %1$s · files: %2$d · %3$s</string>
     <string name="settings_detailed_log_empty_on">The detailed log is on; its first lines are on their way.</string>
     <string name="settings_detailed_log_empty_off">The detailed log is empty.</string>
     <string name="settings_detailed_log_save">Save the log for the whole time</string>
+    <string name="settings_detailed_log_view_hint">The saved file holds the report and every file of the detailed log. Shown here: the report and the latest lines of the log.</string>
     <string name="settings_report_on_phone_hint_full_log">Scan the code with the phone camera to open this page in its browser, then choose Download report, or Full log for the report with every file of the detailed log. Keep this screen open until the download has finished.</string>
 </resources>

@@ -58,6 +58,8 @@ internal class PhoneAudioRouteController(
     private val lock = Any()
     private val wanted = mutableSetOf<PhoneAudioReason>()
     private var held = false // scheduler thread
+    /** The reasons told "applied" for the call now held: the ones told "released" when it ends. */
+    private val heldFor = mutableSetOf<PhoneAudioReason>() // scheduler thread
     private var cancelRelease: (() -> Unit)? = null // scheduler thread
     @Volatile private var failedAt = NEVER
 
@@ -93,7 +95,10 @@ internal class PhoneAudioRouteController(
                     if (backend.start()) {
                         held = true
                         Log.i(TAG, "car phone audio state on")
-                        report(activeReasons(), "applied: the car's phone audio state is on")
+                        val reasons = activeReasons()
+                        heldFor.clear()
+                        heldFor += reasons
+                        report(reasons, "applied: the car's phone audio state is on")
                     } else {
                         failedAt = now()
                         Log.w(TAG, "Telecom refused the call that selects the car's phone audio state")
@@ -108,7 +113,10 @@ internal class PhoneAudioRouteController(
                         backend.stop()
                         held = false
                         Log.i(TAG, "car phone audio state off")
-                        report(PhoneAudioReason.values().filter(enabled), "released: the car's phone audio state is off")
+                        // Under the experiments the call was held for, even one switched off since; never one
+                        // that was on but never asked for the state.
+                        report(PhoneAudioReason.values().filter { it in heldFor }, "released: the car's phone audio state is off")
+                        heldFor.clear()
                     }
                 }
             }

@@ -202,6 +202,31 @@ internal object ExperimentLog {
         event(context, key, event, nowMillis)
     }
 
+    /** As [detail], for a hot path (each key press): [event] builds its text only while the detailed log is on. */
+    inline fun detail(context: Context, key: String, event: () -> String) {
+        if (DetailedLog.enabled(context)) event(context, key, event())
+    }
+
+    /**
+     * A step of the car hotspot import for its `exp` line. A shell's reply and an exception's message stay out:
+     * they may quote what the car saved; an exception's class stays. The report drops every line that names a
+     * password or passphrase, so the step calls it the Wi-Fi key instead.
+     */
+    fun hotspotImportStep(line: String): String {
+        val text = line.removePrefix("car hotspot config: ")
+        val failed = FAILED.find(text)
+        val step = if (failed == null) text else {
+            val rest = text.substring(failed.range.last + 1).trimStart(':', ' ')
+            val error = ERROR_CLASS.find(rest)?.value?.takeIf { DiagnosticRedactor.redact(it) != null }
+            text.substring(0, failed.range.last + 1) + (error?.let { " ($it)" } ?: "")
+        }
+        return step.replace(PASS_WORD, "Wi-Fi key")
+    }
+
+    private val FAILED = Regex("\\bfailed\\b")
+    private val ERROR_CLASS = Regex("^[A-Z][A-Za-z0-9]*(Exception|Error)\\b")
+    private val PASS_WORD = Regex("(?i)pass(word|phrase)")
+
     /** As [event], for a whole `exp <key>: …` line from code that cannot reach this object (the `shared` module). */
     fun eventLine(context: Context, line: String) {
         val match = EXP_LINE.matchEntire(line)
@@ -213,7 +238,8 @@ internal object ExperimentLog {
 
     /** Events of this CarPlay window, per experiment: all, applied, refused, fallback, error. */
     private val sessionCounts = ConcurrentHashMap<String, IntArray>()
-    private val sessionOpen = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** The token [sessionStarted] gave the window whose session this is; null once it ended. */
+    private val sessionOwner = java.util.concurrent.atomic.AtomicReference<Any?>(null)
     private val OUTCOMES = listOf("applied", "refused", "fallback", "error")
 
     private fun count(key: String, event: String) {
@@ -228,12 +254,17 @@ internal object ExperimentLog {
     /**
      * A CarPlay window opened. With the detailed log on: each experiment that is on and since when, then the
      * settings this session starts with, one line per key, from the backup's allow list (no pairing keys, no
-     * hotspot details; the redactor drops what slips through).
+     * hotspot details; the redactor drops what slips through). Returns the window's token for [sessionEnded].
      */
-    fun sessionStarted(context: Context, make: CarMake) {
+    fun sessionStarted(context: Context, make: CarMake): Any {
+        val owner = Any()
         sessionCounts.clear()
-        sessionOpen.set(true)
-        if (!DetailedLog.enabled(context)) return
+        sessionOwner.set(owner)
+        if (DetailedLog.enabled(context)) writeSessionStart(context, make)
+        return owner
+    }
+
+    private fun writeSessionStart(context: Context, make: CarMake) {
         val now = System.currentTimeMillis()
         for (experiment in Experiments.enabled(context, make)) {
             val since = changedAt(context, experiment.key)?.let { "on since ${reportTime(it)}" } ?: "on, never switched"
@@ -245,11 +276,12 @@ internal object ExperimentLog {
     }
 
     /**
-     * The window is closing: with the detailed log on, how each experiment fared in it. Once per window,
-     * whichever end of the session comes first.
+     * The window that holds [owner], the token of its [sessionStarted], is closing: with the detailed log on, how
+     * each experiment fared in it. Once per window, whichever end of the session comes first. An older window
+     * that closes after a newer one opened holds a stale token and writes nothing: the session is the newer one's.
      */
-    fun sessionEnded(context: Context, make: CarMake) {
-        if (!sessionOpen.getAndSet(false)) return
+    fun sessionEnded(context: Context, make: CarMake, owner: Any?) {
+        if (owner == null || !sessionOwner.compareAndSet(owner, null)) return
         if (!DetailedLog.enabled(context)) return
         val now = System.currentTimeMillis()
         val keys = (Experiments.enabled(context, make).map { it.key } + sessionCounts.keys).distinct()

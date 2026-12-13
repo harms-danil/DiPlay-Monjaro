@@ -178,6 +178,18 @@ class PhoneAudioRouteControllerTest {
             "VOIP_APP released: the car's phone audio state is off"), events)
     }
 
+    @Test fun theEndIsReportedOnlyUnderTheReasonsTheCallWasHeldFor() {
+        val events = mutableListOf<String>()
+        val route = PhoneAudioRouteController(backend, scheduler, enabled = { it in enabled }, now = { scheduler.time },
+            report = { reasons, event -> reasons.forEach { events += "$it $event" } })
+        // Both experiments are on; only the CarPlay call asks for the state.
+        route.setWanted(PhoneAudioReason.CARPLAY_CALL, true)
+        route.setWanted(PhoneAudioReason.CARPLAY_CALL, false)
+        scheduler.advance(PhoneAudioRouteController.RELEASE_DELAY_MILLIS)
+        assertEquals(listOf("CARPLAY_CALL applied: the car's phone audio state is on",
+            "CARPLAY_CALL released: the car's phone audio state is off"), events)
+    }
+
     @Test fun aCallTheSystemEndedIsPlacedAgainWhileStillNeeded() {
         val route = controller()
         route.setWanted(PhoneAudioReason.CARPLAY_CALL, true)

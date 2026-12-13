@@ -265,6 +265,12 @@ class AndroidMediaSink(
     private val mtkDecoderTuningEnabled: Boolean = false,
     /** Opt-in (#946): navigation prompts request duckable focus while the iPhone ducks audio. Needs [audioFocusEnabled]. */
     navigationPromptAudioFocus: Boolean = false,
+    /**
+     * The audio experiments this session runs with, of [ExperimentKeys.BUFFERED_MUSIC],
+     * [ExperimentKeys.SPEECH_WITHOUT_LOW_RATES] and [ExperimentKeys.CALL_AT_CALL_RATE]: the formats the iPhone
+     * opens are logged under these only, so an experiment that is off shows no events.
+     */
+    private val audioFormatExperiments: Set<String> = emptySet(),
 ) : MediaSink {
     // Each downlink publishes its own reference; a mic must match that stream and sample rate.
     private val callEchoReferences = ConcurrentHashMap<AudioStreamId, EchoReference>()
@@ -763,7 +769,7 @@ class AndroidMediaSink(
         mtkDecoderTuningEnabled = mtkDecoderTuningEnabled && type == MAIN_SCREEN_TYPE && statsLabel == null,
     ).also { if (startImmediately) it.start() }
 
-    /** With the detailed log on: the format the iPhone opened, under each audio experiment it concerns. */
+    /** With the detailed log on: the format the iPhone opened, under each audio experiment it concerns that is on. */
     private fun audioFormatDetail(format: AudioFormat) {
         if (!runCatching { ExperimentKeys.detailedLogOn() }.getOrDefault(false)) return
         val call = format.audioType == TELEPHONY_AUDIO_TYPE
@@ -771,7 +777,8 @@ class AndroidMediaSink(
             ExperimentKeys.BUFFERED_MUSIC.takeIf { !call },
             ExperimentKeys.SPEECH_WITHOUT_LOW_RATES,
             ExperimentKeys.CALL_AT_CALL_RATE.takeIf { call },
-        )
+        ).filter { it in audioFormatExperiments }
+        if (keys.isEmpty()) return
         val line = "iPhone opened audioType=${format.audioType} codec=${format.codec} rate=${format.sampleRate} " +
             "channels=${format.channels}"
         keys.forEach { onAudioDiagnostic(ExperimentKeys.line(it, line)) }
@@ -964,6 +971,9 @@ internal fun nextLowLatencyDecoder(requested: String?, used: DecoderAttempt?): S
 internal const val PICTURE_ORDER_PARAMETER = "vendor.qti-ext-dec-picture-order.enable"
 
 /** Serial MediaCodec video decoder: one worker owns configure and frame feeding. */
+/** Failure lines one video decoder worker writes at most, of each kind. */
+private const val MAX_FAILURE_REPORTS = 8
+
 private class VideoDecoder(
     private val streamType: Int,
     surface: Surface?,
@@ -1035,6 +1045,7 @@ private class VideoDecoder(
     private var submittedFrameLogged = false
     private var duplicateConfigLogged = false
     private var failureReports = 0
+    private var lowLatencyErrorReports = 0
     private val referenceChain = VideoReferenceChain()
     private val backlogRecovery = VideoBacklogRecovery()
     private var lastKeyFrameRequestNs = 0L
@@ -1200,9 +1211,13 @@ private class VideoDecoder(
             dropMtkTuning("codec failed during $stage")
             dropMtkCodec2LowLatency("codec failed during $stage")
         }
-        if (vendorLowLatency && running) {
+        // A codec in a failure loop fails about once a second: within the same budget as [reportFailure], so the
+        // lines cannot push the rest of the session out of its log.
+        if (vendorLowLatency && running && lowLatencyErrorReports < MAX_FAILURE_REPORTS) {
+            lowLatencyErrorReports++
             report(ExperimentKeys.line(ExperimentKeys.LOW_LATENCY_DECODER,
-                "error: codec failed during $stage (${error.javaClass.simpleName}); recreating the decoder"))
+                "error: codec failed during $stage (${error.javaClass.simpleName}); recreating the decoder" +
+                    if (lowLatencyErrorReports == MAX_FAILURE_REPORTS) "; later failures of this decoder are not logged" else ""))
         }
         // A codec can accept the rate and still fail once it runs (start errors may surface on
         // later calls): one that failed before its first frame with it is not given it again.
@@ -1771,7 +1786,7 @@ private class VideoDecoder(
 
     private fun reportFailure(context: String, error: Throwable) {
         // A bad decoder can fail again on every frame; exported detail stays bounded per worker.
-        if (failureReports >= 8) return
+        if (failureReports >= MAX_FAILURE_REPORTS) return
         failureReports++
         runCatching { report("decoder failed api=${Build.VERSION.SDK_INT} $context " +
             MediaFailureSummary.describe(error)) }

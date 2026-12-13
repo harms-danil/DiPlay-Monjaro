@@ -170,6 +170,36 @@ class DiagnosticExportFallbackTest {
         assertEquals("report 11", read(latest!!))
     }
 
+    @Test fun theAppsOwnFolderKeepsOneWholeLogAndStaysUnderItsByteLimit() {
+        val whole = "w".repeat(1024)
+        val first = DiagnosticExportStore.saveWithoutPicker(context, "${DiagnosticExportStore.FULL_LOG_PREFIX}1.txt") { it.write(whole) }
+        DiagnosticExportStore.saveWithoutPicker(context, "DiPlay-test.txt", "report")
+        // A plain report keeps the whole log; a newer whole log replaces it.
+        assertEquals(2, reports.listFiles()!!.size)
+        assertNotNull(context.contentResolver.openInputStream(first.uri))
+        val second = DiagnosticExportStore.saveWithoutPicker(context, "${DiagnosticExportStore.FULL_LOG_PREFIX}2.txt") { it.write(whole) }
+        val wholeLogs = reports.listFiles()!!.filter { it.name.startsWith(DiagnosticExportStore.FULL_LOG_PREFIX) }
+        assertEquals(1, wholeLogs.size)
+        assertEquals(whole, read(second.uri))
+        assertEquals(2, reports.listFiles()!!.size)
+    }
+
+    @Test fun oldReportsGoOnceTheFolderPassesItsByteLimit() {
+        reports.mkdirs()
+        val big = DiagnosticExportStore.KEPT_BYTES / 2 + 1
+        val older = (1..2).map { index ->
+            File(reports, "DiPlay-old-$index.txt").apply {
+                java.io.RandomAccessFile(this, "rw").use { it.setLength(big) }
+                setLastModified(System.currentTimeMillis() - (3 - index) * 60_000L)
+            }
+        }
+        val saved = DiagnosticExportStore.saveWithoutPicker(context, "DiPlay-test.txt", "report")
+        assertFalse("the older of two half-limit files goes", older[0].exists())
+        assertTrue(older[1].exists())
+        assertEquals("report", read(saved.uri))
+        assertTrue(reports.listFiles()!!.sumOf { it.length() } <= DiagnosticExportStore.KEPT_BYTES)
+    }
+
     private fun read(uri: Uri) = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
 
     @Test fun aWholeLogIsWrittenPieceByPieceNotHeldAsOneString() {

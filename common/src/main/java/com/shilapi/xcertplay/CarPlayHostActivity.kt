@@ -646,6 +646,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     private var lossSinceControlRunning = false
     private var sessionLog: SessionLogFile? = null
     private var sessionLinesSink: ((String) -> Unit)? = null
+    /** This window's token from [ExperimentLog.sessionStarted]: only the window that holds it ends the session. */
+    private var experimentSessionOwner: Any? = null
     private var externalControllerLogged = false
     private var gestureFingerCount = 3
     // exp screen_gestures: what each gesture does; off, down opens the menu and up shows the system bars.
@@ -1495,14 +1497,16 @@ open class CarPlayHostActivity : ComponentActivity() {
         val externalController = !menuOpen && !knobPrimary && fromController
         val dispatched = (knobPrimary || externalController) && CarPlayRemoteKeys.dispatch(event, controller)
         if (fromController && event.repeatCount == 0) {
-            experimentDetail(ExperimentKeys.EXTERNAL_CONTROLLER, "key ${KeyEvent.keyCodeToString(event.keyCode)} " +
-                "action=${event.action} " + when {
+            // Each key press: the text is built only while the detailed log is on.
+            ExperimentLog.detail(this, ExperimentKeys.EXTERNAL_CONTROLLER) {
+                "key ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action} " + when {
                     menuOpen -> "refused: DiPlay's menu is open"
-                    knobPrimary -> "sent as the knob, the primary input"
+                    knobPrimary && dispatched -> "sent as the knob, the primary input"
                     dispatched -> "sent to CarPlay"
                     controller == null -> "refused: no CarPlay session"
                     else -> "refused: no CarPlay key for it"
-                })
+                }
+            }
         }
         if (dispatched) {
             if (event.repeatCount == 0) {
@@ -1795,7 +1799,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         currentSurfaceTexture = null
         fallbackVideoView = null
         fallbackVideoBounds = null
-        runCatching { ExperimentLog.sessionEnded(this, CarMake.current(this)) }
+        runCatching { ExperimentLog.sessionEnded(this, CarMake.current(this), experimentSessionOwner) }
         sessionLog?.append(formattedLogLine("Activity destroyed finishing=$isFinishing " +
             "changingConfigurations=$isChangingConfigurations", System.currentTimeMillis()))
         // Only this window's sink: a newer CarPlay window may already have set its own.
@@ -5036,6 +5040,12 @@ open class CarPlayHostActivity : ComponentActivity() {
             vendorLowLatencyDecoder = AirPlayPersistence.loadLowLatencyDecoder(this),
             mtkDecoderTuningEnabled = AirPlayPersistence.loadMtkDecoderTuning(this),
             navigationPromptAudioFocus = AirPlayPersistence.loadNavigationPromptAudioFocus(this),
+            audioFormatExperiments = setOfNotNull(
+                ExperimentKeys.BUFFERED_MUSIC.takeIf { AirPlayPersistence.loadMainBufferedAudio(this) },
+                ExperimentKeys.SPEECH_WITHOUT_LOW_RATES.takeIf { AirPlayPersistence.loadSpeechWithout8And16Khz(this) },
+                // Offered over a cable only (see the session's call-rate offer).
+                ExperimentKeys.CALL_AT_CALL_RATE.takeIf { AirPlayPersistence.loadCallAtCallRate(this) && !wirelessEnabled },
+            ),
         )
     }
 
@@ -6085,7 +6095,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         Log.i(TAG, "shutdown reason=$reason terminateProcess=$terminateProcess")
         // Into the session log too: a window that is about to go may already have closed its own log.
         SessionLogLines.append(applicationContext, "Session shutdown reason=$reason terminateProcess=$terminateProcess")
-        runCatching { ExperimentLog.sessionEnded(applicationContext, CarMake.current(applicationContext)) }
+        runCatching { ExperimentLog.sessionEnded(applicationContext, CarMake.current(applicationContext), experimentSessionOwner) }
         teardownExecutor.execute {
             oldController?.close()
             val clean = oldController?.awaitClosed(CONTROLLER_CLOSE_TIMEOUT_MILLIS) ?: true
@@ -6697,7 +6707,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         SessionLogLines.sink = sink
         while (true) appendFileLog(early.poll() ?: break)
         // The detailed log only: the experiments that are on since when, and the settings this window starts with.
-        runCatching { ExperimentLog.sessionStarted(this, CarMake.current(this)) }
+        experimentSessionOwner = runCatching { ExperimentLog.sessionStarted(this, CarMake.current(this)) }.getOrNull()
     }
 
     private fun refreshLogView(nowMillis: Long) {

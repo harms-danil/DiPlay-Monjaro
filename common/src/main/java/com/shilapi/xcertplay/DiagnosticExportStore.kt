@@ -20,6 +20,12 @@ import java.io.Writer
 /** Saves an app-owned report without depending on an OEM's document-picker activity. */
 internal object DiagnosticExportStore {
     private const val TAG = "DiagnosticExport"
+    /** The name a whole-log export starts with: the report and every file of the detailed log. */
+    const val FULL_LOG_PREFIX = "DiPlay-full-log-"
+    /** DiPlay's own report folders keep at most this many exports… */
+    private const val KEPT_REPORTS = 8
+    /** …and this many bytes: one whole log (the detailed log is at most 32 MB) and a few reports. */
+    internal const val KEPT_BYTES = DetailedLog.MAX_BYTES + 8L * 1024 * 1024
 
     data class SavedReport(
         val uri: Uri,
@@ -87,13 +93,33 @@ internal object DiagnosticExportStore {
         try {
             file.bufferedWriter(Charsets.UTF_8).use(report)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostic-reports", file)
-            // Retain only the newest eight reports; never prune the export being returned.
-            directory.listFiles()?.filter { it != file && it.isFile }
-                ?.sortedByDescending { it.lastModified() }?.drop(7)?.forEach { it.delete() }
+            pruneReports(directory, keep = file)
             return SavedReport(uri, savedInApp = savedInApp, savedPath = if (savedInApp) null else file.absolutePath)
         } catch (error: Exception) {
             file.delete()
             throw error
+        }
+    }
+
+    /**
+     * Newest first, keeps at most [KEPT_REPORTS] exports, [KEPT_BYTES] bytes and one whole log; never [keep],
+     * the export being returned. Without storage access (Android 9) every export lands here, and eight whole
+     * logs would fill some 290 MB of the head unit's memory.
+     */
+    internal fun pruneReports(directory: File, keep: File) {
+        var count = 1
+        var bytes = keep.length()
+        var wholeLogs = if (keep.name.startsWith(FULL_LOG_PREFIX)) 1 else 0
+        directory.listFiles()?.filter { it != keep && it.isFile }?.sortedByDescending { it.lastModified() }?.forEach { file ->
+            val length = file.length()
+            val wholeLog = file.name.startsWith(FULL_LOG_PREFIX)
+            if (count < KEPT_REPORTS && bytes + length <= KEPT_BYTES && !(wholeLog && wholeLogs > 0)) {
+                count++
+                bytes += length
+                if (wholeLog) wholeLogs++
+            } else {
+                file.delete()
+            }
         }
     }
 

@@ -242,6 +242,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var detailedLogSummary: TextView? = null
     /** Android 9 asks for storage first; then the export that asked goes on. */
     private var pendingWholeLogExport = false
+    /** What the document picker opened by [chooseReportDestination] saves: the report, or the whole log. */
+    private var pickedWholeLogExport = false
     private var rootScroll: ScrollView? = null
     private var settingsRailScroll: ScrollView? = null
     private var reconnectBar: View? = null
@@ -345,7 +347,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         carButtonSaved()
     }
     private val export = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) exportDiagnostics(uri)
+        if (uri != null) exportDiagnostics(uri, wholeLog = pickedWholeLogExport)
     }
     // Android 9: storage access puts the report in the visible Downloads/DiPlay folder.
     // A denial still saves the report, only in DiPlay's own storage.
@@ -415,6 +417,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
         setupStep = savedInstanceState?.getInt("setup_step") ?: SetupGuide.STEP_CAR
         setupFromSettings = savedInstanceState?.getBoolean("setup_from_settings") ?: false
+        pickedWholeLogExport = savedInstanceState?.getBoolean("picked_whole_log_export") ?: false
         page = savedInstanceState?.getString("page") ?: requestedPage(intent)
             ?: if (setupError == null && SetupGuide.shouldOpenOnLaunch(SetupGuide.seen(this),
                     DiPlayPreferences.phoneAddress(this) != null)) "setup" else "home"
@@ -467,6 +470,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         outState.putBoolean("pending_car_hotspot", pendingCarHotspotSetup)
         outState.putInt("setup_step", setupStep)
         outState.putBoolean("setup_from_settings", setupFromSettings)
+        outState.putBoolean("picked_whole_log_export", pickedWholeLogExport)
         super.onSaveInstanceState(outState)
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -4089,10 +4093,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
      */
     private fun hotspotImportStep(line: String) {
         Log.i("DiPlay-Hotspot", line)
-        val step = line.removePrefix("car hotspot config: ").let { text ->
-            if (text.contains("failed: ")) text.substringBefore("failed: ") + "failed" else text
-        }
-        ExperimentLog.detail(applicationContext, ExperimentKeys.HOTSPOT_IMPORT, "step $step")
+        ExperimentLog.detail(applicationContext, ExperimentKeys.HOTSPOT_IMPORT) { "step ${ExperimentLog.hotspotImportStep(line)}" }
     }
 
     private fun repairBootStart() {
@@ -6072,7 +6073,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         refreshAttention()
     }
     private fun reportFileName(wholeLog: Boolean = false) =
-        "DiPlay-${if (wholeLog) "full-log-" else ""}${SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())}.txt"
+        "${if (wholeLog) DiagnosticExportStore.FULL_LOG_PREFIX else "DiPlay-"}${SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())}.txt"
 
     /**
      * The detailed log: its switch, since when it keeps lines and how much, and the export of all of it.
@@ -6126,11 +6127,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         } else exportDiagnostics(wholeLog = wholeLog)
     }
 
-    private fun chooseReportDestination() {
+    /** [wholeLog]: the picked place gets the whole log, as when "Choose location" follows a failed whole-log save. */
+    @JvmOverloads
+    private fun chooseReportDestination(wholeLog: Boolean = false) {
         // Some head units omit or disable DocumentsUI. Launch itself can throw, before
         // the result callback and the background writer's exception handler ever run.
         if (exportInProgress) return
-        runCatching { export.launch(reportFileName()) }.onFailure { exportDiagnostics() }
+        pickedWholeLogExport = wholeLog
+        runCatching { export.launch(reportFileName(wholeLog)) }.onFailure { exportDiagnostics(wholeLog = wholeLog) }
     }
 
     /** [wholeLog]: the report, then every file of the detailed log, written as it is read. */
@@ -6146,6 +6150,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val result = runCatching {
                 val report = diagnosticReportText(appContext)
                 val savedReport = when {
+                    uri != null && wholeLog -> {
+                        DiagnosticExportStore.write(appContext.contentResolver, uri) { out ->
+                            DetailedLog.writeWithReport(appContext, report, out)
+                        }
+                        DiagnosticExportStore.SavedReport(uri)
+                    }
                     uri != null -> {
                         DiagnosticExportStore.write(appContext.contentResolver, uri, report)
                         DiagnosticExportStore.SavedReport(uri)
@@ -6155,7 +6165,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     }
                     else -> DiagnosticExportStore.saveWithoutPicker(appContext, fileName, report)
                 }
-                savedReport to report
+                // "View" after a whole log: the report and the log's latest lines; the file is too large for a dialog.
+                val shown = if (wholeLog) {
+                    report + "\n--- Detailed log, latest lines (the saved file has every file) ---\n" +
+                        runCatching { DetailedLog.latestLines(appContext) }.getOrDefault("")
+                } else report
+                savedReport to shown
             }
             runOnUiThread {
                 exportInProgress = false
@@ -6172,7 +6187,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                             uri == null -> "Downloads/DiPlay/$fileName"
                             else -> getString(R.string.your_report_was_saved_to_the_selected_location)
                         })
-                        .setPositiveButton(getString(R.string.view_diagnostic_report)) { _, _ -> showDiagnosticReport(report) }
+                        .setPositiveButton(getString(R.string.view_diagnostic_report)) { _, _ -> showDiagnosticReport(report, wholeLog) }
                         .setNegativeButton(getString(R.string.done), null)
                         .setNeutralButton(getString(R.string.share)) { _, _ ->
                             runCatching {
@@ -6181,12 +6196,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                                     clipData = android.content.ClipData.newRawUri(getString(R.string.report_clip_label), savedReport.uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }, getString(R.string.share_diagnostic_report)))
-                            }.onFailure { showDiagnosticReport(report) }
+                            }.onFailure { showDiagnosticReport(report, wholeLog) }
                         }.show()
                 } else {
                     appDialogBuilder().setTitle(getString(R.string.could_not_save_the_report))
                         .setMessage(getString(R.string.check_that_storage_is_available_or_choose_another_save_loc))
-                        .setPositiveButton(getString(R.string.choose_location)) { _, _ -> chooseReportDestination() }
+                        .setPositiveButton(getString(R.string.choose_location)) { _, _ -> chooseReportDestination(wholeLog) }
                         .setNegativeButton(getString(R.string.close), null).show()
                 }
             }
@@ -6314,8 +6329,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return report.substring(0, end)
     }
 
-    private fun showDiagnosticReport(report: String) {
+    /** [wholeLog]: [report] is the report and the detailed log's latest lines; the saved file has all of it. */
+    @JvmOverloads
+    private fun showDiagnosticReport(report: String, wholeLog: Boolean = false) {
         val body = column().apply { setPadding(dp(24), dp(12), dp(24), dp(12)) }
+        if (wholeLog) body.addView(label(getString(R.string.settings_detailed_log_view_hint), 14, MUTED))
         body.addView(label(getString(R.string.diagnostic_report_copy_hint), 14, MUTED))
         body.addView(label(reportTail(report), 13, TEXT).apply {
             typeface = Typeface.MONOSPACE

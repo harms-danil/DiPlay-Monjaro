@@ -27,13 +27,14 @@ internal object CarPlayCallKeys {
                 // Only the keys this feature could take: a call key, or any key while the iPhone has a call.
                 if (call != null || CarPlayCallKeyPolicy.isAnswerKey(keyCode) || CarPlayCallKeyPolicy.isEndKey(keyCode)) {
                     // Not the word for it: the redactor drops any line that contains "pass".
-                    ExperimentLog.detail(context, ExperimentKeys.CALL_KEYS, "key $keyCode $half left to the car " +
-                        "call=${call?.phase ?: "none"} session=$session")
+                    ExperimentLog.detail(context, ExperimentKeys.CALL_KEYS) {
+                        "key $keyCode $half left to the car call=${call?.phase ?: "none"} session=$session"
+                    }
                 }
                 return false
             }
             CarPlayCallKeyPolicy.Action.CONSUME ->
-                ExperimentLog.detail(context, ExperimentKeys.CALL_KEYS, "key $keyCode $half kept from the car call=${call?.phase}")
+                ExperimentLog.detail(context, ExperimentKeys.CALL_KEYS) { "key $keyCode $half kept from the car call=${call?.phase}" }
             CarPlayCallKeyPolicy.Action.ANSWER -> {
                 val sent = controller?.answerCall() == true
                 Log.i(TAG, "call key $keyCode: answer CarPlay call sent=$sent")

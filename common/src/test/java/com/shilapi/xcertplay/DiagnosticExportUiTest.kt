@@ -64,6 +64,38 @@ class DiagnosticExportUiTest {
         }
     }
 
+    @Test fun choosingALocationAfterAFailedWholeLogSaveSavesTheWholeLogThere() {
+        val controller = Robolectric.buildActivity(DiPlayActivity::class.java).setup()
+        val activity = controller.get()
+        val target = File(activity.cacheDir, "picked.txt").apply { writeText("") }
+        try {
+            // What the "Choose location" button of the failed whole-log dialog calls.
+            ReflectionHelpers.callInstanceMethod<Unit>(activity, "chooseReportDestination",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+            val picker = shadowOf(activity).nextStartedActivityForResult
+            assertTrue(picker.intent.getStringExtra(android.content.Intent.EXTRA_TITLE)!!
+                .startsWith(DiagnosticExportStore.FULL_LOG_PREFIX))
+            val delivered = activity.activityResultRegistry.dispatchResult(picker.requestCode, android.app.Activity.RESULT_OK,
+                android.content.Intent().setData(android.net.Uri.fromFile(target)))
+            assertTrue(delivered)
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (ShadowAlertDialog.getLatestAlertDialog() == null && System.nanoTime() < deadline) {
+                Thread.sleep(20)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            assertNotNull(ShadowAlertDialog.getLatestAlertDialog())
+            val text = target.readText()
+            assertTrue(text.take(200), text.contains("Android 9 / API 28"))
+            assertTrue(text.contains("--- Detailed log, every file (one per boot of the head unit) ---"))
+            // The activity may be recreated while the picker is open: the choice is kept in its state.
+            val state = android.os.Bundle()
+            controller.saveInstanceState(state)
+            assertTrue(state.getBoolean("picked_whole_log_export"))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(descendants(view.getChildAt(index)))

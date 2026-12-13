@@ -16,8 +16,11 @@ import java.util.concurrent.TimeUnit
  * The detailed log, a switch on the Diagnostics page. Off, nothing changes: the session log keeps its eight
  * rotating files. On, every line that reaches the session log is also kept here, with its date, in one file per
  * boot of the head unit: a reconnect, a new DiPlay process or waking from sleep continue the same file; a new
- * boot starts a new one. A file is kept at most [MAX_DAYS] days after its last line; [MAX_BYTES] is a safety
- * limit on top, and the oldest files go first to stay under it. Lines arrive redacted, as the session log writes them.
+ * boot starts a new one. A file is kept at most [MAX_DAYS] days after its last line, whether the log is on or
+ * off: files past their days go when DiPlay starts, when the Diagnostics page or the report reads the summary, and
+ * when a file is opened. Until then both the head unit's "Save the log for the whole time" and the phone page's
+ * "Full log" offer them, on or off. [MAX_BYTES] is a safety limit on top, and the oldest files go first to stay
+ * under it. Lines arrive redacted, as the session log writes them.
  */
 internal object DetailedLog {
     private const val PREFS = "diplay_detailed_log"
@@ -33,7 +36,11 @@ internal object DetailedLog {
     @Volatile private var appContext: Context? = null
     @Volatile private var enabledCache: Boolean? = null
     @Volatile private var storeInstance: DetailedLogStore? = null
-    private val writer = BoundedDiagnosticWriter<String>(MAX_PENDING) { line -> store()?.write(line) }
+    private val writer = BoundedDiagnosticWriter<String>(MAX_PENDING) { line -> writeLine(line) }
+    /** Orders the switch against [append]: no line is queued after "on → off". */
+    private val switchLock = Any()
+    /** Lines the queue had dropped when the file last said so; writer thread only. */
+    private var droppedReported = 0L
 
     /** Every DiPlay entry point calls it; lines before the first call have no file to go to and are skipped. */
     fun init(context: Context) {
@@ -43,6 +50,8 @@ internal object DetailedLog {
         // The shared module's experiments (phone audio, video) write their lines through these.
         ExperimentKeys.detailedLogOn = { enabled(app) }
         ExperimentKeys.sink = { line -> ExperimentLog.eventLine(app, line) }
+        // Files past their days go even while the log is off; off the main thread, it reads the disk.
+        Thread({ runCatching { removeExpired(app) } }, "diplay-detailed-expiry").apply { isDaemon = true }.start()
     }
 
     fun enabled(context: Context): Boolean = enabledCache
@@ -60,11 +69,12 @@ internal object DetailedLog {
             SessionLogLines.append(context, "Detailed log: off → on")
         } else {
             // Straight into the detailed log: a line on its way through the session log would arrive after "off".
-            writer.enqueue(stamp(SWITCHED_OFF, System.currentTimeMillis()))
-            // The switch's own tap: a short wait, the line is usually on disk long before.
-            awaitIdle(500)
+            // The queue keeps the order and [append] queues nothing after it, so the tap never waits for disk.
+            synchronized(switchLock) {
+                writer.enqueue(stamp(SWITCHED_OFF, System.currentTimeMillis()))
+                enabledCache = false
+            }
             prefs(context).edit().putBoolean(KEY_ENABLED, false).apply()
-            enabledCache = false
             SessionLogLines.append(context, SWITCHED_OFF)
         }
     }
@@ -76,7 +86,20 @@ internal object DetailedLog {
     fun append(line: String, nowMillis: Long = System.currentTimeMillis()) {
         val context = appContext ?: return
         if (!enabled(context)) return
-        writer.enqueue(stamp(line, nowMillis))
+        val stamped = stamp(line, nowMillis)
+        synchronized(switchLock) { if (enabledCache == true) writer.enqueue(stamped) }
+    }
+
+    /** Writer thread: [line] into the file, after a note of the lines the full queue had to drop. */
+    private fun writeLine(line: String) {
+        val store = store() ?: return
+        val dropped = writer.droppedCount
+        if (dropped > droppedReported) {
+            store.write("${fullTime(System.currentTimeMillis())}  Detailed log: ${dropped - droppedReported} lines dropped, " +
+                "the disk was slower than the log")
+            droppedReported = dropped
+        }
+        store.write(line)
     }
 
     /** Waits, at most 2 s, for lines on their way to the file: before an export, and in tests. */
@@ -84,8 +107,18 @@ internal object DetailedLog {
 
     data class Summary(val files: Int, val bytes: Long, val since: Long?)
 
-    /** For the Diagnostics page: how many files, how large, and since when. Reads the disk. */
-    fun summary(context: Context): Summary = DetailedLogStore.summary(directory(context))
+    /**
+     * For the Diagnostics page and the report: how many files, how large, and since when. Reads the disk, and
+     * removes files past their days first, so what it counts is what an export would save.
+     */
+    fun summary(context: Context): Summary {
+        removeExpired(context)
+        return DetailedLogStore.summary(directory(context))
+    }
+
+    /** Files past [MAX_DAYS], on or off; never the file lines go to now. Returns how many went. */
+    fun removeExpired(context: Context): Int =
+        DetailedLogStore.removeExpired(directory(context), System.currentTimeMillis(), keep = storeInstance?.currentFile())
 
     /** The whole detailed log, file after file, for "Save the log for the whole time". */
     fun writeAll(context: Context, out: Writer) {
@@ -100,12 +133,24 @@ internal object DetailedLog {
         writeAll(context, out)
     }
 
-    /** While the log is on and has a file, the phone page offers it as "Full log". */
-    fun hasDownload(context: Context): Boolean = enabled(context) && summary(context).files > 0
+    /**
+     * The latest lines of the detailed log, at most [maxBytes] of its newest file, redacted again: what "View"
+     * shows after the whole log was saved, since a 32 MB file does not fit a dialog. Reads the disk.
+     */
+    fun latestLines(context: Context, maxBytes: Int = 64 * 1024): String {
+        awaitIdle(500)
+        return DetailedLogStore.latestLines(directory(context), maxBytes)
+    }
 
     /**
-     * The phone page's "Full log", built from [report] only once it is downloaded. Null while the log is off
-     * or has no file yet: the page then hides the link and the route answers 404.
+     * While the log has a file, on or off, the phone page offers it as "Full log": the same files the head
+     * unit's "Save the log for the whole time" saves.
+     */
+    fun hasDownload(context: Context): Boolean = summary(context).files > 0
+
+    /**
+     * The phone page's "Full log", built from [report] only once it is downloaded. Null while the log has no
+     * file: the page then hides the link and the route answers 404.
      */
     fun download(context: Context, report: () -> String): StreamedBody? {
         if (!hasDownload(context)) return null
@@ -162,6 +207,7 @@ internal object DetailedLog {
     /** Tests only: forget the process state, as a new DiPlay process would. */
     internal fun resetForTest() {
         awaitIdle()
+        droppedReported = writer.droppedCount
         appContext = null
         enabledCache = null
         storeInstance?.close()
@@ -205,9 +251,7 @@ internal class DetailedLogStore(
         stream?.let { open -> if (size == 0L || size + incoming <= partBytes) return open }
         close()
         directory.mkdirs()
-        var part = 1
-        var next = File(directory, fileName(started, part))
-        while (next.exists() && next.length() + incoming > partBytes) next = File(directory, fileName(started, ++part))
+        val next = nextPart(incoming)
         val expired = removeExpired()
         val forSize = if (!next.exists()) prune(keep = next) else 0
         size = next.length()
@@ -227,14 +271,23 @@ internal class DetailedLogStore(
     }
 
     /**
+     * The part this boot continues in: its newest part while [incoming] still fits, else the one after it. Never
+     * an earlier number: once the size limit or the days removed part 1, a reused name would sort a later
+     * stretch of the boot before an earlier one.
+     */
+    private fun nextPart(incoming: Int): File {
+        val prefix = fileName(started, 1).removeSuffix(".log")
+        val newest = files(directory).filter { it.name == "$prefix.log" || it.name.startsWith("$prefix-part") }
+            .maxByOrNull { partOf(it) } ?: return File(directory, fileName(started, 1))
+        return if (newest.length() + incoming <= partBytes) newest else File(directory, fileName(started, partOf(newest) + 1))
+    }
+
+    /**
      * Removes every file whose last line is more than [DetailedLog.MAX_DAYS] days old. Runs whenever a file is
      * opened: the first line of a boot or of a process, the first line after switching the log on, a new part.
      */
     @Synchronized
-    fun removeExpired(): Int {
-        val cutoff = now() - TimeUnit.DAYS.toMillis(DetailedLog.MAX_DAYS.toLong())
-        return files(directory).count { it.lastModified() < cutoff && it.delete() }
-    }
+    fun removeExpired(): Int = removeExpired(directory, now(), keep = file)
 
     /** When this boot began, as the first process of the boot saw it; a new boot is recorded here. */
     private fun resolveBoot(): Long {
@@ -286,6 +339,22 @@ internal class DetailedLogStore(
         private const val PREFIX = "boot-"
         private const val NAME_TIME_LENGTH = 19
 
+        /**
+         * Before this, a file's date is the head unit's clock reset to its factory date, not when its last line
+         * was written: the detailed log did not exist yet (DiPlay 1.2.1, December 2026). Such a file never
+         * counts as past its days; the size limit, oldest first, still removes it.
+         */
+        val CLOCK_FLOOR: Long = java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.DECEMBER, 1) }.timeInMillis
+
+        /** Files whose last line is more than [DetailedLog.MAX_DAYS] days before [now]; never [keep]. */
+        fun removeExpired(directory: File, now: Long, keep: File? = null): Int {
+            val cutoff = now - TimeUnit.DAYS.toMillis(DetailedLog.MAX_DAYS.toLong())
+            return files(directory).count { file ->
+                val written = file.lastModified()
+                file != keep && written in CLOCK_FLOOR until cutoff && file.delete()
+            }
+        }
+
         fun fileName(bootStarted: Long, part: Int): String =
             PREFIX + nameFormat().format(Date(bootStarted)) + (if (part > 1) "-part$part" else "") + ".log"
 
@@ -295,7 +364,7 @@ internal class DetailedLogStore(
                 ?.sortedWith(compareBy<File> { it.name.take(PREFIX.length + NAME_TIME_LENGTH) }.thenBy { partOf(it) })
                 .orEmpty()
 
-        private fun partOf(file: File): Int =
+        internal fun partOf(file: File): Int =
             file.name.removeSuffix(".log").substringAfterLast("-part", "1").toIntOrNull() ?: 1
 
         /** The boot time in a file's name. */
@@ -322,6 +391,23 @@ internal class DetailedLogStore(
                     lines.forEach { line -> DiagnosticRedactor.redact(line)?.let { out.write(it); out.write("\n") } }
                 }
             }
+        }
+
+        /** The end of the newest file, whole lines only, each redacted again; empty without a file. */
+        fun latestLines(directory: File, maxBytes: Int): String {
+            val file = files(directory).lastOrNull() ?: return ""
+            val bytes = runCatching {
+                java.io.RandomAccessFile(file, "r").use { input ->
+                    val start = (input.length() - maxBytes).coerceAtLeast(0L)
+                    input.seek(start)
+                    ByteArray((input.length() - start).toInt()).also { input.readFully(it) } to (start > 0)
+                }
+            }.getOrNull() ?: return ""
+            val lines = String(bytes.first, Charsets.UTF_8).split('\n')
+            // A start inside the file cut its first line.
+            val whole = if (bytes.second) lines.drop(1) else lines
+            return "--- detailed ${file.name}, latest lines ---\n" +
+                whole.filter { it.isNotEmpty() }.mapNotNull { DiagnosticRedactor.redact(it) }.joinToString("\n")
         }
 
         private fun nameFormat() = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)

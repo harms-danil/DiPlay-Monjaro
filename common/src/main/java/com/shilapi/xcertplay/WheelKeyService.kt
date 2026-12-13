@@ -326,17 +326,17 @@ class WheelKeyService : AccessibilityService() {
         return NavigationGate(null, stream)
     }
 
-    /** One press of a volume key, for the detailed log: the stream, the target and what happened. */
-    private fun navigationVolumeDetail(delta: Int, event: String) {
+    /** One press of a volume key, for the detailed log: the stream, the target and what happened. Built only while it is on. */
+    private inline fun navigationVolumeDetail(delta: Int, event: () -> String) {
         if (!NavigationWheelSettings.enabled(this)) return
-        ExperimentLog.detail(this, ExperimentKeys.NAVIGATION_WHEEL_VOLUME, "press ${if (delta > 0) "+" else ""}$delta $event")
+        ExperimentLog.detail(this, ExperimentKeys.NAVIGATION_WHEEL_VOLUME) { "press ${if (delta > 0) "+" else ""}$delta ${event()}" }
     }
 
     private fun adjustNavigation(delta: Int): Boolean {
         val gate = navigationGate()
-        val stream = gate.stream ?: return false.also { navigationVolumeDetail(delta, "left to the head unit: ${gate.closedBy}") }
+        val stream = gate.stream ?: return false.also { navigationVolumeDetail(delta) { "left to the head unit: ${gate.closedBy}" } }
         val audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return false.also { navigationVolumeDetail(delta, "left to the head unit: no audio service") }
+            ?: return false.also { navigationVolumeDetail(delta) { "left to the head unit: no audio service" } }
         return try {
             val minimum = navigationWheelMinimum(stream, android.os.Build.VERSION.SDK_INT) {
                 if (android.os.Build.VERSION.SDK_INT >= 28) audio.getStreamMinVolume(it) else 0
@@ -344,21 +344,23 @@ class WheelKeyService : AccessibilityService() {
             val current = audio.getStreamVolume(stream)
             val maximum = audio.getStreamMaxVolume(stream)
             val target = navigationWheelTarget(current, minimum, maximum, delta)
-                ?: return false.also { navigationVolumeDetail(delta, "left to the head unit: stream=$stream at its limit $current ($minimum..$maximum)") }
+                ?: return false.also { navigationVolumeDetail(delta) { "left to the head unit: stream=$stream at its limit $current ($minimum..$maximum)" } }
             if (navigationStream() != stream) {
-                navigationVolumeDetail(delta, "left to the head unit: guidance ended before the change")
+                navigationVolumeDetail(delta) { "left to the head unit: guidance ended before the change" }
                 return false
             }
             audio.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI)
             // Failed/unsupported writes leave the initial press with the head unit.
             val result = audio.getStreamVolume(stream)
-            navigationVolumeDetail(delta, "stream=$stream $current → $target result=$result " +
-                if (result == target) "applied" else "refused, the head unit keeps the press")
+            navigationVolumeDetail(delta) {
+                "stream=$stream $current → $target result=$result " +
+                    if (result == target) "applied" else "refused, the head unit keeps the press"
+            }
             result == target
         } catch (error: Exception) {
             Log.w(TAG, "navigation volume unavailable for stream $stream", error)
             WheelKeyLog.note("navigation volume unavailable for stream $stream: ${error.javaClass.simpleName}")
-            navigationVolumeDetail(delta, "error stream=$stream ${ExperimentLog.errorName(error)}")
+            navigationVolumeDetail(delta) { "error stream=$stream ${ExperimentLog.errorName(error)}" }
             false
         }
     }
