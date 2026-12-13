@@ -242,6 +242,9 @@ internal object ExperimentLog {
     private val sessionOwner = java.util.concurrent.atomic.AtomicReference<Any?>(null)
     private val OUTCOMES = listOf("applied", "refused", "fallback", "error")
 
+    /** An event counted for the session summary but not written: see [ExperimentKeys.count]. */
+    fun countOnly(key: String, event: String) = count(key, event)
+
     private fun count(key: String, event: String) {
         val counts = sessionCounts.getOrPut(key) { IntArray(5) }
         synchronized(counts) {
@@ -260,7 +263,8 @@ internal object ExperimentLog {
         val owner = Any()
         sessionCounts.clear()
         sessionOwner.set(owner)
-        if (DetailedLog.enabled(context)) writeSessionStart(context, make)
+        // A failing settings snapshot must not cost the window its summary: the token is already set.
+        if (DetailedLog.enabled(context)) runCatching { writeSessionStart(context, make) }
         return owner
     }
 

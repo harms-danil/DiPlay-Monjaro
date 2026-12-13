@@ -50,6 +50,7 @@ internal object DetailedLog {
         // The shared module's experiments (phone audio, video) write their lines through these.
         ExperimentKeys.detailedLogOn = { enabled(app) }
         ExperimentKeys.sink = { line -> ExperimentLog.eventLine(app, line) }
+        ExperimentKeys.counter = { key, event -> ExperimentLog.countOnly(key, event) }
         // Files past their days go even while the log is off; off the main thread, it reads the disk.
         Thread({ runCatching { removeExpired(app) } }, "diplay-detailed-expiry").apply { isDaemon = true }.start()
     }
@@ -116,9 +117,14 @@ internal object DetailedLog {
         return DetailedLogStore.summary(directory(context))
     }
 
-    /** Files past [MAX_DAYS], on or off; never the file lines go to now. Returns how many went. */
-    fun removeExpired(context: Context): Int =
-        DetailedLogStore.removeExpired(directory(context), System.currentTimeMillis(), keep = storeInstance?.currentFile())
+    /**
+     * Files past [MAX_DAYS], on or off; never the file lines go to now. Through the store and under its lock,
+     * so a part the writer is opening at that moment is never removed. Returns how many went.
+     */
+    fun removeExpired(context: Context): Int {
+        init(context)
+        return store()?.removeExpired() ?: DetailedLogStore.removeExpired(directory(context), System.currentTimeMillis())
+    }
 
     /** The whole detailed log, file after file, for "Save the log for the whole time". */
     fun writeAll(context: Context, out: Writer) {
@@ -340,18 +346,28 @@ internal class DetailedLogStore(
         private const val NAME_TIME_LENGTH = 19
 
         /**
-         * Before this, a file's date is the head unit's clock reset to its factory date, not when its last line
-         * was written: the detailed log did not exist yet (DiPlay 1.2.1, December 2026). Such a file never
-         * counts as past its days; the size limit, oldest first, still removes it.
+         * Before this, a file's date is the head unit's clock reset, not when its last line was written: the
+         * detailed log did not exist yet (DiPlay 1.2.1, December 2026). Such a file never counts as past its
+         * days; the size limit, oldest first, still removes it.
          */
         val CLOCK_FLOOR: Long = java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.DECEMBER, 1) }.timeInMillis
 
+        /**
+         * Android sets a reset clock to when the firmware was built, which can be later than [CLOCK_FLOOR], and
+         * runs on from there until the network or GPS sets it. Files of that stretch carry dates just after the
+         * build: two days covers a drive under a reset clock, and no firmware reaches a car that soon after it was built.
+         */
+        fun clockFloor(firmwareBuilt: Long = android.os.Build.TIME): Long =
+            maxOf(CLOCK_FLOOR, firmwareBuilt + TimeUnit.DAYS.toMillis(RESET_CLOCK_DAYS))
+
+        private const val RESET_CLOCK_DAYS = 2L
+
         /** Files whose last line is more than [DetailedLog.MAX_DAYS] days before [now]; never [keep]. */
-        fun removeExpired(directory: File, now: Long, keep: File? = null): Int {
+        fun removeExpired(directory: File, now: Long, keep: File? = null, floor: Long = clockFloor()): Int {
             val cutoff = now - TimeUnit.DAYS.toMillis(DetailedLog.MAX_DAYS.toLong())
             return files(directory).count { file ->
                 val written = file.lastModified()
-                file != keep && written in CLOCK_FLOOR until cutoff && file.delete()
+                file != keep && written > floor && written < cutoff && file.delete()
             }
         }
 
@@ -393,9 +409,12 @@ internal class DetailedLogStore(
             }
         }
 
-        /** The end of the newest file, whole lines only, each redacted again; empty without a file. */
+        /**
+         * The end of the file written last, whole lines only, each redacted again; empty without a file. By
+         * date, not name: a boot that began under a reset clock has an early name and may still be the one written.
+         */
         fun latestLines(directory: File, maxBytes: Int): String {
-            val file = files(directory).lastOrNull() ?: return ""
+            val file = files(directory).maxByOrNull { it.lastModified() } ?: return ""
             val bytes = runCatching {
                 java.io.RandomAccessFile(file, "r").use { input ->
                     val start = (input.length() - maxBytes).coerceAtLeast(0L)

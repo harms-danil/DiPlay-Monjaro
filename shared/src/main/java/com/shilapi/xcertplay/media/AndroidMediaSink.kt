@@ -970,10 +970,10 @@ internal fun nextLowLatencyDecoder(requested: String?, used: DecoderAttempt?): S
  */
 internal const val PICTURE_ORDER_PARAMETER = "vendor.qti-ext-dec-picture-order.enable"
 
-/** Serial MediaCodec video decoder: one worker owns configure and frame feeding. */
 /** Failure lines one video decoder worker writes at most, of each kind. */
 private const val MAX_FAILURE_REPORTS = 8
 
+/** Serial MediaCodec video decoder: one worker owns configure and frame feeding. */
 private class VideoDecoder(
     private val streamType: Int,
     surface: Surface?,
@@ -1212,12 +1212,16 @@ private class VideoDecoder(
             dropMtkCodec2LowLatency("codec failed during $stage")
         }
         // A codec in a failure loop fails about once a second: within the same budget as [reportFailure], so the
-        // lines cannot push the rest of the session out of its log.
-        if (vendorLowLatency && running && lowLatencyErrorReports < MAX_FAILURE_REPORTS) {
-            lowLatencyErrorReports++
-            report(ExperimentKeys.line(ExperimentKeys.LOW_LATENCY_DECODER,
-                "error: codec failed during $stage (${error.javaClass.simpleName}); recreating the decoder" +
-                    if (lowLatencyErrorReports == MAX_FAILURE_REPORTS) "; later failures of this decoder are not logged" else ""))
+        // lines cannot push the rest of the session out of its log. The session summary still counts every one.
+        if (vendorLowLatency && running) {
+            val event = "error: codec failed during $stage (${error.javaClass.simpleName}); recreating the decoder"
+            if (lowLatencyErrorReports < MAX_FAILURE_REPORTS) {
+                lowLatencyErrorReports++
+                report(ExperimentKeys.line(ExperimentKeys.LOW_LATENCY_DECODER, event +
+                    if (lowLatencyErrorReports == MAX_FAILURE_REPORTS) "; later failures of this decoder are counted, not logged" else ""))
+            } else {
+                ExperimentKeys.count(ExperimentKeys.LOW_LATENCY_DECODER, event)
+            }
         }
         // A codec can accept the rate and still fail once it runs (start errors may surface on
         // later calls): one that failed before its first frame with it is not given it again.

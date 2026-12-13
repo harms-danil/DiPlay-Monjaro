@@ -3069,11 +3069,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         content.addView(space(SETTINGS_BLOCK_GAP_DP))
         content.addView(card().apply {
-            addView(label(getString(when {
-                !forReport -> R.string.backup_page_hint
-                DetailedLog.hasDownload(applicationContext) -> R.string.settings_report_on_phone_hint_full_log
-                else -> R.string.settings_report_on_phone_hint
-            }), 16, MUTED))
+            val hint = label(getString(if (forReport) R.string.settings_report_on_phone_hint else R.string.backup_page_hint), 16, MUTED)
+            addView(hint)
+            if (forReport) {
+                // Whether there is a Full log reads and tidies the disk: off the main thread, then the hint says so.
+                val appContext = applicationContext
+                Thread({
+                    if (runCatching { DetailedLog.hasDownload(appContext) }.getOrDefault(false)) runOnUiThread {
+                        if (!isFinishing && !isDestroyed && hint.isAttachedToWindow) {
+                            hint.text = getString(R.string.settings_report_on_phone_hint_full_log)
+                        }
+                    }
+                }, "diplay-full-log-hint").start()
+            }
             addView(qr, LinearLayout.LayoutParams(dp(240) + dp(24), dp(240) + dp(24)).apply {
                 topMargin = dp(SETTINGS_BLOCK_GAP_DP); gravity = Gravity.CENTER_HORIZONTAL
             })

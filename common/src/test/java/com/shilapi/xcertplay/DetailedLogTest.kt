@@ -198,6 +198,62 @@ class DetailedLogTest {
         assertFalse(reset.exists())
     }
 
+    @Test fun aClockResetToTheFirmwaresBuildTimeIsNotPastItsDaysEither() {
+        val directory = folder.newFolder("detailed")
+        val now = at(2026, 12, 20, 12, 0, 0)
+        // This firmware was built on 5 December, after the fixed floor: a reset clock starts there.
+        val firmwareBuilt = at(2026, 12, 5, 0, 0, 0)
+        assertTrue(firmwareBuilt > DetailedLogStore.CLOCK_FLOOR)
+        fun file(name: Long, written: Long) = File(directory, DetailedLogStore.fileName(name, 1)).apply {
+            writeText("x\n"); setLastModified(written)
+        }
+        // An hour's drive before GPS set the clock.
+        val reset = file(firmwareBuilt, firmwareBuilt + 3_600_000)
+        val expired = file(at(2026, 12, 10, 8, 0, 0), at(2026, 12, 10, 9, 0, 0))
+        val floor = DetailedLogStore.clockFloor(firmwareBuilt)
+        assertTrue(floor > DetailedLogStore.CLOCK_FLOOR)
+        assertEquals(DetailedLogStore.CLOCK_FLOOR, DetailedLogStore.clockFloor(firmwareBuilt = 0L))
+        assertEquals(1, DetailedLogStore.removeExpired(directory, now, floor = floor))
+        assertTrue(reset.exists())
+        assertFalse(expired.exists())
+    }
+
+    @Test fun theLatestLinesComeFromTheFileWrittenLastAndSurviveACutInsideACharacter() {
+        val directory = folder.newFolder("detailed")
+        // 201-byte lines of two-byte letters: 64 KB from the end falls inside a letter.
+        val line = "я".repeat(100)
+        val written = File(directory, DetailedLogStore.fileName(bootStart, 1)).apply {
+            writeText((1..400).joinToString("") { "$line\n" })
+            setLastModified(bootStart + day)
+        }
+        // The cut lands on an odd byte of a line, the second byte of a letter.
+        assertEquals(1L, (written.length() - 64 * 1024) % 201 % 2)
+        // A boot that began under a reset clock sorts first by name but was written earlier.
+        File(directory, DetailedLogStore.fileName(bootStart + 3_600_000, 1)).apply {
+            writeText("older\n"); setLastModified(bootStart)
+        }
+        val text = DetailedLogStore.latestLines(directory, 64 * 1024)
+        val lines = text.lines()
+        assertEquals("--- detailed ${written.name}, latest lines ---", lines.first())
+        assertFalse(text.contains('\uFFFD'))
+        assertTrue(lines.drop(1).all { it == line })
+        assertEquals(64 * 1024 / 201, lines.size - 1)
+    }
+
+    @Test fun errorsTooFrequentToWriteStillCountInTheSessionSummary() {
+        val lines = mutableListOf<String>()
+        SessionLogLines.sink = { lines += it }
+        DetailedLog.init(context)
+        DetailedLog.setEnabled(context, true)
+        val make = com.shilapi.xcertplay.setup.CarMake.current(context)
+        val owner = ExperimentLog.sessionStarted(context, make)
+        ExperimentKeys.event(ExperimentKeys.LOW_LATENCY_DECODER, "error: codec failed during feed; recreating the decoder")
+        repeat(3) { ExperimentKeys.count(ExperimentKeys.LOW_LATENCY_DECODER, "error: codec failed during feed") }
+        lines.clear()
+        ExperimentLog.sessionEnded(context, make, owner)
+        assertTrue(lines.toString(), "exp low_latency_decoder: session summary events=4 applied=0 refused=0 fallback=0 errors=4" in lines)
+    }
+
     @Test fun viewShowsTheLatestWholeLinesOfTheNewestFile() {
         val directory = folder.newFolder("detailed")
         store(directory, "count:1").apply { repeat(50) { write("line $it") }; write("password=secret"); write("last line"); close() }

@@ -39,6 +39,14 @@ object ExperimentKeys {
      */
     @Volatile var sink: ((String) -> Unit)? = null
 
+    /** Set by `common`: counts an event for the session summary without writing a line. */
+    @Volatile var counter: ((key: String, event: String) -> Unit)? = null
+
+    /** An event too frequent to write each time: the session summary counts it all the same. */
+    fun count(key: String, event: String) {
+        runCatching { counter?.invoke(key, event) }
+    }
+
     /** Set by `common`: whether the detailed log is on, so [detail] lines are wanted. */
     @Volatile var detailedLogOn: () -> Boolean = { false }
 
