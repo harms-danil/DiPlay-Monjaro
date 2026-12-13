@@ -12,7 +12,36 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class MediaPauseWitnessTest {
-    @After fun reset() = CarPlayBackgroundSession.resetForTest()
+    private val realSessions = MediaPauseWitness.readSessions
+
+    @After fun reset() {
+        CarPlayBackgroundSession.resetForTest()
+        SessionLogLines.sink = null
+        MediaPauseWitness.readSessions = realSessions
+    }
+
+    // The sessions are a binder call: the thread that brings the iPhone's report must not wait for it.
+    @Test fun theSessionsAreReadOffTheCallersThread() {
+        val readOn = java.util.concurrent.atomic.AtomicReference<String>()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val written = java.util.concurrent.LinkedBlockingQueue<String>()
+        MediaPauseWitness.readSessions = {
+            readOn.set(Thread.currentThread().name)
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            listOf("ru.yandex.music" to PlaybackState.STATE_PLAYING)
+        }
+        SessionLogLines.sink = { written += it }
+        MediaPauseWitness.commandSent("pause -> CarPlay 2", nowMillis = 1_000)
+
+        val started = System.nanoTime()
+        MediaPauseWitness.onIphonePlaying(org.robolectric.RuntimeEnvironment.getApplication(), playing = false, nowMillis = 1_400)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 1_000)
+        release.countDown()
+
+        assertEquals("iPhone music paused; DiPlay's last command: pause -> CarPlay 2 400ms ago; " +
+            "other media sessions: ru.yandex.music=playing", written.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals("diplay-media-witness", readOn.get())
+    }
 
     @Test fun pauseLineNamesDiPlaysLastCommandAndTheOtherSessions() {
         assertEquals(

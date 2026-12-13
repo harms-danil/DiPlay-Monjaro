@@ -12,6 +12,9 @@ import android.os.SystemClock
  * or starts playing, the session log gets DiPlay's last media command and the other apps' media sessions
  * with their states (package and state only, no titles), so the next report shows which source acted.
  * The sessions are readable only while DiPlay has notification access ([EarlyStartListener]).
+ *
+ * Reading them is a binder call into the system, so it runs on a thread of its own and never on the thread
+ * that brings the iPhone's playback report.
  */
 internal object MediaPauseWitness {
     @Volatile private var lastCommand: String? = null
@@ -23,9 +26,28 @@ internal object MediaPauseWitness {
         lastCommandAt = nowMillis
     }
 
+    /** A playing change is rare; a burst past this many waiting lines drops the oldest. */
+    private const val MAX_PENDING = 8
+    private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+        java.util.concurrent.ArrayBlockingQueue(MAX_PENDING),
+        { Thread(it, "diplay-media-witness").apply { isDaemon = true } },
+        java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy())
+
+    /** Reads the other apps' sessions; tests replace it. */
+    @Volatile internal var readSessions: (Context) -> List<Pair<String, Int>>? = ::sessions
+
+    /** Returns at once: the sessions are read and the line written on [worker], stamped with the time of the change. */
     fun onIphonePlaying(context: Context, playing: Boolean, nowMillis: Long = SystemClock.elapsedRealtime()) {
-        val line = line(playing, lastCommand, nowMillis - lastCommandAt, sessions(context))
-        SessionLogLines.append(context, line)
+        val command = lastCommand
+        val ageMillis = nowMillis - lastCommandAt
+        val wallMillis = System.currentTimeMillis()
+        val app = context.applicationContext ?: context
+        runCatching {
+            worker.execute {
+                val sessions = runCatching { readSessions(app) }.getOrNull()
+                SessionLogLines.append(app, line(playing, command, ageMillis, sessions), wallMillis)
+            }
+        }
     }
 
     internal fun line(playing: Boolean, command: String?, commandAgeMillis: Long, sessions: List<Pair<String, Int>>?): String =
