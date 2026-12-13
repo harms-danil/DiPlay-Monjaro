@@ -91,13 +91,13 @@ While the CarPlay call holds the state, DiPlay records the call from `VOICE_RECO
 
 ## Wheel speed for tunnels (Geely/ECARX)
 
-"Use the car’s GPS in CarPlay" (Settings → Navigation) sends the head unit's position as `$GPGGA` + `$GPRMC` in iAP2 LocationInformation (`0xFFFB`). In a tunnel or car park there is no fix, and the iPhone has only its own motion sensors. On the Geely/ECARX head unit DiPlay adds the car's speed and gear while location reporting is on, so the iPhone can keep the position moving:
+"Use the car’s GPS in CarPlay" (Settings → Navigation) sends the head unit's position as `$GPGGA` + `$GPRMC` in iAP2 LocationInformation (`0xFFFB`). In a tunnel or car park there is no fix, and the iPhone has only its own motion sensors. The Monjaro KX11 lists a GPS provider but keeps it disabled with no fix, so DiPlay sends no position there and only the speed and gear below. On the Geely/ECARX head unit DiPlay adds the car's speed and gear while location reporting is on, so the iPhone can keep the position moving:
 
 - DiPlay also sets VehicleSpeedData (id 20) in the LocationInformation identification component. It sends `$PASCD` only if the iPhone selects it (id 4) in StartLocationInformation (`0xFFFA`); the log shows the ids the iPhone asked for (`components=[…]`).
 - Every LocationInformation (about once a second) carries the samples since the previous one, even without a GPS fix: `$PASCD,<first sample, s since boot>,C,<P/R/N/D>,0,<n>,<offset s>,<speed m/s>,…*CS`. The layout copies a production head unit's log; what `C` and `0` stand for is not public.
 - Speed and gear come from the ECARX car SDK (`ISensor`, reached by reflection, no extra permission). The speed is polled, so a standing car still reports 0 m/s.
 
-During wireless CarPlay the short-lived Bluetooth link now advertises neither Location nor Vehicle; the Wi-Fi iAP2 tunnel advertises the complete runtime data plane and sends `$GPGGA`, `$GPRMC` and requested `$PASCD` only after its own StartLocationInformation. Wired CarPlay advertises and sends the same data on its single USB iAP2 link. Whether the iPhone uses the speed for dead reckoning in a tunnel is still to be tested. Gyro and accelerometer (`$PAGCD`, `$PAACD`) are not sent because their layout is not public.
+During wireless CarPlay the short-lived Bluetooth link now advertises neither Location nor Vehicle; the Wi-Fi iAP2 tunnel advertises the complete runtime data plane and sends `$GPGGA` and `$GPRMC` (where the head unit has a GPS fix) and requested `$PASCD` only after its own StartLocationInformation. Wired CarPlay advertises and sends the same data on its single USB iAP2 link. Whether the iPhone uses the speed for dead reckoning in a tunnel is still to be tested. Gyro and accelerometer (`$PAGCD`, `$PAACD`) are not sent because their layout is not public.
 
 ## Video while parked (optional, Geely/ECARX)
 

@@ -1,10 +1,9 @@
 # CarPlay view areas: dock position, split screen and a turning screen
 
-A CarPlay accessory may declare several **view areas** inside the main screen's video stream and tell the iPhone which one to draw in. DiPlay uses this for three optional settings, all without reconnecting CarPlay:
+A CarPlay accessory may declare several **view areas** inside the main screen's video stream and tell the iPhone which one to draw in. DiPlay uses this for two settings, both without reconnecting CarPlay, and for the [side panel](SIDE_PANEL.md):
 
-- **CarPlay dock** (Settings → Display and performance, and the in-session menu): Automatic (default), Driver's side or Bottom.
-- **CarPlay in the head unit's split screen** (Settings → Display and performance, off by default): when the head unit shows DiPlay in half of the screen, CarPlay redraws for that window instead of shrinking with black bars, and returns to full screen.
-- **Turn CarPlay with the screen without reconnecting** (Settings → Display and performance, off by default): for head units whose screen turns, CarPlay redraws in the other orientation instead of reconnecting.
+- **CarPlay dock** (Settings → Display, and the in-session menu): Automatic (default), Driver's side or Bottom.
+- **CarPlay in the head unit's split screen** (Settings → Display, off by default): when the head unit shows DiPlay in half of the screen, CarPlay redraws for that window instead of shrinking with black bars, and returns to full screen.
 
 ## How it works
 
@@ -21,7 +20,7 @@ DiPlay declares:
 | Fixed dock | the whole screen once per edge (driver's side, bottom) |
 | Split screen | the above, plus an area the size of DiPlay's split-screen window, once per dock edge |
 
-Moving the dock between the fixed edges switches to the same kind of area with the other edge. Entering or leaving the split screen switches between the whole-screen and split-screen areas with the same edge. Other window changes (a turn without the turning-screen setting, camera windows, floating windows of another shape) keep their existing handling.
+Moving the dock between the fixed edges switches to the same kind of area with the other edge. Entering or leaving the split screen switches between the whole-screen and split-screen areas with the same edge. Other window changes (a turn of the screen, camera windows, floating windows of another shape) keep their existing handling.
 
 The split-screen window is remembered per screen orientation as a fraction of the full window. BYD shows its status and navigation bars in split screen, so DiPlay's window is smaller than half the screen (on a Tang 1270×1208 of 2560×1440, or 1440×1154 of 1440×2560 when split top and bottom). The first time, DiPlay uses half the screen and learns the real size; from the next connection the area matches exactly. A session that starts while DiPlay is already in split screen sizes its canvas to that window and keeps one area.
 
