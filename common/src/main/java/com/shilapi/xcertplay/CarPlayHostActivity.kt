@@ -115,6 +115,7 @@ import com.shilapi.xcertplay.orchestration.CarPlayTransport
 import com.shilapi.xcertplay.orchestration.ConnectionFailureCause
 import com.shilapi.xcertplay.orchestration.ManualHotspotBand
 import com.shilapi.xcertplay.orchestration.ManualHotspotSecurity
+import com.shilapi.xcertplay.orchestration.ManualHotspotValidation
 import com.shilapi.xcertplay.orchestration.MfiTarget
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
 import com.shilapi.xcertplay.orchestration.isManualHotspotChannelCompatible
@@ -1153,6 +1154,21 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         if (!wirelessPermissionsRefused) return
         setConnectionStage(WirelessPermissions.refusalMessage(missingWirelessPermissions()))
+    }
+
+    /**
+     * What to fill in when a wireless start lacks usable network details, by the check DiPlay's Connect button uses;
+     * null when they are usable or the mode needs none.
+     */
+    private fun missingWirelessNetworkStage(): Int? = when {
+        !wirelessEnabled -> null
+        wirelessHotspotMode == WirelessHotspotMode.MANUAL &&
+            ManualHotspotValidation.error(manualHotspotSsid, manualHotspotPassphrase) != null ->
+            R.string.save_the_name_and_password_from_the_car_s_hotspot_settings
+        wirelessHotspotMode == WirelessHotspotMode.EXISTING_WIFI &&
+            ManualHotspotValidation.error(existingWifiSsid, existingWifiPassphrase) != null ->
+            R.string.save_your_hotspot_details_in_connection_setup_first
+        else -> null
     }
 
     private fun requiredWirelessPermissions(): List<String> =
@@ -5364,6 +5380,15 @@ open class CarPlayHostActivity : ComponentActivity() {
         // Settings → Connection can change the target while this screen stays open (#696).
         mfiTarget = AirPlayPersistence.loadMfiTarget(this)
         runCatching { DiPlayBootstrap.ensure(this, mfiTarget) }
+        // A fresh install is wireless in the car hotspot mode with no hotspot name. DiPlay's Connect button sends the
+        // driver to connection setup first, but this screen also opens directly (Picture adjustments, the map card):
+        // say what to fill in and wait instead of failing the config check. The resume after setup tries again.
+        missingWirelessNetworkStage()?.let { stage ->
+            // Without "SSID" or "password": the session log drops such lines.
+            if (latestStage != getString(stage)) appendLog("CarPlay not started: Wi-Fi details missing, mode=$wirelessHotspotMode")
+            setConnectionStage(stage)
+            return
+        }
         val config = createRuntimeConfig()
         val effectiveSize = if (isMultiWindowActive() && !AirPlayPersistence.loadAdaptPipResolution(this) &&
             maximumDetectedWidthPixels >= size.width && maximumDetectedHeightPixels >= size.height &&
@@ -6753,6 +6778,9 @@ open class CarPlayHostActivity : ComponentActivity() {
             LocalAdb.Access.entries.any { message == getString(VpnPreConsent.stage(it)) } -> message
         // It says where to look itself; its word "permissions" would turn it into the generic permission line.
         message == getString(R.string.could_not_start_carplay_return_to_diplay_and_check_app_per) -> message
+        // Missing hotspot details say what to fill in; "Getting CarPlay ready…" in their place would hide it.
+        message == getString(R.string.save_the_name_and_password_from_the_car_s_hotspot_settings) ||
+            message == getString(R.string.save_your_hotspot_details_in_connection_setup_first) -> message
         message == getString(R.string.waiting_for_mfi_coprocessor) ||
             message == getString(R.string.requesting_mfi_usb_permission) -> message
         // A startup failure that names its cause, and a line saying the retries stopped, are shown as they are.
