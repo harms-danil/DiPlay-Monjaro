@@ -52,6 +52,8 @@ class CarPlayHostClusterStartupTest {
         `when`(controller.activeAirPlaySession()).thenReturn(session)
         `when`(controller.nowPlayingSnapshot()).thenReturn(CarPlayNowPlaying())
         `when`(session.hasRenderedMainFrame).thenAnswer { mainFrameRendered }
+        // The session asked for a cluster stream, as one connected with the map on does.
+        `when`(controller.configuredClusterSize()).thenReturn(1280 to 720)
         set("controller", controller)
         set("sink", sink)
         set("activeAirPlaySession", session)
@@ -205,6 +207,23 @@ class CarPlayHostClusterStartupTest {
         mockConstruction(ClusterMapPresentation::class.java).use { windows ->
             firstFrame()
             assertTrue(windows.constructed().isEmpty())
+        }
+    }
+
+    // The map turned on in Settings during a session that connected with it off: no stream 111 comes, so no
+    // window waits for one, and a cluster display that appears does not drop the session either.
+    @Test fun aMapTurnedOnDuringASessionWithoutAClusterStreamWaitsForTheNextConnection() {
+        `when`(controller.configuredClusterSize()).thenReturn(null)
+        mockConstruction(ClusterMapPresentation::class.java).use { windows ->
+            display()
+            firstFrame()
+            invoke("ensureClusterPresentation")
+            assertTrue(windows.constructed().isEmpty())
+
+            displayAdded(display())
+            assertTrue(windows.constructed().isEmpty())
+            assertFalse(get("reconnectScheduled") as Boolean)
+            assertSame(controller, get("controller"))
         }
     }
 

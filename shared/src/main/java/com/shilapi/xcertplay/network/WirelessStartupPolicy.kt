@@ -8,7 +8,12 @@ object WirelessStartupPolicy {
     const val INTERFACE_POLL_MILLIS = 250L
     const val STABLE_SAMPLES = 3
     const val FIRST_TCP_MILLIS = 30_000L
+    /** Quick retries with back-off; after them DiPlay keeps trying every [SLOW_RETRY_MILLIS]. */
     const val MAX_STARTUP_RETRIES = 5
+    const val SLOW_RETRY_MILLIS = 60_000L
+    /** Misses in a row (the iPhone never joined the car's hotspot after StartSession) before the hotspot restarts. */
+    const val HOTSPOT_RESTART_AFTER_MISSES = 2
+    const val HOTSPOT_RESTART_EVERY_MISSES = 4
     const val STABLE_SESSION_MILLIS = 60_000L
 }
 

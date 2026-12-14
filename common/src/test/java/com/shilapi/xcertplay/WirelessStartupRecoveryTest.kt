@@ -66,18 +66,29 @@ class WirelessStartupRecoveryTest {
         assertEquals(1, ReflectionHelpers.getField<Int>(activity, "reconnectAttempts"))
     }
 
-    @Test fun exhaustedBudgetStopsAutomaticRecoveryAndExposesRetry() {
+    // Monjaro, 2026-12-13: after five retries DiPlay stopped, and the iPhone that came back waited for a tap.
+    @Test fun usedUpQuickRetriesGoOnOnceAMinuteAndExposeRetry() {
         repeat(6) { generation ->
             ReflectionHelpers.setField(activity, "restartGeneration", generation)
             ReflectionHelpers.setField(activity, "reconnectScheduled", false)
             report(generation)
         }
-        assertEquals(5, budget().retries)
-        assertTrue(ReflectionHelpers.getField(activity, "startupRetryStopped"))
-        assertFalse(ReflectionHelpers.getField(activity, "reconnectScheduled"))
+        assertEquals(6, budget().retries)
+        assertFalse(ReflectionHelpers.getField(activity, "startupRetryStopped"))
+        assertTrue(ReflectionHelpers.getField(activity, "reconnectScheduled"))
         assertEquals(View.VISIBLE, retry.visibility)
-        report(5, CarPlayStatus.Failed("Bluetooth socket closed"))
+    }
+
+    // A tap replaces the waiting slow retry; the tapped attempt's own failure must schedule the next one.
+    @Test fun retryTapCancelsTheWaitingSlowRetry() {
+        val pending = Runnable { }
+        ReflectionHelpers.setField(activity, "pendingReconnect", pending)
+        ReflectionHelpers.setField(activity, "reconnectScheduled", true)
+        retry.visibility = View.VISIBLE
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "retryStartupNow")
+        assertEquals(View.GONE, retry.visibility)
         assertFalse(ReflectionHelpers.getField(activity, "reconnectScheduled"))
+        assertNull(ReflectionHelpers.getField<Runnable?>(activity, "pendingReconnect"))
     }
 
     @Test fun unrecoverableConfigurationDoesNotAutomaticallyRetry() {
@@ -181,8 +192,8 @@ class WirelessStartupRecoveryTest {
             Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE, state))
     }
 
-    /** Fails every attempt with [status] until the retries stop, checking the screen names [cause] meanwhile. */
-    private fun assertNamedUntilRetriesStop(status: CarPlayStatus.Failed, cause: Int) {
+    /** Fails every attempt with [status] past the quick retries, checking the screen names [cause] meanwhile. */
+    private fun assertNamedUntilRetriesSlow(status: CarPlayStatus.Failed, cause: Int) {
         val stage = TextView(activity)
         ReflectionHelpers.setField(activity, "stageStatusView", stage)
         repeat(6) { generation ->
@@ -191,9 +202,9 @@ class WirelessStartupRecoveryTest {
             report(generation, status)
             if (generation < 5) assertEquals(activity.getString(cause), stage.text.toString())
         }
-        assertTrue(ReflectionHelpers.getField(activity, "startupRetryStopped"))
+        assertFalse(ReflectionHelpers.getField(activity, "startupRetryStopped"))
         assertEquals(View.VISIBLE, retry.visibility)
-        assertEquals(activity.getString(cause) + "\n" + activity.getString(R.string.wireless_startup_retries_exhausted),
+        assertEquals(activity.getString(cause) + "\n" + activity.getString(R.string.wireless_startup_retrying_slowly),
             stage.text.toString())
     }
 
@@ -202,17 +213,17 @@ class WirelessStartupRecoveryTest {
     private val carHotspotOff = CarPlayStatus.Failed("The car hotspot is off. Turn it on in the car settings and connect again.",
         startupFailure = WirelessStartupFailure.HOTSPOT_CONFIGURATION)
 
-    // #809: the screen said "Getting CarPlay ready…" while the car hotspot never came up, and after the retries stopped.
-    @Test fun aHotspotThatIsNotReadyIsNamedAndTheStopIsSaid() =
-        assertNamedUntilRetriesStop(hotspotNotReady, R.string.hotspot_network_not_ready)
+    // #809: the screen said "Getting CarPlay ready…" while the car hotspot never came up, and after the quick retries.
+    @Test fun aHotspotThatIsNotReadyIsNamedAndTheSlowRetriesAreSaid() =
+        assertNamedUntilRetriesSlow(hotspotNotReady, R.string.hotspot_network_not_ready)
 
     @Test @Config(qualifiers = "ru") fun aHotspotThatIsNotReadyIsNamedInRussian() {
         assertNotEquals("Hotspot network is not ready", activity.getString(R.string.hotspot_network_not_ready))
-        assertNamedUntilRetriesStop(hotspotNotReady, R.string.hotspot_network_not_ready)
+        assertNamedUntilRetriesSlow(hotspotNotReady, R.string.hotspot_network_not_ready)
     }
 
-    @Test fun anIphoneThatDoesNotConnectInTimeIsNamedAndTheStopIsSaid() =
-        assertNamedUntilRetriesStop(failure, R.string.first_tcp_timeout)
+    @Test fun anIphoneThatDoesNotConnectInTimeIsNamedAndTheSlowRetriesAreSaid() =
+        assertNamedUntilRetriesSlow(failure, R.string.first_tcp_timeout)
 
     // Nothing is retried for a car hotspot DiPlay cannot use, so the screen does not say "Retrying…".
     @Test fun aHotspotDiPlayCannotUseSaysTheRetriesStopped() {
@@ -248,6 +259,31 @@ class WirelessStartupRecoveryTest {
         assertEquals(View.VISIBLE, retry.visibility)
     }
 
+    // The slow line stays until the next attempt starts, as the stopped line does.
+    @Test fun aLaterFailureOfTheSameAttemptKeepsTheSlowRetryLine() {
+        val stage = TextView(activity)
+        ReflectionHelpers.setField(activity, "stageStatusView", stage)
+        repeat(6) { generation ->
+            ReflectionHelpers.setField(activity, "restartGeneration", generation)
+            ReflectionHelpers.setField(activity, "reconnectScheduled", false)
+            report(generation, hotspotNotReady)
+        }
+        val slow = activity.getString(R.string.hotspot_network_not_ready) + "\n" +
+            activity.getString(R.string.wireless_startup_retrying_slowly)
+        assertEquals(slow, stage.text.toString())
+        report(5, CarPlayStatus.Failed("Bluetooth socket closed"))
+        assertEquals(slow, stage.text.toString())
+    }
+
+    // DiPlay restarts only a hotspot it switches on itself; otherwise the retry goes on with the hotspot untouched.
+    @Test fun aHotspotDiPlayDoesNotSwitchOnIsNotRestarted() {
+        var ran = 0
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "restartCarHotspotThen",
+            from(Int::class.javaPrimitiveType, 0), from(Function0::class.java, { ran++; Unit }))
+        assertEquals(1, ran)
+        assertFalse(ReflectionHelpers.getField(activity, "reconnectScheduled"))
+    }
+
     @Test fun aKnownCauseIsNamedAndRetriedAsBefore() {
         val stage = TextView(activity)
         ReflectionHelpers.setField(activity, "stageStatusView", stage)
@@ -264,7 +300,7 @@ class WirelessStartupRecoveryTest {
         assertTrue(log.readText(), log.readText().contains("Failed: $notPaired; retrying in 2000ms generation=0 startupFailure=null"))
     }
 
-    @Test fun aHotspotCauseIsNamedUntilTheRetriesStop() = assertNamedUntilRetriesStop(
+    @Test fun aHotspotCauseIsNamedUntilTheRetriesStop() = assertNamedUntilRetriesSlow(
         hotspotNotReady.copy(knownCause = ConnectionFailureCause.HOTSPOT_INTERFACE_NOT_FOUND), R.string.hotspot_interface_not_found)
 
     @Test fun aCarHotspotThatIsOffIsNamedWhereTheRetriesStop() {
@@ -296,8 +332,9 @@ class WirelessStartupRecoveryTest {
 
     @Test fun aHotspotCauseLeavesTheRetriesAndTheLogAsTheyWere() {
         val notReady = retries(hotspotNotReady)
-        assertEquals(5, notReady.used)
+        assertEquals(6, notReady.used)
         assertTrue(notReady.toString(), notReady.logWithoutTimes.any { "retrying in" in it })
+        assertTrue(notReady.toString(), notReady.logWithoutTimes.any { "wireless startup recovery slowed" in it })
         assertEquals(notReady, retries(hotspotNotReady.copy(knownCause = ConnectionFailureCause.HOTSPOT_INTERFACE_NOT_FOUND)))
         val off = retries(carHotspotOff)
         assertTrue(off.toString(), off.logWithoutTimes.any { "wireless startup recovery stopped" in it })

@@ -20,8 +20,8 @@
     <string name="settings_diagnostics_summary">Сохраните локальный отчёт при устранении проблем с подключением</string>
     <string name="settings_full_screen_description">Скрывать строки состояния и навигации в DiPlay и CarPlay.</string>
     <string name="settings_vehicle_description">Функции приборной панели зависят от модели и прошивки. Карта на приборке и HUD — в разделе «Навигация»; функции на проверке — в разделе «Эксперименты»: включайте их по одной.</string>
-    <string name="settings_reconnect_pending">Сохранено. Некоторые изменения вступят в силу после переподключения CarPlay.</string>
-    <string name="settings_reconnect_now">Переподключить</string>
+    <string name="settings_reconnect_pending">Применится при следующем подключении.</string>
+    <string name="settings_reconnect_now">Переподключить сейчас</string>
     <string name="settings_search_hint">Поиск настроек</string>
     <string name="settings_search_empty">Ничего не найдено. Попробуйте другое слово.</string>
     <string name="settings_ready_wireless">Беспроводное подключение настроено: CarPlay подключится к %1$s.</string>

@@ -401,6 +401,21 @@ internal object GeelyClusterMap {
         send(ACTION_END)
     }
 
+    /**
+     * Settings turned the map off during a session: the window closes now (stopUI, END to MConfig+), and
+     * neither SRC nor the HUD route opens it again in this session. Turning it on needs a new session.
+     */
+    fun closeForSettingOff() {
+        main.post {
+            mapEnabled = false
+            reopenHudUntil = 0L
+            if (!wanted) return@post
+            Log.i(TAG, "the cluster map setting was turned off; closing the map window")
+            experimentDetail("setting turned off during the session; closing the map window")
+            hideRequested()
+        }
+    }
+
     /** Shows the map when it is hidden and hides it when it is shown. Main thread. */
     fun toggle() {
         if (wanted) hideRequested() else showRequested()

@@ -76,10 +76,12 @@ The diagnostic report lists every experiment, on or off, with the time of its la
    Overview quick settings are the only duplicates. They MUST use the same persistence as the full control. Overview SHOULD NOT have more than four quick settings.
    Since 1.2.0 it has five, by the owner's choice: connect on open, default connection mode, full screen, open after the car starts, guidance volume.
    A header shortcut MAY duplicate a Display setting when it uses the same persistence.
-5. If the change reconnects CarPlay or applies at the next connection, the description MUST say so.
+5. Apply a change to the running session when that is safe (a live setter, the next audio stream, an open window). Otherwise it waits for the next connection, and the description MUST say so.
    A setting that only takes effect at the next connection MUST call `markReconnectNeeded()` after it saves.
-   This shows the "Reconnect now" bar. It MUST NOT drop a running session without the driver's consent.
-   Reconnect at once (`reconnectIfRunning()`) only after a dialog button that says "Apply and reconnect", or when the description says that the change reconnects CarPlay.
+   This shows the bar "Applies at the next connection" with "Reconnect now". Its dialog button says "Save".
+   A settings change MUST NOT drop a running session by itself: no `connect()` or `reconnectIfRunning()` from a setting.
+   Only an explicit connect request reconnects: the bar's own button, or the setup guide's "Connect now".
+   `SettingsNextConnectionTest` and `ClusterSettingsConsentTest` check this.
 6. Add each new string to `common/src/main/res/values/` and `values-ru/`. DiPlay ships only English and Russian.
    New Settings copy SHOULD use the `settings_` prefix. `SettingsTranslationsTest` fails when a `settings_*` string has no translation.
 7. A control that opens a choice uses `button()` with the text `"Title · Value"`.

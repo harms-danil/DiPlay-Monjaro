@@ -292,7 +292,7 @@ class AndroidMediaSink(
     private val videoWidth: Int = 1280,
     private val videoHeight: Int = 720,
     private val preferSoftwareHevcDecoder: Boolean = false,
-    private val advancedAudioChannelMapping: Boolean = false,
+    advancedAudioChannelMapping: Boolean = false,
     private val audioFocusEnabled: Boolean = false,
     private val audioFocusAutoYield: Boolean = true,
     private val mediaChannel: Int = 0,
@@ -393,6 +393,14 @@ class AndroidMediaSink(
     fun setNavigationAttenuationDb(db: Int) {
         navigationAttenuationDb = NavigationAudioGain.clamp(db)
         audioRenderers.values.forEach { it.setNavigationAttenuationDb(navigationAttenuationDb) }
+    }
+
+    // "Other iPhone sound as music": each audio stream takes its route when it starts, so a change made
+    // during the session applies from the next stream the iPhone starts; a playing one keeps its route.
+    @Volatile private var advancedAudioChannelMapping = advancedAudioChannelMapping
+
+    fun setAdvancedAudioChannelMapping(enabled: Boolean) {
+        advancedAudioChannelMapping = enabled
     }
     private val microphoneUplinks = ConcurrentHashMap<AudioStreamId, MicrophoneUplink>()
     private val audioModeLock = Any()

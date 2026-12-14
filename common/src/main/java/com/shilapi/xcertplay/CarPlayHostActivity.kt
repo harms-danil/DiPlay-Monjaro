@@ -102,6 +102,8 @@ import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayTouchMapper
 import com.shilapi.xcertplay.media.CarPlayVideoLayout
 import com.shilapi.xcertplay.media.MediaAudioBuffer
+import com.shilapi.xcertplay.network.CarHotspotSettings
+import com.shilapi.xcertplay.network.CarHotspotTethering
 import com.shilapi.xcertplay.network.CarPlayBonjour
 import com.shilapi.xcertplay.network.CarPlayVpnService
 import com.shilapi.xcertplay.orchestration.CarPlayController
@@ -176,6 +178,9 @@ open class CarPlayHostActivity : ComponentActivity() {
     private val legacySiriPresses = mutableSetOf<Triple<Int, Int, Int>>()
     private val startupRetryBudget = WirelessStartupRetryBudget()
     private var startupRetryStopped = false
+    // The quick retries are used up and the stage line says DiPlay retries once a minute; until the next attempt
+    // starts, a later failure of the same attempt (its cleanup) keeps that line.
+    private var startupRetrySlow = false
     private var startupRetryButton: View? = null
     private var startupFailureGeneration = -1
     private lateinit var airPlayIdentity: AirPlayIdentity
@@ -621,7 +626,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     private val activeScreenStreamTypes = mutableSetOf<Int>()
     private var handshakeResetInProgress = false
     private var startAfterHandshakeReset = false
-    private var restartGeneration = 0
+    // Volatile: a car hotspot restart checks it off the main thread before switching the hotspot off.
+    @Volatile private var restartGeneration = 0
     private var reconnectScheduled = false
     // The scheduled retry, and whether its failure asked the driver to turn Bluetooth on. Bluetooth
     // turning on then runs it at once, instead of after a back-off of up to 30 s.
@@ -1286,8 +1292,15 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun clusterOutputReady(): Boolean = activeAirPlaySession?.hasRenderedMainFrame == true &&
         !isDestroyed && !handshakeResetInProgress && !shuttingDown.get()
 
+    /**
+     * The map is on, and the running session (if any) asked for its stream. Settings can turn the map on during a
+     * session that did not: it then waits for the next connection, with no window and no reconnect here.
+     */
+    private fun clusterMapInSession(): Boolean = AirPlayPersistence.loadClusterMapEnabled(this) &&
+        controller?.let { it.configuredClusterSize() != null } != false
+
     private fun ensureClusterPresentation() {
-        if (!AirPlayPersistence.loadClusterMapEnabled(this)) {
+        if (!clusterMapInSession()) {
             dismissClusterPresentation()
             return
         }
@@ -1371,7 +1384,7 @@ open class CarPlayHostActivity : ComponentActivity() {
     // finish after the session has already asked for the virtual fallback stream.
     private val clusterDisplayListener = object : android.hardware.display.DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {
-            if (isDestroyed || !AirPlayPersistence.loadClusterMapEnabled(this@CarPlayHostActivity)) return
+            if (isDestroyed || !clusterMapInSession()) return
             val display = ClusterMapPresentation.findDisplay(this@CarPlayHostActivity)
             if (display?.displayId != displayId) return
             appendLog("Cluster map: display ${display.name} appeared")
@@ -1892,15 +1905,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         val retry = DiPlayButton(this).apply {
             text = getString(R.string.retry_carplay_connection)
             visibility = View.GONE
-            setOnClickListener {
-                if (!CarPlayBackgroundSession.isOwner(this@CarPlayHostActivity) ||
-                    shuttingDown.get() || menuOpen || handshakeResetInProgress) return@setOnClickListener
-                startupRetryBudget.manualRetry()
-                startupRetryStopped = false
-                reconnectAttempts = 0
-                visibility = View.GONE
-                restartCarPlay(getString(R.string.connecting_to_your_iphone))
-            }
+            setOnClickListener { retryStartupNow() }
             startupRetryButton = this
         }
         panel.addView(retry, LinearLayout.LayoutParams(dp(300), dp(64)).apply { bottomMargin = dp(12) })
@@ -5223,7 +5228,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         val englishDescription = status.describe(englishResources)
         val knownCause = (status as? CarPlayStatus.Failed)?.knownCause
         // Once the retries stopped, a later failure of the same attempt, such as its cleanup, keeps the line saying so.
-        if (!startupRetryStopped || status !is CarPlayStatus.Failed) {
+        if (!(startupRetryStopped || startupRetrySlow) || status !is CarPlayStatus.Failed) {
             if (knownCause != null) setConnectionStage(ConnectionFailureGuidance.stage(knownCause))
             else setConnectionStage(description, englishDescription)
             LastConnectionProblem.follow(this, status)
@@ -5820,9 +5825,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (menuOpen) recoveryPendingAfterMenu = true
         if (shuttingDown.get() || menuOpen || handshakeResetInProgress || startupRetryStopped) return
         if (reconnectScheduled) return
-        val startupDelay = if (startupFailure != null && startupFailure.retryable)
-            startupRetryBudget.nextDelayMillis() else null
-        if (startupFailure != null && startupDelay == null) {
+        val startupRetry = startupFailure?.let(startupRetryBudget::next)
+        if (startupFailure != null && startupRetry == null) {
             startupRetryStopped = true
             startupRetryButton?.visibility = View.VISIBLE
             if (knownCause != null) {
@@ -5841,17 +5845,35 @@ open class CarPlayHostActivity : ComponentActivity() {
             appendLog("wireless startup recovery stopped generation=$restartGeneration reason=$startupFailure retries=${startupRetryBudget.retries}")
             return
         }
+        if (startupRetry?.slow == true) {
+            // The quick retries are used up: keep trying once a minute, and let the driver try at once.
+            startupRetryButton?.visibility = View.VISIBLE
+            val slowly = getString(R.string.wireless_startup_retrying_slowly)
+            val slowlyEnglish = englishResources.getString(R.string.wireless_startup_retrying_slowly)
+            if (knownCause != null) {
+                setConnectionStage("${getString(ConnectionFailureGuidance.stage(knownCause))}\n$slowly")
+            } else {
+                setConnectionStage("$reason\n$slowly", "$englishReason\n$slowlyEnglish")
+            }
+            startupRetrySlow = true
+            if (startupRetryBudget.retries == WirelessStartupPolicy.MAX_STARTUP_RETRIES + 1) {
+                appendLog("wireless startup recovery slowed generation=$restartGeneration reason=$startupFailure " +
+                    "retries=${WirelessStartupPolicy.MAX_STARTUP_RETRIES}; retrying every " +
+                    "${WirelessStartupPolicy.SLOW_RETRY_MILLIS / 1000} s")
+            }
+        }
         reconnectScheduled = true
         val generation = restartGeneration
-        val delayMillis = if (startupDelay != null) {
-            startupDelay
+        val delayMillis = if (startupRetry != null) {
+            startupRetry.delayMillis
         } else if (reason.contains("AirPlay iAP tunnel", ignoreCase = true)) {
             IAP_TUNNEL_RECONNECT_DELAY_MILLIS
         } else {
             (RECONNECT_DELAY_MILLIS * (1L shl reconnectAttempts.coerceAtMost(4))).coerceAtMost(30_000L)
         }
         reconnectAttempts += 1
-        appendLog("$reason; retrying in ${delayMillis}ms generation=$generation startupFailure=$startupFailure startupRetries=${startupRetryBudget.retries}")
+        appendLog("$reason; retrying in ${delayMillis}ms generation=$generation startupFailure=$startupFailure startupRetries=${startupRetryBudget.retries}" +
+            (if (startupRetry?.restartHotspot == true) " restartHotspot=true" else ""))
         val controlRunsAtFailure = controlRunningCount
         val retry = Runnable {
             reconnectScheduled = false
@@ -5873,11 +5895,71 @@ open class CarPlayHostActivity : ComponentActivity() {
                 appendLog("Not reconnecting after $reason: the same attempt is running again")
                 return@Runnable
             }
-            restartCarPlay("Reconnecting after $reason")
+            if (startupRetry?.restartHotspot == true) {
+                restartCarHotspotThen(generation) { restartCarPlay("Reconnecting after $reason") }
+            } else {
+                restartCarPlay("Reconnecting after $reason")
+            }
         }
         pendingReconnect = retry
         reconnectWaitsForBluetooth = englishReason.contains(BluetoothRadioCheck.RADIO_OFF_MARK, true)
         mainHandler.postDelayed(retry, delayMillis)
+    }
+
+    /**
+     * The iPhone took the Wi-Fi details over Bluetooth but did not join the car's hotspot, several times in a row:
+     * switches the hotspot off and on again ([CarHotspotTethering.restartForRecovery]), then runs [then]. Both on a
+     * worker thread, so the hotspot is back on whatever happens to the attempt meanwhile.
+     */
+    private fun restartCarHotspotThen(generation: Int, then: () -> Unit) {
+        val app = applicationContext
+        if (!CarHotspotSettings.shouldEnable(app, wirelessEnabled, wirelessHotspotMode)) {
+            appendLog("car hotspot restart skipped: DiPlay does not switch the car hotspot on " +
+                "(auto-enable=${CarHotspotSettings.enabled(app)} mode=$wirelessHotspotMode)")
+            then()
+            return
+        }
+        appendLog("car hotspot restart: the iPhone did not join it after " +
+            "${startupRetryBudget.hotspotMisses} attempts in a row")
+        // Still a retry in progress: a late failure of the old attempt must not schedule another meanwhile, and
+        // Retry waits for the hotspot to be back (its restart runs in this window; the post below shows it again).
+        reconnectScheduled = true
+        startupRetryButton?.visibility = View.GONE
+        Thread({
+            val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+            // Disconnect or the menu may have started a new attempt meanwhile; its hotspot must stay on.
+            val result = CarHotspotTethering.restartForRecovery(app,
+                stillWanted = { generation == restartGeneration && !shuttingDown.get() }) { lines += it }
+            mainHandler.post {
+                lines.toList().forEach { appendLog("car hotspot restart: $it") }
+                appendLog("car hotspot restart: $result")
+                // A newer attempt (Disconnect, the menu) owns the retry state now.
+                if (generation != restartGeneration) return@post
+                reconnectScheduled = false
+                if (startupRetrySlow) startupRetryButton?.visibility = View.VISIBLE
+                if (shuttingDown.get()) return@post
+                if (menuOpen) {
+                    recoveryPendingAfterMenu = true
+                    return@post
+                }
+                then()
+            }
+        }, "diplay-hotspot-restart").apply { isDaemon = true }.start()
+    }
+
+    /** The Retry button: starts over at once with the quick retries. */
+    private fun retryStartupNow() {
+        if (!CarPlayBackgroundSession.isOwner(this) || shuttingDown.get() || menuOpen || handshakeResetInProgress) return
+        startupRetryBudget.manualRetry()
+        startupRetryStopped = false
+        startupRetrySlow = false
+        reconnectAttempts = 0
+        // A slow retry may be waiting: this attempt replaces it, and its failure must schedule the next.
+        pendingReconnect?.let(mainHandler::removeCallbacks)
+        pendingReconnect = null
+        reconnectScheduled = false
+        startupRetryButton?.visibility = View.GONE
+        restartCarPlay(getString(R.string.connecting_to_your_iphone))
     }
 
     /** Full-stack fallback when an AirPlay-only reconnect is unavailable. */
@@ -5886,6 +5968,12 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (shuttingDown.get() || menuOpen || handshakeResetInProgress) return
         val size = activeDisplaySize ?: return
         startupRetryBudget.disconnected()
+        startupRetrySlow = false
+        // A retry may still be waiting (Retry tapped, the menu reconnected): this attempt replaces it, and its own
+        // failure must be able to schedule the next one.
+        pendingReconnect?.let(mainHandler::removeCallbacks)
+        pendingReconnect = null
+        reconnectScheduled = false
         startupRetryButton?.visibility = View.GONE
         appendLog(reason)
         activeScreenStreamTypes.clear()
@@ -6292,7 +6380,9 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     private fun attachSurface(surface: Surface) {
         sink?.setSurface(SCREEN_TYPE_MAIN, surface)
-        if (AirPlayPersistence.loadClusterMapEnabled(this)) {
+        // Settings can turn the map off during a session that asked for a cluster stream: that stream then
+        // stays without a surface, never on the main one (two decoders must not draw into one Surface).
+        if (AirPlayPersistence.loadClusterMapEnabled(this) || controller?.configuredClusterSize() != null) {
             if (clusterOutputReady()) clusterSurface?.let { sink?.setSurface(SCREEN_TYPE_ALT, it) }
         } else {
             sink?.setSurface(SCREEN_TYPE_ALT, surface)
@@ -6669,7 +6759,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         // "Getting CarPlay ready…" or "Retrying…" in their place said DiPlay was still connecting (#809).
         message == getString(R.string.hotspot_network_not_ready) || message == getString(R.string.first_tcp_timeout) ||
             message == getString(R.string.wifi_direct_refused_beside_hotspot) ||
-            message.endsWith(getString(R.string.wireless_startup_retries_exhausted)) -> message
+            message.endsWith(getString(R.string.wireless_startup_retries_exhausted)) ||
+            message.endsWith(getString(R.string.wireless_startup_retrying_slowly)) -> message
         ConnectionFailureCause.entries.any { message == getString(ConnectionFailureGuidance.stage(it)) } -> message
         message == getString(R.string.car_sees_no_usb_device) || message == getString(R.string.car_sees_usb_device_not_iphone) -> message
         message == getString(R.string.status_waiting_reenumeration) -> getString(R.string.getting_carplay_ready)

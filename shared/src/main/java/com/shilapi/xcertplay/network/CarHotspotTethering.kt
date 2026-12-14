@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.network
 import android.content.Context
 import android.os.Bundle
 import android.os.ResultReceiver
+import android.os.SystemClock
 import android.provider.Settings
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
@@ -14,10 +15,14 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
 /** Uses the car's saved hotspot configuration. It never writes the saved configuration; writes happen once
- *  from the settings screen, after the driver confirms. It stops a running hotspot only in [disable], when
- *  the driver leaves DiPlay with the Exit button. */
+ *  from the settings screen, after the driver confirms. It stops a running hotspot in [disable], when the
+ *  driver leaves DiPlay with the Exit button, and in [restartForRecovery], which starts it again at once. */
 object CarHotspotTethering {
     private val startupLock = ReentrantLock()
+    /** DiPlay itself started the hotspot in this process, so it can start it again after [restartForRecovery]'s stop. */
+    @Volatile private var startedHere = false
+    /** The driver pressed Exit: a restart in flight must not switch the hotspot back on after [disable]. */
+    @Volatile var exitRequested = false
     /** The second look at the car's Wi-Fi client after the hotspot is up. */
     internal const val WIFI_AFTER_READY_MILLIS = 5_000L
     enum class Result(val diagnostic: String) {
@@ -34,6 +39,41 @@ object CarHotspotTethering {
     /** Stops the car's hotspot with the same access that starts it; false when the system refused or the access is missing. */
     fun disable(context: Context, log: (String) -> Unit): Boolean =
         permitted(context) && appStartSupported() && PlatformTetheringStart.stop(context, log)
+
+    /**
+     * Switches the hotspot off and on again, for an iPhone that keeps not joining it. Blocking. Only once DiPlay has
+     * started the hotspot itself in this process: where its start does not work, the car would be left without one.
+     * The outcome, for the log.
+     */
+    fun restartForRecovery(context: Context, stillWanted: () -> Boolean, log: (String) -> Unit): String {
+        if (!startedHere) return "skipped: DiPlay has not started the car hotspot itself since it opened"
+        if (exitRequested || !stillWanted()) return "skipped, no longer wanted"
+        val stop = stopForRestart(context, log)
+        // Even when the attempt is gone (Retry, Disconnect): the hotspot was on before this. Not after Exit.
+        val start = enable(context, isCancelled = { exitRequested }, log = log)
+        return "$stop; then ${start.diagnostic}"
+    }
+
+    /** Switches the hotspot off, waits until Android reports it off and keeps it off a moment, so the iPhone sees the network go. */
+    private fun stopForRestart(context: Context, log: (String) -> Unit): String {
+        if (CarHotspotStatus.isEnabled(context) == false) return "already off"
+        if (!disable(context, log)) {
+            return "stop refused (writeSettings=${permitted(context)} appStart=${appStartSupported()})"
+        }
+        val started = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - started < RESTART_OFF_WAIT_MILLIS) {
+            if (CarHotspotStatus.isEnabled(context) == false) {
+                val offAfter = SystemClock.elapsedRealtime() - started
+                SystemClock.sleep(RESTART_KEEP_OFF_MILLIS)
+                return "off after $offAfter ms, kept off $RESTART_KEEP_OFF_MILLIS ms"
+            }
+            SystemClock.sleep(100)
+        }
+        return "still on=${CarHotspotStatus.isEnabled(context)} after $RESTART_OFF_WAIT_MILLIS ms"
+    }
+
+    private const val RESTART_OFF_WAIT_MILLIS = 3_000L
+    private const val RESTART_KEEP_OFF_MILLIS = 2_000L
 
     /** Whether this Android version lets an app with [permitted] access start tethering itself, without ADB. */
     fun appStartSupported(): Boolean = PlatformTetheringStart.supported()
@@ -100,7 +140,10 @@ object CarHotspotTethering {
             } else {
                 log("car hotspot auto-enable: ${it.diagnostic}")
             }
-            if (it == Result.READY && started.get()) logWifiAfterReady(context, laterLog)
+            if (it == Result.READY && started.get()) {
+                startedHere = true
+                logWifiAfterReady(context, laterLog)
+            }
         }
     }
 

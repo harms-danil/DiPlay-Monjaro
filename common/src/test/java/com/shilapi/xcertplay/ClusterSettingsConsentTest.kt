@@ -1,11 +1,12 @@
 package com.shilapi.xcertplay
 
-import android.app.AlertDialog
 import android.os.Looper
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.Switch
+import android.widget.TextView
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.orchestration.CarPlayController
@@ -43,6 +44,7 @@ class ClusterSettingsConsentTest {
         app.getSharedPreferences("diplay", 0).edit().putBoolean("notification_asked", true).commit()
         PendingReconnect.clear()
         CarPlayBackgroundSession.clear()
+        SessionLogLines.sink = null
         activity = Robolectric.buildActivity(DiPlayActivity::class.java)
         screen = activity.get()
         screen.setTheme(android.R.style.Theme_Material_NoActionBar)
@@ -72,49 +74,102 @@ class ClusterSettingsConsentTest {
         app.getSharedPreferences("diplay", 0).edit().clear().commit()
     }
 
-    @Test fun cancellingClusterMapByBackRestoresTheSavedSwitchWithoutReleasingOutput() {
-        AirPlayPersistence.saveClusterMapEnabled(screen, true)
+    // No question and no restart: on needs the iPhone to learn of the second display, so it waits for the bar.
+    @Test fun turningTheMapOnDuringASessionShowsTheReconnectBarInsteadOfReconnecting() {
+        AirPlayPersistence.saveClusterMapEnabled(screen, false)
         render()
         setting(R.string.carplay_map_on_instrument_cluster).performClick()
-        assertTrue(AirPlayPersistence.loadClusterMapEnabled(screen))
-        assertCurrentSessionUnchanged()
-
-        dialog().cancel() // The same onCancel path used by Back and an outside tap.
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertTrue(setting(R.string.carplay_map_on_instrument_cluster).isChecked)
+        assertNull("No consent dialog", ShadowAlertDialog.getLatestAlertDialog())
         assertTrue(AirPlayPersistence.loadClusterMapEnabled(screen))
-        assertCurrentSessionUnchanged()
+        assertSessionKept()
+        assertTrue(PendingReconnect.isPending(session))
+        assertReconnectBarShown()
+        assertLogged("Setting cluster_map: off → on")
     }
 
-    @Test fun applyingClusterMapOffReconnectsOnlyAfterConsent() {
-        AirPlayPersistence.saveClusterMapEnabled(screen, true)
+    // On a Geely head unit off closes the map window at once: nothing to wait for, so no bar either.
+    @Test fun turningTheMapOffOnAGeelyHeadUnitAppliesAtOnce() {
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(screen, true)
+            render()
+            setting(R.string.carplay_map_on_instrument_cluster).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull("No consent dialog", ShadowAlertDialog.getLatestAlertDialog())
+            assertFalse(AirPlayPersistence.loadClusterMapEnabled(screen))
+            assertFalse(setting(R.string.carplay_map_on_instrument_cluster).isChecked)
+            assertSessionKept()
+            assertFalse(PendingReconnect.isPending(session))
+            assertLogged("Setting cluster_map: on → off")
+        } finally {
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+        }
+    }
+
+    // Another cluster keeps its presentation until the host resumes: off waits for the bar there.
+    @Test fun turningTheMapOffElsewhereShowsTheReconnectBar() {
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", false)
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "checkedAt", android.os.SystemClock.elapsedRealtime())
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(screen, true)
+            render()
+            setting(R.string.carplay_map_on_instrument_cluster).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull("No consent dialog", ShadowAlertDialog.getLatestAlertDialog())
+            assertFalse(AirPlayPersistence.loadClusterMapEnabled(screen))
+            assertSessionKept()
+            assertTrue(PendingReconnect.isPending(session))
+            assertReconnectBarShown()
+        } finally {
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+        }
+    }
+
+    @Test fun theBarsOwnButtonIsTheOnlyReconnect() {
+        AirPlayPersistence.saveClusterMapEnabled(screen, false)
         render()
         setting(R.string.carplay_map_on_instrument_cluster).performClick()
-        assertTrue(AirPlayPersistence.loadClusterMapEnabled(screen))
-        assertCurrentSessionUnchanged()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertSessionKept()
 
-        dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        views(screen.window.decorView).filterIsInstance<Button>()
+            .single { it.text == screen.getString(R.string.settings_reconnect_now) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertFalse(AirPlayPersistence.loadClusterMapEnabled(screen))
         assertEquals(listOf("stop-session"), events)
-        assertNull(CarPlayBackgroundSession.snapshot())
         assertEquals(CarPlayHostActivity::class.java.name,
             shadowOf(screen).nextStartedActivity?.component?.className)
     }
 
-    private fun assertCurrentSessionUnchanged() {
+    private fun assertSessionKept() {
         assertTrue(events.isEmpty())
         assertSame(session, CarPlayBackgroundSession.snapshot()?.controller)
         assertTrue(CarPlayBackgroundSession.active)
-        assertFalse(PendingReconnect.isPending(session))
         assertNull(shadowOf(screen).nextStartedActivity)
     }
 
-    private fun render() = ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+    private fun assertReconnectBarShown() {
+        // The bar is the row with the "Reconnect now" button; Location's note shares its text.
+        val button = views(screen.window.decorView).filterIsInstance<Button>()
+            .single { it.text == screen.getString(R.string.settings_reconnect_now) }
+        val bar = button.parent as ViewGroup
+        assertTrue(generateSequence(bar as View) { it.parent as? View }.all { it.visibility == View.VISIBLE })
+        val label = views(bar).filterIsInstance<TextView>().first { it !is Button }
+        assertEquals(screen.getString(R.string.settings_reconnect_pending), label.text.toString())
+        assertEquals("Applies at the next connection.", label.text.toString())
+    }
 
-    private fun dialog() = requireNotNull(ShadowAlertDialog.getLatestAlertDialog())
+    private fun assertLogged(line: String) {
+        SessionLogLines.awaitIdle()
+        val log = java.io.File(screen.filesDir, "logs/diplay.log").readText()
+        assertTrue(log, log.contains(line))
+    }
+
+    private fun render() = ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
 
     private fun setting(title: Int) = views(screen.window.decorView).filterIsInstance<Switch>()
         .single { it.contentDescription == screen.getString(title) }

@@ -3,15 +3,19 @@ package com.shilapi.xcertplay
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Switch
 import com.shilapi.xcertplay.host.R
+import com.shilapi.xcertplay.media.AndroidMediaSink
+import com.shilapi.xcertplay.orchestration.CarPlayController
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -87,29 +91,30 @@ class LocationReportingSettingsTest {
         assertTrue(AirPlayPersistence.loadLocationReportingEnabled(context))
     }
 
-    @Test fun eitherToggleDirectionStopsTheOldSessionAndOpensANewHostWithSavedSetting() {
+    // Location support is announced when the iPhone connects: either direction waits for the reconnect bar.
+    @Test fun eitherToggleDirectionKeepsTheSessionAndShowsTheReconnectBar() {
         shadowOf(context).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         AirPlayPersistence.saveWirelessEnabled(context, false)
         openSettings()
-        // Authentication assets are deliberately absent from unit tests. Model an already
-        // provisioned, connected host without constructing transports or native decoders.
         ReflectionHelpers.setField(activity, "setupError", null)
-        val stoppedWithSettings = mutableListOf<Boolean>()
+        val session = mock(CarPlayController::class.java)
+        var stops = 0
+        CarPlayBackgroundSession.store(session, mock(AndroidMediaSink::class.java), 800, 480, Any(),
+            CarPlaySessionDisplay(800, 480, Surface.ROTATION_0, false, false, 800, 480)) { stops++ }
+        try {
+            for (enabled in listOf(true, false)) {
+                PendingReconnect.clear()
+                locationSwitch().performClick()
 
-        for (enabled in listOf(true, false)) {
-            val stop: ((() -> Unit) -> Unit) = { completion ->
-                stoppedWithSettings += AirPlayPersistence.loadLocationReportingEnabled(context)
-                CarPlayBackgroundSession.clear()
-                completion()
+                assertEquals(enabled, AirPlayPersistence.loadLocationReportingEnabled(context))
+                assertTrue(PendingReconnect.isPending(session))
+                assertSame(session, CarPlayBackgroundSession.snapshot()?.controller)
+                assertNull(shadowOf(activity).nextStartedActivity)
             }
-            ReflectionHelpers.setField(CarPlayBackgroundSession, "stopAction", stop)
-
-            locationSwitch().performClick()
-
-            assertEquals(enabled, AirPlayPersistence.loadLocationReportingEnabled(context))
-            assertEquals(CarPlayHostActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+            assertEquals(0, stops)
+        } finally {
+            PendingReconnect.clear()
         }
-        assertEquals(listOf(true, false), stoppedWithSettings)
     }
 
     private fun openSettings() {

@@ -1977,6 +1977,22 @@ class CarPlayController(
     }
 
 
+    /**
+     * Settings changed the car Bluetooth pause during a session: it follows at once, as it would at the
+     * session's start (on: the pause after its delay; off: Bluetooth back on). No session: nothing to do.
+     */
+    fun bluetoothSuspendSettingChanged() {
+        val session = activeSession?.takeIf { !closed && !it.isClosed } ?: return
+        val prefs = appContext.getSharedPreferences("xcertplay_airplay", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("bt_suspend_during_carplay", false)) {
+            BluetoothSuspend.suspend(appContext, this, btSuspendDelayMs(prefs), log = { debugLog(it) }) {
+                !closed && activeSession === session && !session.isClosed
+            }
+        } else {
+            BluetoothSuspend.resume(appContext, this) { debugLog(it) }
+        }
+    }
+
     /** The user's grace period before Bluetooth is suspended: 5–30 s, 10 s by default. */
     private fun btSuspendDelayMs(prefs: android.content.SharedPreferences): Long =
         when (prefs.getInt("bt_suspend_delay_seconds", 10)) {

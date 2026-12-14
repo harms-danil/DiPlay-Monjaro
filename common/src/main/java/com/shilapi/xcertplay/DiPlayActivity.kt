@@ -1724,7 +1724,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             getString(R.string.default_connection_last_used),
             getString(R.string.default_connection_wireless),
             getString(R.string.default_connection_usb)
-        ), connectionModes.indexOf(DiPlayPreferences.defaultConnectionMode(this)), reconnects = false) {
+        ), connectionModes.indexOf(DiPlayPreferences.defaultConnectionMode(this)), nextConnection = false) {
             DiPlayPreferences.saveDefaultConnectionMode(this, connectionModes[it])
         }
     }
@@ -2171,7 +2171,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             choice(card, getString(R.string.settings_gesture_fingers_label),
                 gestureFingers.map { if (it == 0) getString(R.string.settings_gesture_disabled) else getString(R.string.settings_gesture_fingers_option, it) },
                 gestureFingers.indexOf(AirPlayPersistence.loadSettingsGestureFingers(this)).coerceAtLeast(0),
-                reconnects = false) {
+                nextConnection = false) {
                 AirPlayPersistence.saveSettingsGestureFingers(this, gestureFingers[it])
             }
             card.addView(label(getString(R.string.settings_gesture_fingers_hint), 14, MUTED).apply {
@@ -2281,7 +2281,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     getString(R.string.settings_usb_charging_normal),
                     getString(R.string.settings_usb_charging_reduced),
                     getString(R.string.settings_usb_charging_low),
-                ), currents.indexOf(AirPlayPersistence.loadUsbChargingCurrent(this)), reconnects = false) {
+                ), currents.indexOf(AirPlayPersistence.loadUsbChargingCurrent(this)), nextConnection = false) {
                     AirPlayPersistence.saveUsbChargingCurrent(this, currents[it])
                     if (!AirPlayPersistence.loadWirelessEnabled(this)) markReconnectNeeded()
                 }
@@ -2312,7 +2312,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     getString(R.string.settings_app_appearance_auto),
                 ),
                 appearances.indexOf(AirPlayPersistence.loadAppAppearance(this)),
-                reconnects = false,
+                nextConnection = false,
             ) { index ->
                 AirPlayPersistence.saveAppAppearance(this, appearances[index])
                 rememberLaunchAppearance()
@@ -2333,7 +2333,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 getString(R.string.carplay_night_mode),
                 nightModeLabels(),
                 nightModes.indexOf(nightMode),
-                reconnects = false,
+                nextConnection = false,
             ) { index ->
                 AirPlayPersistence.saveCarPlayNightMode(this, nightModes[index])
                 ambientControls.visibility = if (nightModes[index] == CarPlayNightMode.AMBIENT) View.VISIBLE else View.GONE
@@ -2368,7 +2368,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 card, R.string.resolution, R.string.custom_resolution_hint,
                 CarPlayDisplayScale.MIN_PERCENT..CarPlayDisplayScale.MAX_PERCENT, 100,
                 R.string.custom_resolution_summary,
-                { AirPlayPersistence.loadDisplayScalePercent(this) }, reconnects = true,
+                { AirPlayPersistence.loadDisplayScalePercent(this) }, nextConnection = true,
                 save = { AirPlayPersistence.saveDisplayScalePercent(this, it) },
             )
             frameRateControl(card)
@@ -2380,13 +2380,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 render()
             }
             // Both on by default on a Geely head unit, off elsewhere (AirPlayPersistence); out of Experiments in 1.4.0.
-            // The description says it reconnects CarPlay, so it does at once.
+            // The video view is chosen when the host starts a session, so it waits for the next connection.
             toggle(card, getString(R.string.settings_direct_video_output), getString(R.string.settings_direct_video_output_short),
                 AirPlayPersistence.loadDirectVideoOutput(this),
                 details = getString(R.string.settings_direct_video_output_description)) {
                 logSettingChange(ExperimentKeys.DIRECT_VIDEO_OUTPUT, it)
                 AirPlayPersistence.saveDirectVideoOutput(this, it)
-                reconnectIfRunning("setting ${ExperimentKeys.DIRECT_VIDEO_OUTPUT}")
+                markReconnectNeeded()
             }
             toggle(card, getString(R.string.settings_low_latency_decoder), getString(R.string.settings_low_latency_decoder_short),
                 AirPlayPersistence.loadLowLatencyDecoder(this),
@@ -2457,7 +2457,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 details = getString(R.string.main_buffered_audio_description)) {
                 logSettingChange(ExperimentKeys.BUFFERED_MUSIC, it)
                 AirPlayPersistence.saveMainBufferedAudio(this, it)
-                reconnectIfRunning("setting ${ExperimentKeys.BUFFERED_MUSIC}")
+                markReconnectNeeded()
             }
             toggle(card, getString(R.string.settings_call_speakerphone), getString(R.string.settings_call_speakerphone_short),
                 AirPlayPersistence.loadCallSpeakerphone(this),
@@ -2478,12 +2478,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             audioFocusControls(card)
             if (resources.getBoolean(R.bool.config_advanced_audio_channel_mapping)) {
                 // Stored under its old name: only CarPlay's "compatibility" stream moves from guidance to music.
+                // The running session's sink routes the next stream the iPhone starts with it.
                 toggle(card, getString(R.string.settings_other_sound_as_music),
                     getString(R.string.settings_other_sound_as_music_short),
                     AirPlayPersistence.loadAdvancedAudioChannelMapping(this),
                     details = getString(R.string.settings_other_sound_as_music_description)) {
+                    logSettingChange("other_sound_as_music", it)
                     AirPlayPersistence.saveAdvancedAudioChannelMapping(this, it)
-                    markReconnectNeeded()
+                    CarPlayBackgroundSession.snapshot()?.sink?.setAdvancedAudioChannelMapping(it)
                 }
             }
         }
@@ -2498,7 +2500,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 card.addView(space(SETTINGS_NOTE_GAP_DP))
                 val modes = TurnHintMode.entries
                 choice(card, getString(R.string.settings_turn_hints), modes.map { getString(turnHintLabel(it)) },
-                    modes.indexOf(TurnHints.mode(this)), reconnects = false) { TurnHints.saveMode(this, modes[it]) }
+                    modes.indexOf(TurnHints.mode(this)), nextConnection = false) { TurnHints.saveMode(this, modes[it]) }
                 card.addView(label(getString(R.string.settings_turn_hints_description), 14, MUTED))
             }
         }
@@ -2520,7 +2522,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 val sizes = LauncherBubbleLayout.sizePercents
                 choice(card, getString(R.string.settings_launcher_bubble_size),
                     sizes.map { getString(R.string.percent_value, it) },
-                    sizes.indexOf(AirPlayPersistence.loadLauncherBubbleSize(this)), reconnects = false) {
+                    sizes.indexOf(AirPlayPersistence.loadLauncherBubbleSize(this)), nextConnection = false) {
                     AirPlayPersistence.saveLauncherBubbleSize(this, sizes[it])
                 }
                 val overlay = LauncherBubble.permitted(this)
@@ -2843,7 +2845,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         experimentToggle(card, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, getString(R.string.settings_speech_without_low_rates_short),
             details = getString(R.string.settings_speech_without_low_rates_description)) {
             AirPlayPersistence.saveSpeechWithout8And16Khz(this, it)
-            reconnectIfRunning("exp ${ExperimentKeys.SPEECH_WITHOUT_LOW_RATES}")
+            markReconnectNeeded()
         }
         experimentToggle(card, ExperimentKeys.CALL_AT_CALL_RATE, getString(R.string.settings_call_at_call_rate_short),
             details = getString(R.string.settings_call_at_call_rate_description)) {
@@ -2953,15 +2955,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val clusterMapEnabled = AirPlayPersistence.loadClusterMapEnabled(this)
         // Without a cluster display the map goes to a card on the centre screen instead.
         val onCluster = clusterDisplay != null
-        reconnectingToggle(card, getString(R.string.carplay_map_on_instrument_cluster),
+        toggle(card, getString(R.string.carplay_map_on_instrument_cluster),
             getString(if (onCluster) R.string.settings_cluster_map_short else R.string.settings_cluster_map_virtual_short),
             clusterMapEnabled,
             details = getString(if (onCluster) R.string.shows_the_iphone_s_cluster_map_on_the_instrument_cluster_c
-                else R.string.shows_the_iphone_s_cluster_map_virtual_stream_description)) {
-            logSettingChange(ExperimentKeys.CLUSTER_MAP, it)
-            AirPlayPersistence.saveClusterMapEnabled(this, it)
-            render()
-        }
+                else R.string.shows_the_iphone_s_cluster_map_virtual_stream_description)) { saveClusterMap(it) }
         // The map opens from MConfig+, whose menus a driver could not guess (2026-12-13): where, what and which command.
         if (clusterMapEnabled && GeelyClusterMap.available(this)) {
             card.addView(button(getString(R.string.settings_cluster_map_howto), false) { showClusterMapHowTo() },
@@ -3037,14 +3035,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     getString(R.string.dashboard_content_turn_card),
                     getString(R.string.dashboard_content_map_with_turn_card),
                     getString(R.string.dashboard_content_map_with_custom_turn_card),
-                ), contents.indexOf(content).coerceAtLeast(0), reconnects = false) {
+                ), contents.indexOf(content).coerceAtLeast(0), nextConnection = false) {
                     val next = contents[it]
                     val request = ++clusterContentRequestVersion
                     AirPlayPersistence.saveClusterContent(this, next)
                     render()
                     if (content.url != next.url) {
                         // The iPhone's own contents switch live. DiPlay's card over the map is set up
-                        // at connection, so it reconnects.
+                        // at connection, so it waits for the next one.
                         val controller = CarPlayBackgroundSession.snapshot()?.controller
                         if (customCard || CarPlayClusterDisplay.usesCustomTurnCard(next) || controller == null) {
                             markReconnectNeeded()
@@ -4028,7 +4026,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         adbSwitches[title] = control to read
     }
 
-    private fun requestAdbSwitchChange(permissions: List<CarHotspotSetup.Permission>, save: () -> Unit) {
+    /** [refused]: DiPlay got no ADB access (or permission) this time; [save] did not run. */
+    /** Tests answer the ADB request themselves instead of reaching a real ADB, such as a running emulator's. */
+    @androidx.annotation.VisibleForTesting
+    internal var adbSwitchGrant: ((android.content.Context, List<CarHotspotSetup.Permission>) -> LocalAdb.Access)? = null
+
+    private fun requestAdbSwitchChange(permissions: List<CarHotspotSetup.Permission>, refused: () -> Unit = {},
+        save: () -> Unit) {
         if (adbSwitchChangePending) {
             updateAdbSwitches()
             return
@@ -4040,7 +4044,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         Thread({
             var access = LocalAdb.Access.UNREACHABLE
             val ready = runCatching {
-                access = CarHotspotSetup.grant(app, permissions)
+                access = (adbSwitchGrant ?: { context, wanted -> CarHotspotSetup.grant(context, wanted) })(app, permissions)
                 access == LocalAdb.Access.READY && permissions.all { it.granted(app) }
             }.getOrDefault(false)
             runOnUiThread {
@@ -4054,7 +4058,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     LocalAdb.Access.UNSUPPORTED -> R.string.adb_pairing_only
                     else -> R.string.hotspot_permission_failed
                 }
-                if (ready) save()
+                if (ready) save() else refused()
                 updateAdbSwitches()
                 toast(getString(message))
                 // Re-enable the vehicle controls disabled while this authorization was outstanding.
@@ -4457,14 +4461,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     getString(R.string.sends_precise_android_location_as_carplay_gps_data_when_th),
                     AirPlayPersistence.loadLocationReportingEnabled(this),
                     details = getString(R.string.settings_car_gps_details), save = ::onLocationReportingChanged)
-                SetupGuide.Feature.CLUSTER_MAP -> reconnectingToggle(card,
+                SetupGuide.Feature.CLUSTER_MAP -> toggle(card,
                     getString(R.string.carplay_map_on_instrument_cluster),
                     getString(R.string.settings_cluster_map_short),
                     AirPlayPersistence.loadClusterMapEnabled(this),
                     details = getString(R.string.shows_the_iphone_s_cluster_map_on_the_instrument_cluster_c)) {
-                    logSettingChange(ExperimentKeys.CLUSTER_MAP, it, reason = "setup guide")
-                    AirPlayPersistence.saveClusterMapEnabled(this, it)
-                    render()
+                    saveClusterMap(it, reason = "setup guide")
                 }
                 // The HUD takes the dashboard map's window: without that map on it would do nothing.
                 SetupGuide.Feature.GEELY_HUD_MAP -> if (AirPlayPersistence.loadClusterMapEnabled(this)) toggle(card,
@@ -4747,7 +4749,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 selection = which
                 preview.play(which, navigation)
             }
-            .setPositiveButton(if (CarPlayBackgroundSession.hasSession()) getString(R.string.apply_and_reconnect) else getString(R.string.save)) { _, _ ->
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
                 onApply(selection)
             }
             .setNegativeButton(getString(R.string.cancel), null)
@@ -4759,14 +4761,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (value == previous) return
         AirPlayPersistence.saveMediaAudioChannel(this, value)
         control.text = summary(value)
-        if (CarPlayBackgroundSession.hasSession()) connect(AirPlayPersistence.loadWirelessEnabled(this), "media audio channel")
+        markReconnectNeeded()
     }
 
     private fun applyNavigationChannel(value: Int, previous: Int, control: Button, summary: (Int) -> String) {
         if (value == previous) return
         AirPlayPersistence.saveNavigationAudioChannel(this, value)
         control.text = summary(value)
-        if (CarPlayBackgroundSession.hasSession()) connect(AirPlayPersistence.loadWirelessEnabled(this), "navigation audio channel")
+        markReconnectNeeded()
     }
 
     private fun channelLabel(value: Int): String = value.toString()
@@ -4980,7 +4982,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (!ClusterMusicSettings.enabled(this)) return
         choice(card, getString(R.string.settings_cluster_music_mode), listOf(
             getString(R.string.settings_cluster_music_temporary), getString(R.string.settings_cluster_music_permanent)),
-            if (ClusterMusicSettings.permanent(this)) 1 else 0, reconnects = false) {
+            if (ClusterMusicSettings.permanent(this)) 1 else 0, nextConnection = false) {
             ClusterMusicSettings.savePermanent(this, it == 1)
         }
         listOf(
@@ -5253,7 +5255,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val behaviours = WheelZoomSettings.Behaviour.entries
             choice(card, getString(R.string.wheel_zoom_behaviour),
                 listOf(getString(R.string.wheel_zoom_behaviour_toggle), getString(R.string.wheel_zoom_behaviour_timed)),
-                behaviours.indexOf(WheelZoomSettings.behaviour(this)), reconnects = false) {
+                behaviours.indexOf(WheelZoomSettings.behaviour(this)), nextConnection = false) {
                 WheelZoomSettings.setBehaviour(this, behaviours[it])
             }
         }
@@ -5302,13 +5304,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val intervals = WheelZoomSettings.SIRI_DOUBLE_PRESS_INTERVALS
             choice(card, getString(R.string.wheel_siri_double_press_interval),
                 intervals.map { getString(R.string.fps_counter_millis, it) },
-                intervals.indexOf(WheelZoomSettings.siriDoublePressIntervalMillis(this)), reconnects = false) {
+                intervals.indexOf(WheelZoomSettings.siriDoublePressIntervalMillis(this)), nextConnection = false) {
                 WheelZoomSettings.setSiriDoublePressIntervalMillis(this, intervals[it])
             }
             val delays = WheelZoomSettings.SIRI_TRIGGER_DELAYS
             choice(card, getString(R.string.wheel_siri_trigger_delay),
                 delays.map { getString(R.string.fps_counter_millis, it) },
-                delays.indexOf(WheelZoomSettings.siriTriggerDelayMillis(this)), reconnects = false) {
+                delays.indexOf(WheelZoomSettings.siriTriggerDelayMillis(this)), nextConnection = false) {
                 WheelZoomSettings.setSiriTriggerDelayMillis(this, delays[it])
             }
         }
@@ -5461,23 +5463,30 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     // Generic local ADB (svc bluetooth), so it works on any head unit whose ADB DiPlay may use; pairing never changes.
+    // A running session follows at once: on pauses Bluetooth after the delay, off turns it back on.
     private fun bluetoothSuspendControls(card: LinearLayout) {
         toggle(card, getString(R.string.bt_suspend_during_carplay), getString(R.string.settings_bt_suspend_during_carplay_short),
             AirPlayPersistence.loadBtSuspendDuringCarplay(this), enabled = !adbSwitchChangePending,
             details = getString(R.string.bt_suspend_during_carplay_description)) {
+            logSettingChange("bt_suspend_during_carplay", it)
             AirPlayPersistence.saveBtSuspendDuringCarplay(this, it)
-            markReconnectNeeded()
-            // Asks for the ADB approval now, while the driver is in Settings, not when CarPlay starts.
-            if (it) requestAdbSwitchChange(emptyList()) {}
+            // On asks for the ADB approval now, while the driver is in Settings, and pauses once DiPlay has it.
+            // Without it the setting stays on and the next connection tries again, as the bar says.
+            if (it) requestAdbSwitchChange(emptyList(), refused = ::markReconnectNeeded) { bluetoothSuspendSettingChanged() }
+            else bluetoothSuspendSettingChanged()
         }
         if (AirPlayPersistence.loadBtSuspendDuringCarplay(this)) {
             val delays = listOf(5, 10, 15, 30)
+            // Waited once, when the session starts or the pause is turned on; nothing to redo in a running one.
             choice(card, getString(R.string.bt_suspend_delay), delays.map { getString(R.string.bt_suspend_delay_option, it) },
-                delays.indexOf(AirPlayPersistence.loadBtSuspendDelaySeconds(this)).coerceAtLeast(0), reconnects = false) {
+                delays.indexOf(AirPlayPersistence.loadBtSuspendDelaySeconds(this)).coerceAtLeast(0), nextConnection = false) {
                 AirPlayPersistence.saveBtSuspendDelaySeconds(this, delays[it])
-                markReconnectNeeded()
             }
         }
+    }
+
+    private fun bluetoothSuspendSettingChanged() {
+        CarPlayBackgroundSession.snapshot()?.controller?.bluetoothSuspendSettingChanged()
     }
 
     private fun adbOffText(): Int {
@@ -5489,8 +5498,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun hasPreciseLocation() =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    // The cluster screen is described at connection time, so a running session reconnects over
-    // its current link. The position choices need no call: getString(R.string.apply_and_reconnect) already does it.
     /**
      * The HUD map window on display 2 (1920×1080): where it is and how large, in the steps the HUD shows.
      * An open window follows at once. The stream is sized from the window at the connection, so a new size
@@ -5563,12 +5570,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val actions = row()
         actions.addView(button(getString(R.string.cancel), false) { dialog.dismiss() },
             LinearLayout.LayoutParams(0, dp(56), 1f))
-        actions.addView(button(getString(if (CarPlayBackgroundSession.hasSession())
-            R.string.apply_and_reconnect else R.string.save), true) {
+        actions.addView(button(getString(R.string.save), true) {
             editor.currentRectForSource()?.let { AirPlayPersistence.saveClusterSafeAreaRect(this, it) }
             dialog.dismiss()
             render()
-            reconnectIfRunning("cluster safe area")
+            markReconnectNeeded()
         }, LinearLayout.LayoutParams(0, dp(56), 1f))
         panel.addView(actions)
         dialog.setContentView(panel, ViewGroup.LayoutParams(-1, -1))
@@ -5625,11 +5631,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun applyLocationReporting(enabled: Boolean) {
         if (AirPlayPersistence.loadLocationReportingEnabled(this) == enabled) return
+        logSettingChange("location_to_iphone", enabled)
         AirPlayPersistence.saveLocationReportingEnabled(this, enabled)
         render()
         // Location support is advertised during iAP2 identification, so both enabling and
-        // disabling it require a new session. The host also refreshes its location service type.
-        if (CarPlayBackgroundSession.hasSession()) connect(AirPlayPersistence.loadWirelessEnabled(this), "location to iPhone")
+        // disabling it need a new session. The host also refreshes its location service type then.
+        if (CarPlayBackgroundSession.hasSession()) markReconnectNeeded()
         else toast(getString(R.string.saved_for_your_next_connection))
     }
 
@@ -5663,7 +5670,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         default: Int,
         summaryId: Int,
         load: () -> Int,
-        reconnects: Boolean = false,
+        nextConnection: Boolean = false,
         save: (Int) -> Unit,
     ) {
         val title = getString(titleId)
@@ -5679,7 +5686,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             fields.addView(input)
             fields.addView(label(getString(hintId), 14, MUTED))
             val dialog = appDialogBuilder().setTitle(title).setView(fields)
-                .setPositiveButton(getString(if (reconnects && CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save), null)
+                .setPositiveButton(getString(R.string.save), null)
                 .setNegativeButton(getString(R.string.cancel), null)
                 .setNeutralButton(getString(R.string.resolution_reset_defaults), null).create()
             dialog.setOnShowListener {
@@ -5692,9 +5699,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         save(value)
                         control.text = summary()
                         dialog.dismiss()
-                        if (changed && reconnects && CarPlayBackgroundSession.hasSession()) {
-                            connect(AirPlayPersistence.loadWirelessEnabled(this), "setting $title")
-                        }
+                        if (changed && nextConnection) markReconnectNeeded()
                     }
                 }
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -5741,7 +5746,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         default: Int,
         summaryId: Int,
         load: () -> Int,
-        reconnects: Boolean = false,
+        nextConnection: Boolean = false,
         save: (Int) -> Unit,
     ) {
         val title = getString(titleId)
@@ -5757,7 +5762,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             fields.addView(input)
             fields.addView(label(getString(hintId), 14, MUTED))
             val dialog = appDialogBuilder().setTitle(title).setView(fields)
-                .setPositiveButton(getString(if (reconnects && CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save), null)
+                .setPositiveButton(getString(R.string.save), null)
                 .setNegativeButton(getString(R.string.cancel), null)
                 .setNeutralButton(getString(R.string.ambient_light_reset_defaults), null).create()
             dialog.setOnShowListener {
@@ -5770,9 +5775,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         save(value)
                         control.text = summary()
                         dialog.dismiss()
-                        if (changed && reconnects && CarPlayBackgroundSession.hasSession()) {
-                            connect(AirPlayPersistence.loadWirelessEnabled(this), "setting $title")
-                        }
+                        if (changed && nextConnection) markReconnectNeeded()
                     }
                 }
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -5866,7 +5869,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             getString(R.string.carplay_dock_automatic),
             getString(R.string.carplay_dock_driver_side),
             getString(R.string.carplay_dock_bottom),
-        ), docks.indexOf(CarPlayDock.load(this)), reconnects = false) {
+        ), docks.indexOf(CarPlayDock.load(this)), nextConnection = false) {
             val from = CarPlayDock.load(this)
             val to = docks[it]
             CarPlayDock.save(this, to)
@@ -5904,7 +5907,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun carMakeControls(card: LinearLayout) {
         val makes = CarMake.entries
         choice(card, getString(R.string.settings_car_make_title), makes.map(::carMakeLabel), makes.indexOf(carMake()),
-            reconnects = false) { chooseCarMake(makes[it]) }
+            nextConnection = false) { chooseCarMake(makes[it]) }
         card.addView(label(getString(R.string.settings_car_make_description), 14, MUTED))
         val detected = CarMake.detected(this)
         if (detected != carMake()) {
@@ -5978,7 +5981,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         fun apply(millimeters: Int) {
             AirPlayPersistence.saveWidthPhysicalMm(this, millimeters)
             refresh()
-            if (CarPlayBackgroundSession.hasSession()) connect(AirPlayPersistence.loadWirelessEnabled(this), "CarPlay size")
+            markReconnectNeeded()
         }
         button.setOnClickListener {
             val saved = AirPlayPersistence.loadWidthPhysicalMm(this)
@@ -5986,7 +5989,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             var pending = choices.indexOfFirst { it.widthMillimeters == saved }
             appDialogBuilder().setTitle(title)
                 .setSingleChoiceItems(choices.map { it.label }.toTypedArray(), pending) { _, index -> pending = index }
-                .setPositiveButton(getString(if (CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save)) { _, _ ->
+                .setPositiveButton(getString(R.string.save)) { _, _ ->
                     val pick = choices[pending]
                     if (pick.custom) askCarPlayLength(pick.widthMillimeters, ::apply)
                     else if (pick.widthMillimeters != saved) apply(pick.widthMillimeters)
@@ -6023,7 +6026,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         row.onSave = { length = it }
         appDialogBuilder().setTitle(getString(R.string.carplay_size))
             .setView(row.apply { setPadding(dp(24), 0, dp(24), 0) })
-            .setPositiveButton(getString(if (CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save)) { _, _ ->
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
                 if (length != start) onApply(length)
             }
             .setNegativeButton(getString(R.string.cancel), null).show()
@@ -6796,25 +6799,20 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (key in SettingsInformationArchitecture.hiddenFor(carMake())) return
         section(parent, title, icon, build)
     }
-    // Routing changes affect the live cluster surface as soon as the host resumes.
-    // Ask before saving them instead of promising to defer only part of the change.
-    private fun reconnectingToggle(parent: LinearLayout, title: String, description: String,
-        value: Boolean, details: String? = null, save: (Boolean) -> Unit) {
-        toggle(parent, title, description, value, details = details) { selected ->
-            if (!CarPlayBackgroundSession.hasSession()) {
-                save(selected)
-            } else {
-                // The whole explanation: the driver decides here whether to drop the running session.
-                appDialogBuilder().setTitle(title).setMessage(details ?: description)
-                    .setPositiveButton(R.string.apply_and_reconnect) { _, _ ->
-                        save(selected)
-                        reconnectIfRunning("setting $title")
-                    }
-                    .setNegativeButton(R.string.cancel) { _, _ -> render() }
-                    .setOnCancelListener { render() }
-                    .show()
-            }
-        }
+    /**
+     * The dashboard map switch. The iPhone learns of the second display when it connects, so turning the map
+     * on waits for the next connection (the host opens no window for a stream the session lacks). Off hides the
+     * centre card at once; on a Geely head unit it also closes the map window and stops the session's map, and the
+     * host leaves that stream without a surface. Another cluster keeps its presentation until the host resumes,
+     * so there off waits for the next connection as well.
+     */
+    private fun saveClusterMap(on: Boolean, reason: String? = null) {
+        logSettingChange(ExperimentKeys.CLUSTER_MAP, on, reason)
+        AirPlayPersistence.saveClusterMapEnabled(this, on)
+        // The centre card shows the map's stream on every car; with the setting off nothing shows it again.
+        if (!on) CenterMapOverlay.hide()
+        if (!on && GeelyClusterMap.available(this)) GeelyClusterMap.closeForSettingOff() else markReconnectNeeded()
+        render()
     }
 
     private fun showDetails(title: String?, text: String) {
@@ -6854,7 +6852,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return result.switch
     }
 
-    /** Music buffer for one transport. A change reconnects only a running session of that transport. */
+    /** Music buffer for one transport. A change waits for the next connection only when the session uses that transport. */
     private fun musicBufferChoice(card: LinearLayout, wireless: Boolean) {
         val buffer = com.shilapi.xcertplay.media.MediaAudioBuffer
         val presets = if (wireless) buffer.wirelessPresets else buffer.wiredPresets
@@ -6869,12 +6867,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val sessionTransport = AirPlayPersistence.loadWirelessEnabled(this) == wireless
         choice(card, title, labels,
             presets.indexOf(AirPlayPersistence.loadMediaBufferMillis(this, wireless)).coerceAtLeast(0),
-            reconnects = sessionTransport) {
+            nextConnection = sessionTransport) {
             AirPlayPersistence.saveMediaBufferMillis(this, wireless, presets[it])
         }
     }
 
-    // [announcesReconnect] labels a choice whose [save] reconnects by itself.
     /** Where MConfig+ 49 sets the SRC key to open the map, as its own menus name it, and the commands DiPlay takes. */
     private fun showClusterMapHowTo() {
         val dialog = appDialogBuilder()
@@ -6897,22 +6894,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         TurnHintMode.OFF -> R.string.settings_turn_hints_off
     }
 
-    private fun choice(parent: LinearLayout, title: String, options: List<String>, current: Int, reconnects: Boolean = true,
-        announcesReconnect: Boolean = reconnects, enabled: Boolean = true, save: (Int) -> Unit) {
+    /** [nextConnection]: the choice takes effect only in a new session, so a change shows the reconnect bar. */
+    private fun choice(parent: LinearLayout, title: String, options: List<String>, current: Int, nextConnection: Boolean = true,
+        enabled: Boolean = true, save: (Int) -> Unit) {
         var selection = current
         val button = button("$title · ${options[selection]}", false) {}.apply { isEnabled = enabled }
         button.setOnClickListener {
             var pendingSelection = selection
             appDialogBuilder().setTitle(title)
                 .setSingleChoiceItems(options.toTypedArray(), selection) { _, index -> pendingSelection = index }
-                .setPositiveButton(getString(if (announcesReconnect && CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save)) { _, _ ->
+                .setPositiveButton(getString(R.string.save)) { _, _ ->
                     if (pendingSelection != selection) {
                         selection = pendingSelection
                         save(selection)
                         button.text = "$title · ${options[selection]}"
-                        if (reconnects && CarPlayBackgroundSession.hasSession()) {
-                            connect(AirPlayPersistence.loadWirelessEnabled(this), "setting $title")
-                        }
+                        if (nextConnection) markReconnectNeeded()
                     }
                 }.setNegativeButton(getString(R.string.cancel), null).show()
         }

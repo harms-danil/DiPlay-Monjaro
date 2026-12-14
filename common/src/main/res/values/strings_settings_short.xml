@@ -8,8 +8,8 @@
     <string name="settings_backup_open_short">A QR code to save or load settings from a phone.</string>
     <string name="settings_bluetooth_autostart_short">Starts wireless CarPlay when the iPhone connects over Bluetooth.</string>
     <string name="settings_boot_start_repair_short">If DiPlay does not start with the car. Repeat after a firmware update.</string>
-    <string name="settings_bt_suspend_during_carplay_short">Calls ring only in CarPlay; the car\'s Bluetooth pauses. From the next connection.</string>
-    <string name="settings_buffered_music_short">Music arrives ahead, so short Wi-Fi gaps go unheard. Reconnects CarPlay.</string>
+    <string name="settings_bt_suspend_during_carplay_short">Calls ring only in CarPlay; the car\'s Bluetooth pauses. Applies at once.</string>
+    <string name="settings_buffered_music_short">Music arrives ahead, so short Wi-Fi gaps go unheard. From the next connection.</string>
     <string name="settings_call_at_call_rate_short">USB calls in their original format, like the stock CarPlay. From the next connection.</string>
     <string name="settings_call_echo_cancellation_short">Less echo for the other person on calls. From the next connection.</string>
     <string name="settings_call_music_pause_short">Pauses the music during a call and plays it again afterwards.</string>
@@ -25,10 +25,10 @@
     <string name="settings_center_map_card_short">The dashboard map as a home-screen card while DiPlay is in the background.</string>
     <string name="settings_center_map_card_virtual_short">The map as a card on the centre screen; pinch to zoom.</string>
     <string name="settings_center_map_follows_dashboard_short">The home-screen card mirrors the dashboard map.</string>
-    <string name="settings_cluster_map_short">The iPhone\'s map on the dashboard. Reconnects CarPlay.</string>
-    <string name="settings_cluster_map_virtual_short">A second iPhone map for a card on the centre screen. Reconnects CarPlay.</string>
+    <string name="settings_cluster_map_short">The iPhone\'s map on the dashboard. On from the next connection.</string>
+    <string name="settings_cluster_map_virtual_short">A second iPhone map for a card on the centre screen. On from the next connection.</string>
     <string name="settings_cluster_music_short">The album cover over the cluster map.</string>
-    <string name="settings_direct_video_output_short">Draws CarPlay past DiPlay\'s window for less delay. Reconnects CarPlay.</string>
+    <string name="settings_direct_video_output_short">Draws CarPlay past DiPlay\'s window for less delay. From the next connection.</string>
     <string name="settings_disable_media_key_audio_focus_short">When the volume keys stop working. From the next connection.</string>
     <string name="settings_ecarx_video_while_parked_short">Video from the iPhone on the car screen while in P (iOS 27). From the next connection.</string>
     <string name="settings_experiments_actions_short">Some actions change system files; Turn off all does not undo them.</string>
@@ -52,7 +52,7 @@
     <string name="settings_phone_audio_route_apps_short">The same for WhatsApp, Telegram and Zoom calls.</string>
     <string name="settings_phone_audio_route_short">CarPlay calls use the car\'s phone mode and its echo cancellation.</string>
     <string name="settings_screen_gestures_short">Your own actions for swipes and hold on the CarPlay screen.</string>
-    <string name="settings_speech_without_low_rates_short">Clearer prompts and Siri over USB, without 8 kHz. Reconnects CarPlay.</string>
+    <string name="settings_speech_without_low_rates_short">Clearer prompts and Siri over USB, without 8 kHz. From the next connection.</string>
     <string name="settings_split_screen_areas_short">CarPlay fills a split-screen window without black bars. From the next connection.</string>
     <string name="settings_turn_card_overlay_short" formatted="false">A card over the map, in 2 % steps. Applies at once.</string>
     <string name="settings_usb_auto_confirm_short">Accepts USB access by itself when the iPhone is plugged in.</string>
@@ -66,5 +66,5 @@
     <string name="settings_wifi_direct_channel_short">Auto picks the channel. From the next Wi-Fi Direct connection.</string>
     <string name="settings_wifi_direct_scan_pause_short">No network scans during CarPlay, so no stutter. From the next connection.</string>
     <string name="settings_wifi_single_channel_short">Puts the hotspot on the car\'s Wi-Fi channel so sound does not stutter. Needs root and a restart.</string>
-    <string name="settings_other_sound_as_music_short">CarPlay\'s “compatibility” sound plays as music, not as a prompt. From the next connection.</string>
+    <string name="settings_other_sound_as_music_short">CarPlay\'s “compatibility” sound plays as music, not as a prompt. From the next sound.</string>
 </resources>

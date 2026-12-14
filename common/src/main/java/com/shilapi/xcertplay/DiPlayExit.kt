@@ -29,6 +29,8 @@ internal object DiPlayExit {
         val app = context.applicationContext ?: context
         val notes = mutableListOf<String>()
         val log: (String) -> Unit = { Log.i(TAG, it); notes += it }
+        // Before the state is read: a car hotspot restart for a retry must not switch it back on afterwards.
+        CarHotspotTethering.exitRequested = true
         val hotspot = when {
             !turnsCarHotspotOff(app) -> "kept (switch off or CarPlay not over the car hotspot)"
             CarHotspotStatus.isEnabled(app) != true -> "already off (state=${CarHotspotStatus.isEnabled(app)})"
