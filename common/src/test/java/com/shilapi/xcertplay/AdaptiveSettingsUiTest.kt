@@ -819,6 +819,8 @@ class AdaptiveSettingsUiTest {
         assertTrue(display.any { it.startsWith(text(R.string.carplay_dock)) })
         // The home-screen icon is how DiPlay shows on the head unit's screen, no longer an experiment.
         assertTrue(text(R.string.settings_launcher_bubble) in display)
+        // The owner's choice: the display check sits with the screen settings, not in Diagnostics.
+        assertTrue(text(R.string.settings_display_check) in display)
         assertTrue(text(R.string.efficient_video) in display)
         assertFalse(vehicle.any { it.startsWith(text(R.string.carplay_dock)) })
 

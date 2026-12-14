@@ -127,6 +127,7 @@ internal enum class SettingsSection {
     LOCATION,
     DASHBOARD_MAP,
     LAUNCHER_BUBBLE,
+    DISPLAY_CHECK,
     PERMISSIONS_AND_HELP,
     LANGUAGE,
     EXPERIMENTS_CONNECTION,
@@ -151,7 +152,11 @@ internal object SettingsInformationArchitecture {
             SettingsSection.HEAD_UNIT_ADB,
             SettingsSection.PERMISSIONS_AND_HELP,
         ),
-        SettingsCategory.DISPLAY to setOf(SettingsSection.DISPLAY_AND_PERFORMANCE, SettingsSection.LAUNCHER_BUBBLE),
+        SettingsCategory.DISPLAY to setOf(
+            SettingsSection.DISPLAY_AND_PERFORMANCE,
+            SettingsSection.LAUNCHER_BUBBLE,
+            SettingsSection.DISPLAY_CHECK,
+        ),
         SettingsCategory.AUDIO to setOf(SettingsSection.AUDIO_ROUTING),
         SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.DASHBOARD_MAP),
         SettingsCategory.VEHICLE to setOf(
@@ -295,6 +300,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private val wifiSingleChannelBusy: Boolean get() = WifiSingleChannelDefault.busy.get()
     private var headUnitAdbChecking = false
     private var headUnitAdbAsking = false
+    private var displayCheckRunning = false
+    private var displayCheckResult: DisplayCheck.Result? = null
+    /** `dumpsys display` over head-unit ADB, which is on. Never asks for approval. */
+    internal var displayCheckDump: (Context) -> DisplayCheck.Dump = { context ->
+        LocalAdb(AdbKeys.load(context)).use { adb ->
+            when (adb.connect(mayAsk = false)) {
+                LocalAdb.Access.READY -> adb.shell("dumpsys display")
+                    ?.let { DisplayCheck.Dump(DisplayCheck.Adb.READ, it) }
+                    ?: DisplayCheck.Dump(DisplayCheck.Adb.NO_OUTPUT)
+                LocalAdb.Access.NOT_APPROVED -> DisplayCheck.Dump(DisplayCheck.Adb.NOT_APPROVED)
+                LocalAdb.Access.UNREACHABLE -> DisplayCheck.Dump(DisplayCheck.Adb.UNREACHABLE)
+                LocalAdb.Access.UNSUPPORTED -> DisplayCheck.Dump(DisplayCheck.Adb.UNSUPPORTED)
+            }
+        }
+    }
     internal var headUnitAdbProbe: (Context, Boolean) -> LocalAdb.Access = { context, mayAsk ->
         LocalAdb(AdbKeys.load(context)).use { it.connect(mayAsk) }
     }
@@ -2530,6 +2550,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     else getString(R.string.center_map_overlay_missing, packageName), 14, if (overlay) MUTED else WARNING))
             }
         }
+        filteredSection(content, SettingsSection.DISPLAY_CHECK,
+            getString(R.string.settings_display_check), R.drawable.ic_dp_display) { card -> displayCheckControls(card) }
         experimentGroupSections(content)
         filteredSection(content, SettingsSection.PERMISSIONS_AND_HELP,
             getString(R.string.permissions_and_connection_help), R.drawable.ic_dp_permissions) { card ->
@@ -3986,6 +4008,115 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
         }, "diplay-head-unit-adb").start()
     }
+
+    /** The display check's card: what it does, the button, and the last result. */
+    private fun displayCheckControls(card: LinearLayout) {
+        card.addView(detailedNote(getString(R.string.settings_display_check_short),
+            getString(R.string.settings_display_check_description), 16))
+        card.addView(button(getString(if (displayCheckRunning) R.string.settings_display_check_running
+            else R.string.settings_display_check_run), false) { runDisplayCheck() }
+            .apply { isEnabled = !displayCheckRunning }, matchButton(10, 60))
+        val result = displayCheckResult ?: return
+        card.addView(label(displayCheckSummary(result), 16, TEXT).apply {
+            setTextIsSelectable(true)
+            setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
+        })
+        card.addView(label(displayCheckList(result), 14, MUTED).apply {
+            setTextIsSelectable(true)
+            setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
+        })
+    }
+
+    /** The displays Android gives apps at once, then dumpsys over ADB on a worker thread. */
+    private fun runDisplayCheck() {
+        if (displayCheckRunning) return
+        displayCheckRunning = true
+        val visible = runCatching { DisplayCheck.visibleScreens(this) }
+            .onFailure { Log.w("DiPlay-Display", "display list failed", it) }
+            .getOrDefault(emptyList())
+        val adbEnabled = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+        // The cluster's number is a Geely fact; the emulator's Monjaro mode counts as one.
+        val geely = carMake() == CarMake.GEELY || runCatching { GeelyClusterMap.available(this) }.getOrDefault(false)
+        val app = applicationContext
+        val dump = displayCheckDump
+        render()
+        Thread({
+            var result: DisplayCheck.Result? = null
+            try {
+                val text = if (!adbEnabled) DisplayCheck.Dump(DisplayCheck.Adb.OFF) else runCatching { dump(app) }
+                    .onFailure { Log.w("DiPlay-Display", "dumpsys display over ADB failed", it) }
+                    // No answer can be told from a broken one here: the key or the connection failed.
+                    .getOrDefault(DisplayCheck.Dump(DisplayCheck.Adb.UNREACHABLE))
+                val done = runCatching { DisplayCheck.result(visible, text, geely) }
+                    .onFailure { Log.w("DiPlay-Display", "dumpsys display could not be read", it) }
+                    .getOrElse { DisplayCheck.result(visible, DisplayCheck.Dump(DisplayCheck.Adb.UNREAD), geely) }
+                result = done
+                for (line in DisplayCheck.logLines(done)) {
+                    Log.i("DiPlay-Display", line)
+                    SessionLogLines.append(app, line)
+                }
+            } catch (failure: RuntimeException) {
+                Log.w("DiPlay-Display", "display check failed", failure)
+            } finally {
+                runOnUiThread {
+                    displayCheckRunning = false
+                    if (result != null) displayCheckResult = result
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (page == "settings") render()
+                }
+            }
+        }, "diplay-display-check").start()
+    }
+
+    /** One line per Monjaro screen: the display that is it, or that none is. */
+    private fun displayCheckSummary(result: DisplayCheck.Result): String {
+        fun line(role: DisplayCheck.Role, title: Int): String {
+            val found = result.withRole(role)
+            val cluster = result.withRole(DisplayCheck.Role.CLUSTER).firstOrNull()?.id
+            val value = when {
+                found.isNotEmpty() -> found.joinToString("; ", transform = ::displayCheckScreen)
+                role == DisplayCheck.Role.HUD && result.geely && cluster != null ->
+                    getString(R.string.settings_display_check_hud_on_cluster, cluster, DisplayCheck.HUD_TOP_ON_CLUSTER)
+                else -> getString(R.string.settings_display_check_not_found)
+            }
+            return getString(R.string.settings_display_check_role, getString(title), value)
+        }
+        return listOf(
+            line(DisplayCheck.Role.CENTER, R.string.settings_display_check_center),
+            line(DisplayCheck.Role.CLUSTER, R.string.settings_display_check_cluster),
+            line(DisplayCheck.Role.PASSENGER, R.string.settings_display_check_passenger),
+            line(DisplayCheck.Role.HUD, R.string.settings_display_check_hud),
+        ).joinToString("\n")
+    }
+
+    /** Every display, with what Android and dumpsys say of it, after where the list came from. */
+    private fun displayCheckList(result: DisplayCheck.Result): String {
+        val source = getString(when (result.adb) {
+            DisplayCheck.Adb.READ -> R.string.settings_display_check_with_adb
+            DisplayCheck.Adb.OFF -> R.string.settings_display_check_apps_only
+            DisplayCheck.Adb.NOT_APPROVED -> R.string.settings_display_check_adb_not_approved
+            DisplayCheck.Adb.UNREACHABLE -> R.string.settings_display_check_adb_unreachable
+            DisplayCheck.Adb.UNSUPPORTED -> R.string.settings_display_check_adb_pairing_only
+            DisplayCheck.Adb.NO_OUTPUT, DisplayCheck.Adb.UNREAD -> R.string.settings_display_check_adb_unread
+        })
+        if (result.screens.isEmpty()) return source + "\n" + getString(R.string.settings_display_check_none)
+        val rows = result.screens.joinToString("\n") { screen ->
+            listOfNotNull(
+                displayCheckScreen(screen),
+                screen.refreshHz?.let { String.format(Locale.US, "%.0f Hz", it) },
+                screen.state.ifEmpty { null },
+                screen.type.ifEmpty { null },
+                screen.owner,
+                if (screen.visibleToApps) null else getString(R.string.settings_display_check_hidden),
+                screen.flags.takeIf { it.isNotEmpty() }?.joinToString(" ") { it.removePrefix("FLAG_") },
+            ).joinToString(", ")
+        }
+        return source + "\n\n" + getString(R.string.settings_display_check_all) + ":\n" + rows
+    }
+
+    private fun displayCheckScreen(screen: DisplayCheck.Screen): String = getString(R.string.settings_display_check_screen,
+        screen.id?.toString() ?: getString(R.string.settings_display_check_no_number),
+        screen.name, screen.width, screen.height, screen.densityDpi)
 
     /** Whether the wireless card carries the car hotspot's controls too. */
     private fun systemHotspotShown(): Boolean = settingsSectionFilter?.contains(SettingsSection.SYSTEM_HOTSPOT) != false &&

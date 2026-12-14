@@ -928,4 +928,27 @@
     <string name="settings_cluster_map_howto">Как открыть карту на приборке</string>
     <string name="settings_cluster_map_howto_try">Открыть или закрыть сейчас</string>
     <string name="settings_cluster_map_howto_message">Карту на приборке (а в режиме HUD — на лобовом стекле) открывает и закрывает кнопка руля, которую назначают в MConfig+ (48.3 или новее).\n\nВ MConfig+:\n1. Слева «Кнопки», вверху вкладка «SRC / WeChat».\n2. Включите «Включить».\n3. Выберите нажатие: «1X», «2X», «3X» или «Длинный».\n4. В списке ниже выберите «Карта на приборке/HUD (Android Auto / CarPlay)».\nЧтобы SRC не переключал заодно источник звука, включите «Отключить действие по умолчанию».\n\nЭта кнопка отправляет DiPlay %1$s, а при следующем нажатии %2$s.\n\nДругой способ — действие «Отправить намерение (broadcast)».\nBroadcast: %3$s\nПриложение: %4$s\nКаждое нажатие открывает или закрывает карту.\n\nКарта открывается, только когда CarPlay подключён. Кнопка ниже проверяет это сейчас.</string>
+    <string name="settings_display_check">Проверка дисплеев</string>
+    <string name="settings_display_check_short">Все экраны головного устройства: центральный, приборка, экран пассажира и HUD.</string>
+    <string name="settings_display_check_description">Android показывает приложению только те дисплеи, которыми оно может пользоваться. Если есть ADB головного устройства, проверка читает ещё и «dumpsys display» и показывает скрытые дисплеи и устройства.\n\nВ Geely карту на приборке, карту HUD и тестовое окно HUD DiPlay открывает на дисплее 2, поэтому этот дисплей и есть приборка.\n\nРезультат попадает и в журнал сессии, поэтому он есть в диагностическом отчёте.</string>
+    <string name="settings_display_check_run">Проверить дисплеи</string>
+    <string name="settings_display_check_running">Проверяю дисплеи…</string>
+    <string name="settings_display_check_center">Центральный экран</string>
+    <string name="settings_display_check_cluster">Приборка</string>
+    <string name="settings_display_check_passenger">Экран пассажира</string>
+    <string name="settings_display_check_hud">HUD</string>
+    <string name="settings_display_check_role">%1$s: %2$s</string>
+    <string name="settings_display_check_not_found">не найден</string>
+    <string name="settings_display_check_hud_on_cluster">своего дисплея нет; DiPlay рисует HUD на приборке (дисплей %1$d) ниже строки %2$d</string>
+    <string name="settings_display_check_screen">дисплей %1$s «%2$s», %3$d×%4$d, %5$d dpi</string>
+    <string name="settings_display_check_no_number">без номера</string>
+    <string name="settings_display_check_hidden">скрыт от приложений</string>
+    <string name="settings_display_check_all">Все дисплеи</string>
+    <string name="settings_display_check_apps_only">Только дисплеи, которые видят приложения. Чтобы увидеть и скрытые, включите ADB головного устройства.</string>
+    <string name="settings_display_check_with_adb">Дисплеи из Android и из dumpsys display (через ADB).</string>
+    <string name="settings_display_check_none">Android не сообщил ни одного дисплея.</string>
+    <string name="settings_display_check_adb_not_approved">ADB головного устройства включён, но ещё не разрешил DiPlay доступ. Разрешите его кнопкой «Проверить доступ ADB» в разделе «Подключение» и проверьте снова. Пока видны только дисплеи, которые видят приложения.</string>
+    <string name="settings_display_check_adb_unreachable">ADB головного устройства включён, но не отвечает. Видны только дисплеи, которые видят приложения.</string>
+    <string name="settings_display_check_adb_unread">ADB ответил, но список дисплеев прочитать не удалось. Видны только дисплеи, которые видят приложения.</string>
+    <string name="settings_display_check_adb_pairing_only">ADB головного устройства предлагает только беспроводное сопряжение, а им DiPlay пользоваться не умеет. Видны только дисплеи, которые видят приложения.</string>
 </resources>

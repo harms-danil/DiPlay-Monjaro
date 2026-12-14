@@ -125,7 +125,7 @@ internal object GeelyClusterMap {
     /** Set while DiPlay holds the cluster in map mode, so a killed process is undone at the next start. */
     private const val KEY_HELD = "dim_held"
     /** ECARX names every extra display "HDMI", so the canvas that reaches the cluster is found by id. */
-    private const val DISPLAY_ID = 2
+    internal const val DISPLAY_ID = 2
     private const val MIRROR_KEY = "geely-cluster"
     /** ECARX keeps the cluster's navigation mode here; 3 is the map mode DiPlay switches to. */
     private const val NAVI_MODE_SETTING = "NaviMode"

@@ -1,0 +1,153 @@
+package com.shilapi.xcertplay
+
+import android.content.Intent
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.shilapi.xcertplay.host.R
+import com.shilapi.xcertplay.setup.CarMake
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** The display check lives on the Display page and shows each Monjaro screen after one press. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "en-w1000dp-h700dp")
+class DisplayCheckSettingsTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+
+    @Test fun theCheckIsOnTheDisplayPageAndNamesEveryMonjaroScreen() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
+        CarMake.save(context, CarMake.GEELY)
+        val screen = openDisplaySettings()
+        screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS) }
+
+        assertTrue(texts(screen).any { it.text.toString() == screen.getString(R.string.settings_display_check) })
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_center)) } }
+
+        val shown = texts(screen).joinToString("\n") { it.text.toString() }
+        assertTrue(shown, "Centre screen: display 0 \"Built-in Screen\", 1920×720, 160 dpi" in shown)
+        assertTrue(shown, "Cluster: display 2 \"Cluster\", 1920×1080, 160 dpi" in shown)
+        assertTrue(shown, "Passenger screen: not found" in shown)
+        assertTrue(shown, "HUD: no display of its own; DiPlay draws it on the cluster (display 2) from row 720 down" in shown)
+        assertTrue(shown, screen.getString(R.string.settings_display_check_with_adb) in shown)
+        assertTrue(shown, "hidden from apps" in shown)
+    }
+
+    @Test fun withoutAdbTheCheckSaysItSawOnlyTheAppsDisplays() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0)
+        val screen = openDisplaySettings()
+        var asked = false
+        screen.displayCheckDump = { asked = true; DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS) }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_apps_only)) } }
+
+        assertFalse("no ADB call with debugging off", asked)
+        val shown = texts(screen).joinToString("\n") { it.text.toString() }
+        assertTrue(shown, "Centre screen: display 0" in shown)
+    }
+
+    @Test fun adbThatHasNotApprovedDiPlaySaysSoInsteadOfAskingToTurnItOn() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
+        val screen = openDisplaySettings()
+        screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.NOT_APPROVED) }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_adb_not_approved)) } }
+
+        assertFalse(texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_apps_only)) })
+    }
+
+    @Test fun onAnotherMakeDisplay2IsNotCalledTheClusterAndTheHudIsNotClaimed() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
+        CarMake.save(context, CarMake.OTHER)
+        val screen = openDisplaySettings()
+        screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS.replace("\"Cluster\"", "\"HDMI Screen\"")) }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_center)) } }
+
+        val shown = texts(screen).joinToString("\n") { it.text.toString() }
+        assertTrue(shown, "Cluster: not found" in shown)
+        assertTrue(shown, "HUD: not found" in shown)
+        assertTrue(shown, "display 2 \"HDMI Screen\"" in shown)
+    }
+
+    @Test fun aRunningCheckDisablesItsButtonAndIgnoresAnotherPress() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
+        val screen = openDisplaySettings()
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger()
+        screen.displayCheckDump = {
+            calls.incrementAndGet()
+            release.await(5, TimeUnit.SECONDS)
+            DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS)
+        }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val running = texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_running) }
+        assertFalse(running.isEnabled)
+        running.performClick()
+        release.countDown()
+        waitFor(screen) { texts(screen).any { it.text.toString() == screen.getString(R.string.settings_display_check_run) && it.isEnabled } }
+
+        assertEquals(1, calls.get())
+    }
+
+    private fun openDisplaySettings(): DiPlayActivity {
+        val screen = Robolectric.buildActivity(
+            DiPlayActivity::class.java,
+            Intent(context, DiPlayActivity::class.java).putExtra("page", "settings"),
+        ).setup().get()
+        descendants(screen.window.decorView).first { candidate ->
+            candidate.contentDescription == screen.getString(R.string.settings_open_category,
+                screen.getString(R.string.settings_display))
+        }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        return screen
+    }
+
+    /** The check runs on a worker thread and posts its result to the main thread. */
+    private fun waitFor(screen: DiPlayActivity, done: () -> Boolean) {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("display check did not finish: " + texts(screen).joinToString(" | ") { it.text })
+    }
+
+    private fun texts(screen: DiPlayActivity) = descendants(screen.window.decorView).filterIsInstance<TextView>()
+
+    private fun descendants(view: View): Sequence<View> = sequence {
+        yield(view)
+        if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(descendants(view.getChildAt(index)))
+    }
+
+    private companion object {
+        val DUMPSYS = """
+            Logical Displays: size=2
+              Display 0:
+                mDisplayId=0
+                mBaseDisplayInfo=DisplayInfo{"Built-in Screen", uniqueId "local:0", app 1920 x 720, real 1920 x 720, density 160 (160.0 x 160.0) dpi, type BUILT_IN, state ON, FLAG_SECURE}
+              Display 2:
+                mDisplayId=2
+                mBaseDisplayInfo=DisplayInfo{"Cluster", uniqueId "local:2", app 1920 x 1080, real 1920 x 1080, density 160 (160.0 x 160.0) dpi, type BUILT_IN, state ON}
+        """.trimIndent()
+    }
+}
