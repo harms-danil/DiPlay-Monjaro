@@ -55,8 +55,8 @@ internal object DisplayCheck {
     /** What the ADB step brought back: the dumpsys text only when [adb] is [Adb.READ]. */
     data class Dump(val adb: Adb, val text: String? = null)
 
-    data class Result(val screens: List<Screen>, val adb: Adb, val geely: Boolean) {
-        fun withRole(role: Role): List<Screen> = screens.filter { roleOf(it, geely) == role }
+    data class Result(val screens: List<Screen>, val adb: Adb, val geely: Boolean, val monjaro: Boolean = false) {
+        fun withRole(role: Role): List<Screen> = screens.filter { roleOf(it, geely, monjaro) == role }
     }
 
     /** DiPlay's dashboard map, HUD map and HUD test window all open on this display of a Geely. */
@@ -72,6 +72,13 @@ internal object DisplayCheck {
     const val PASSENGER_DISPLAY_ID = 3
     const val ON_CENTER_DISPLAY_ID = 1
 
+    /** A Monjaro's head unit calls itself `QUALCOMM KX11` (`qti/kx11_high`). */
+    private const val MONJARO_BUILD_NAME = "kx11"
+
+    /** Whether the head unit's build names say Monjaro KX11; other Geely cars number their displays their own way. */
+    fun monjaro(buildIds: List<String?>): Boolean =
+        buildIds.any { it?.contains(MONJARO_BUILD_NAME, ignoreCase = true) == true }
+
     /** A display some app or phone made: it can take any free number, so a number says nothing of it. */
     private val MADE_TYPES = setOf("VIRTUAL", "WIFI")
 
@@ -80,19 +87,19 @@ internal object DisplayCheck {
     private val CLUSTER_NAME = Regex("""cluster|instrument|(?<![a-z])meter(?![a-z])""", RegexOption.IGNORE_CASE)
 
     /**
-     * A name says more than a number: a display called HUD is the HUD whatever its number. The cluster's,
-     * passenger screen's and on-centre display's numbers are Geely facts, so on other cars only a name gives a
-     * display a role. Every extra Monjaro display is called "HDMI", so there the numbers are all there is.
+     * A name says more than a number: a display called HUD is the HUD whatever its number. The cluster's number
+     * is a Geely fact and the passenger screen's and on-centre display's are Monjaro facts, so elsewhere only a
+     * name gives a display a role. Every extra Monjaro display is called "HDMI", so there the numbers are all there is.
      */
-    fun roleOf(screen: Screen, geely: Boolean): Role = when {
+    fun roleOf(screen: Screen, geely: Boolean, monjaro: Boolean = false): Role = when {
         HUD_NAME.containsMatchIn(screen.name) -> Role.HUD
         PASSENGER_NAME.containsMatchIn(screen.name) -> Role.PASSENGER
         screen.id == Display.DEFAULT_DISPLAY -> Role.CENTER
         // No type check: DiPlay itself opens its cluster windows on display 2, and the emulator's is VIRTUAL.
         geely && screen.id == CLUSTER_DISPLAY_ID -> Role.CLUSTER
         CLUSTER_NAME.containsMatchIn(screen.name) -> Role.CLUSTER
-        geely && screen.type !in MADE_TYPES && screen.id == PASSENGER_DISPLAY_ID -> Role.PASSENGER
-        geely && screen.type !in MADE_TYPES && screen.id == ON_CENTER_DISPLAY_ID -> Role.ON_CENTER
+        monjaro && screen.type !in MADE_TYPES && screen.id == PASSENGER_DISPLAY_ID -> Role.PASSENGER
+        monjaro && screen.type !in MADE_TYPES && screen.id == ON_CENTER_DISPLAY_ID -> Role.ON_CENTER
         else -> Role.OTHER
     }
 
@@ -117,10 +124,10 @@ internal object DisplayCheck {
         }
     }
 
-    fun result(visible: List<Screen>, dump: Dump, geely: Boolean): Result {
+    fun result(visible: List<Screen>, dump: Dump, geely: Boolean, monjaro: Boolean = false): Result {
         val dumped = dump.text?.takeIf { dump.adb == Adb.READ }?.let(::parseDumpsys).orEmpty()
         val adb = if (dump.adb == Adb.READ && dumped.isEmpty()) Adb.UNREAD else dump.adb
-        return Result(merge(visible, dumped), adb, geely)
+        return Result(merge(visible, dumped), adb, geely, monjaro)
     }
 
     /** The apps' view and dumpsys's, one entry per display; dumpsys knows the type, owner and hidden ones. */
@@ -254,7 +261,12 @@ internal object DisplayCheck {
      */
     fun logLines(result: Result): List<String> {
         val total = result.screens.size
-        val header = "Display check: adb=${result.adb.logName} make=${if (result.geely) "geely" else "other"} displays=$total"
+        val make = when {
+            result.monjaro -> "monjaro"
+            result.geely -> "geely"
+            else -> "other"
+        }
+        val header = "Display check: adb=${result.adb.logName} make=$make displays=$total"
         return listOf(header) + result.screens.mapIndexed { index, screen ->
             fun line(owner: Boolean, name: Boolean) = "Display check ${index + 1}/$total: " + listOfNotNull(
                 "id=${screen.id ?: "-"}",
@@ -264,7 +276,7 @@ internal object DisplayCheck {
                 screen.state.ifEmpty { null },
                 screen.type.ifEmpty { null },
                 if (screen.visibleToApps) "apps" else "hidden",
-                "role=${roleOf(screen, result.geely).logName}",
+                "role=${roleOf(screen, result.geely, result.monjaro).logName}",
                 screen.owner?.takeIf { owner }?.let { "owner $it" },
                 screen.name.takeIf { name && screen.type in NAMED_TYPES }?.let { "\"$it\"" },
             ).joinToString(" ")

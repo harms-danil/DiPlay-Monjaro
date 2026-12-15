@@ -4550,6 +4550,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val adbEnabled = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
         // The cluster's number is a Geely fact; the emulator's Monjaro mode counts as one.
         val geely = carMake() == CarMake.GEELY || runCatching { GeelyClusterMap.available(this) }.getOrDefault(false)
+        // Displays 1 and 3 are Monjaro facts; the emulator's Monjaro mode counts as one here too.
+        val monjaro = geely && (DisplayCheck.monjaro(listOf(Build.PRODUCT, Build.DEVICE, Build.MODEL, Build.BOARD)) ||
+            runCatching { EmulatorCluster.active() }.getOrDefault(false))
         val app = applicationContext
         val dump = displayCheckDump
         render()
@@ -4560,9 +4563,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     .onFailure { Log.w("DiPlay-Display", "dumpsys display over ADB failed", it) }
                     // No answer can be told from a broken one here: the key or the connection failed.
                     .getOrDefault(DisplayCheck.Dump(DisplayCheck.Adb.UNREACHABLE))
-                val done = runCatching { DisplayCheck.result(visible, text, geely) }
+                val done = runCatching { DisplayCheck.result(visible, text, geely, monjaro) }
                     .onFailure { Log.w("DiPlay-Display", "dumpsys display could not be read", it) }
-                    .getOrElse { DisplayCheck.result(visible, DisplayCheck.Dump(DisplayCheck.Adb.UNREAD), geely) }
+                    .getOrElse { DisplayCheck.result(visible, DisplayCheck.Dump(DisplayCheck.Adb.UNREAD), geely, monjaro) }
                 result = done
                 for (line in DisplayCheck.logLines(done)) {
                     Log.i("DiPlay-Display", line)

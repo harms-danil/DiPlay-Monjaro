@@ -24,6 +24,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
@@ -57,6 +58,7 @@ class DisplayCheckSettingsTest {
     @Test fun aMonjaroKx11GetsItsPassengerScreenAndTheDisplayShownOnTheCentreScreen() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
         CarMake.save(context, CarMake.GEELY)
+        ShadowBuild.setModel("KX11")
         val screen = openDisplaySettings()
         screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, MONJARO_KX11) }
 
@@ -71,6 +73,22 @@ class DisplayCheckSettingsTest {
             "HUD: no display of its own; DiPlay draws it on the cluster (display 2) from row 720 down",
             "Shown on the centre screen: display 1 \"HDMI Screen\", 1920×720, 213 dpi",
         ), summary.lines())
+    }
+
+    @Test fun anotherGeelyWithTheSameNumbersGetsNoPassengerScreen() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
+        CarMake.save(context, CarMake.GEELY)
+        ShadowBuild.setModel("CS11_A4")
+        val screen = openDisplaySettings()
+        screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, MONJARO_KX11) }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_center)) } }
+
+        val shown = texts(screen).joinToString("\n") { it.text.toString() }
+        assertTrue(shown, "Cluster: display 2" in shown)
+        assertTrue(shown, "Passenger screen: not found" in shown)
+        assertFalse(shown, "Shown on the centre screen" in shown)
     }
 
     @Test fun withoutAdbTheCheckSaysItSawOnlyTheAppsDisplays() {
@@ -90,6 +108,7 @@ class DisplayCheckSettingsTest {
     @Test fun withoutAdbTheTypeAndroidGivesKeepsAMadeDisplayFromAMonjaroRole() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0)
         CarMake.save(context, CarMake.GEELY)
+        ShadowBuild.setModel("KX11")
         // Display types: 5 is VIRTUAL (an emulator's or an app's), 2 is a real panel (HDMI, EXTERNAL from Android 10).
         val ids = listOf(5, 2, 2).map { type -> ShadowDisplayManager.addDisplay("w1920dp-h720dp-mdpi", type) }
         assertEquals(listOf(1, 2, 3), ids)

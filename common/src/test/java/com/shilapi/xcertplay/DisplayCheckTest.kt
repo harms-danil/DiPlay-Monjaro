@@ -66,8 +66,9 @@ class DisplayCheckTest {
         assertEquals(DisplayCheck.Role.PASSENGER, role(4, "co-driver screen"))
         assertEquals(DisplayCheck.Role.HUD, role(null, "HUD Panel"))
         assertEquals(DisplayCheck.Role.HUD, role(2, "Head-up display"))
-        assertEquals(DisplayCheck.Role.ON_CENTER, role(1, "Overlay #1"))
-        assertEquals(DisplayCheck.Role.OTHER, role(4, "Overlay #4"))
+        // Displays 1 and 3 are Monjaro facts, not Geely ones.
+        assertEquals(DisplayCheck.Role.OTHER, role(1, "Overlay #1"))
+        assertEquals(DisplayCheck.Role.OTHER, role(3, "Overlay #3"))
         assertEquals(DisplayCheck.Role.HUD, role(8, "display_hud"))
         assertEquals(DisplayCheck.Role.HUD, role(9, "HUD_Display"))
         // "Chud" is not a HUD.
@@ -170,7 +171,7 @@ class DisplayCheckTest {
             hdmi(2, 320, 30f, height = 1080),
             hdmi(3, 160, 60f),
         )
-        val result = DisplayCheck.Result(screens, DisplayCheck.Adb.READ, geely = true)
+        val result = DisplayCheck.Result(screens, DisplayCheck.Adb.READ, geely = true, monjaro = true)
 
         assertEquals(listOf(0), result.withRole(DisplayCheck.Role.CENTER).map { it.id })
         assertEquals(listOf(DisplayCheck.CLUSTER_DISPLAY_ID), result.withRole(DisplayCheck.Role.CLUSTER).map { it.id })
@@ -182,17 +183,29 @@ class DisplayCheckTest {
         assertTrue(result.withRole(DisplayCheck.Role.HUD).isEmpty())
         assertTrue(result.withRole(DisplayCheck.Role.OTHER).isEmpty())
         assertEquals(listOf(
-            "Display check: adb=read make=geely displays=4",
+            "Display check: adb=read make=monjaro displays=4",
             "Display check 1/4: id=0 1920x720 160dpi 60Hz ON BUILT_IN apps role=center \"Встроенный экран\"",
             "Display check 2/4: id=1 1920x720 213dpi 60Hz ON HDMI apps role=on_center",
             "Display check 3/4: id=2 1920x1080 320dpi 30Hz ON HDMI apps role=cluster",
             "Display check 4/4: id=3 1920x720 160dpi 60Hz ON HDMI apps role=co_driver",
         ), DisplayCheck.logLines(result))
+        // Another Geely with the same displays: only the centre and the cluster are known.
+        val geely = result.copy(monjaro = false)
+        assertTrue(geely.withRole(DisplayCheck.Role.PASSENGER).isEmpty())
+        assertTrue(geely.withRole(DisplayCheck.Role.ON_CENTER).isEmpty())
+        assertTrue(DisplayCheck.logLines(geely)[0], "make=geely" in DisplayCheck.logLines(geely)[0])
     }
 
-    @Test fun displays1And3AreMonjaroFactsThatAMadeDisplayOrAnotherMakeDoesNotGet() {
-        fun role(id: Int, type: String, geely: Boolean = true) =
-            DisplayCheck.roleOf(DisplayCheck.Screen(id, "Screen", 1920, 720, 160, type = type), geely)
+    @Test fun aMonjaroIsToldByItsHeadUnitsBuildNames() {
+        assertTrue(DisplayCheck.monjaro(listOf("kx11_high", "kx11", "KX11", "msmnile")))
+        assertTrue(DisplayCheck.monjaro(listOf(null, "KX11")))
+        assertFalse(DisplayCheck.monjaro(listOf("geely_fx11", "msmnile_gvmq", "CS11_A4", "msmnile")))
+        assertFalse(DisplayCheck.monjaro(emptyList()))
+    }
+
+    @Test fun displays1And3AreMonjaroFactsThatAMadeDisplayOrAnotherCarDoesNotGet() {
+        fun role(id: Int, type: String, monjaro: Boolean = true) =
+            DisplayCheck.roleOf(DisplayCheck.Screen(id, "Screen", 1920, 720, 160, type = type), geely = true, monjaro = monjaro)
 
         // Apps alone do not say the type: the number still counts.
         assertEquals(DisplayCheck.Role.PASSENGER, role(3, ""))
@@ -202,11 +215,12 @@ class DisplayCheckTest {
         assertEquals(DisplayCheck.Role.OTHER, role(1, "WIFI"))
         // Display 2 is the cluster whatever its type: DiPlay opens its cluster windows there.
         assertEquals(DisplayCheck.Role.CLUSTER, role(2, "VIRTUAL"))
-        assertEquals(DisplayCheck.Role.OTHER, role(3, "HDMI", geely = false))
-        assertEquals(DisplayCheck.Role.OTHER, role(1, "HDMI", geely = false))
+        assertEquals(DisplayCheck.Role.OTHER, role(3, "HDMI", monjaro = false))
+        assertEquals(DisplayCheck.Role.OTHER, role(1, "HDMI", monjaro = false))
         // A name still says more than a number.
-        assertEquals(DisplayCheck.Role.HUD, DisplayCheck.roleOf(DisplayCheck.Screen(3, "HUD", 728, 190, 120), true))
-        assertEquals(DisplayCheck.Role.CLUSTER, DisplayCheck.roleOf(DisplayCheck.Screen(1, "Instrument cluster", 1920, 720, 160), true))
+        assertEquals(DisplayCheck.Role.HUD, DisplayCheck.roleOf(DisplayCheck.Screen(3, "HUD", 728, 190, 120), true, true))
+        assertEquals(DisplayCheck.Role.CLUSTER,
+            DisplayCheck.roleOf(DisplayCheck.Screen(1, "Instrument cluster", 1920, 720, 160), true, true))
     }
 
     @Test fun theTypeAppsCanReadIsNamedAsDumpsysNamesIt() {
