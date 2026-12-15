@@ -1513,17 +1513,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var renderedAttention: AttentionState? = null
 
     private fun currentAttention(): AttentionState {
+        val notificationAccess = EarlyStart.hasAccess(this)
         val items = buildList {
             if (AirPlayPersistence.loadMfiTarget(this@DiPlayActivity) == MfiTarget.USB_CH341 && !ch341Attached())
                 add(Attention.CH341_MISSING)
             if (AirPlayPersistence.loadLocationReportingEnabled(this@DiPlayActivity) && !hasPreciseLocation())
                 add(Attention.CAR_GPS_NO_LOCATION)
-            if (AirPlayPersistence.loadAutoStartOnBoot(this@DiPlayActivity) && EarlyStart.enabled(this@DiPlayActivity) &&
-                !EarlyStart.hasAccess(this@DiPlayActivity)) add(Attention.EARLY_START_NO_ACCESS)
+            val earlyStartWarned = !notificationAccess && AirPlayPersistence.loadAutoStartOnBoot(this@DiPlayActivity) &&
+                EarlyStart.enabled(this@DiPlayActivity)
+            if (earlyStartWarned) add(Attention.EARLY_START_NO_ACCESS)
             // With audio focus on, CarPlay pauses when the head unit's music starts, which needs the same access
-            // (the other players' sessions). The early start line above already says so.
-            else if (AirPlayPersistence.loadAudioFocusEnabled(this@DiPlayActivity) &&
-                !EarlyStart.hasAccess(this@DiPlayActivity)) add(Attention.MEDIA_PAUSE_NO_ACCESS)
+            // (the other players' sessions). The early start line already says so when it is shown.
+            if (!notificationAccess && !earlyStartWarned && AirPlayPersistence.loadAudioFocusEnabled(this@DiPlayActivity))
+                add(Attention.MEDIA_PAUSE_NO_ACCESS)
             // The same condition under which the switch itself asks for this permission.
             if (AirPlayPersistence.loadAutoStartOnBoot(this@DiPlayActivity) && CarHotspotSettings.enabled(this@DiPlayActivity) &&
                 AirPlayPersistence.loadWirelessHotspotMode(this@DiPlayActivity) == WirelessHotspotMode.MANUAL &&
@@ -1535,7 +1537,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return AttentionState(items, lastProblem)
     }
 
-    /** Without a notification-access screen the early start fix opens Connection, and says so. */
+    /** Without a notification-access screen the notification access fixes open Connection, and say so. */
     private fun actionText(item: Attention) =
         if (item.needsNotificationAccess && notificationAccessIntent().resolveActivity(packageManager) == null)
             R.string.settings_attention_open_connection else item.action
@@ -1546,10 +1548,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         ))
-        // Without that screen the Connection page shows the ADB command instead.
-        Attention.EARLY_START_NO_ACCESS, Attention.MEDIA_PAUSE_NO_ACCESS ->
+        // Without that screen the Connection page shows the ADB command instead: under the early start switch,
+        // or in "Permissions and help", which is folded by default and so is opened here.
+        Attention.EARLY_START_NO_ACCESS ->
             if (notificationAccessIntent().resolveActivity(packageManager) != null) openNotificationAccess()
             else openSettingsCategory(SettingsCategory.CONNECTION)
+        Attention.MEDIA_PAUSE_NO_ACCESS ->
+            if (notificationAccessIntent().resolveActivity(packageManager) != null) openNotificationAccess()
+            else {
+                expandedConnectionGroups += ConnectionGroup.HELP
+                openSettingsCategory(SettingsCategory.CONNECTION)
+                scrollToText(getString(R.string.settings_early_start_adb, EarlyStart.listener(this).flattenToString()))
+            }
         Attention.BOOT_START_NO_PERMISSION, Attention.MAP_NO_OVERLAY -> grantOverlayPermission()
     }
 
@@ -3161,8 +3171,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
      */
     private fun notificationAccessStatus(card: LinearLayout) {
         val granted = EarlyStart.hasAccess(this)
+        val audioFocus = getString(R.string.contrib_audio_home_toggle_audio_focus)
         card.addView(label(getString(if (granted) R.string.settings_notification_access_on
-            else R.string.settings_notification_access_off), 14, if (granted) MUTED else WARNING).apply {
+            else R.string.settings_notification_access_off, audioFocus), 14, if (granted) MUTED else WARNING).apply {
             setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
         })
         if (granted) return
@@ -3180,7 +3191,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun openNotificationAccess() {
         runCatching { startActivity(notificationAccessIntent()) }
-            .onFailure { EarlyStart.log(this, "refused: no notification access screen") }
+            .onFailure { SessionLogLines.append(this, "Notification access: refused, no access screen") }
+    }
+
+    /** Scrolls the settings page to the line that shows [text], once it is laid out. */
+    private fun scrollToText(text: String) {
+        val scroll = rootScroll ?: return
+        val target = descendants(scroll).filterIsInstance<TextView>().firstOrNull { it.text.toString() == text } ?: return
+        scroll.doOnLayout {
+            var top = 0
+            var view: View? = target
+            while (view != null && view !== scroll) { top += view.top; view = view.parent as? View }
+            scroll.smoothScrollTo(0, (top - dp(24)).coerceAtLeast(0))
+        }
     }
 
     // A wireless connection waits for the car hotspot root read; a second press meanwhile must not connect twice.

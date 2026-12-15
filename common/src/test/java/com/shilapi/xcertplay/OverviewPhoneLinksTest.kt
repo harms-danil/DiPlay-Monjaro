@@ -109,8 +109,13 @@ class OverviewPhoneLinksTest {
         AirPlayPersistence.saveAudioFocusEnabled(context, true)
         val screen = open()
         assertTrue(texts(screen).toString(), screen.getString(R.string.settings_attention_media_pause) in texts(screen))
-        // Robolectric has no notification access screen: the button opens Connection, which shows the ADB command.
-        assertTrue(screen.getString(R.string.settings_attention_open_connection) in texts(screen))
+        // Robolectric has no notification access screen: the button opens Connection with "Permissions and help"
+        // unfolded, so the ADB command is on screen.
+        descendants(screen.window.decorView).filterIsInstance<TextView>()
+            .first { it.text == screen.getString(R.string.settings_attention_open_connection) }.performClick()
+        val adb = screen.getString(R.string.settings_early_start_adb, EarlyStart.listener(context).flattenToString())
+        val command = descendants(screen.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == adb }
+        assertTrue(command.isShown)
     }
 
     @Test fun earlyStartWithoutAccessSaysItOnce() {
@@ -131,6 +136,8 @@ class OverviewPhoneLinksTest {
             assertFalse(texts(screen).toString(), screen.getString(R.string.settings_attention_media_pause) in texts(screen))
         } finally {
             android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "")
+            // NotificationManagerCompat keeps the last list it read: read the empty one, so later tests see no access.
+            androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context)
         }
     }
 
