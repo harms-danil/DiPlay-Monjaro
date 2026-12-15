@@ -56,7 +56,7 @@ import com.shilapi.xcertplay.hud.ClusterTurnGuidance
  * track lines. The iPhone is asked for a stream a few times that window's size (it takes a stream of the
  * window's own size for a tiny screen with huge controls), shown scaled down. SRC (MConfig+ action 38)
  * opens and closes the window, which also closes with the session; with `auto` it follows the route by
- * itself instead. The cluster's map mode is never touched (mSpeed may hold it). An open window is announced
+ * itself instead, and with `always` it opens with the session. The cluster's map mode is never touched (mSpeed may hold it). An open window is announced
  * with [ACTION_HUD_SHOWN] and a closed one with [ACTION_HUD_END], so MConfig+ 48.3+ sends HIDE at the
  * next SRC press; mSpeed does not follow them. On HUD_SHOWN MConfig+ adds its own HUD window again, opaque
  * and above ours, so DiPlay lays its HUD windows over it once more shortly after. The cluster map itself
@@ -75,7 +75,8 @@ internal object GeelyClusterMap {
     const val ACTION_LAYOUT = "com.shilapi.xcertplay.GEELY_CLUSTER_MAP_LAYOUT"
     /**
      * `--ez on` turns the HUD map on or off (left out: the saved choice, off until set); `--ez auto` (default false) opens the window by
-     * itself while a route is guided instead of by SRC; `--ei x y w h` moves it (display 2 pixels).
+     * itself while a route is guided instead of by SRC, `--ez always` (default false) while CarPlay is connected;
+     * `--ei x y w h` moves it (display 2 pixels).
      * The iPhone draws a stream `k` times the window (default 4: it takes a 192x96 display for a tiny
      * screen with huge controls), shown scaled down in the window; `--es content map|instruments`,
      * `--ei mx my` (where the iPhone puts the car, percent of the stream) and `--ei sa` (percent of each
@@ -91,6 +92,7 @@ internal object GeelyClusterMap {
     /** The part of display 2 that reaches the cluster. */
     const val CANVAS_WIDTH = 1920
     const val CANVAS_HEIGHT = 720
+    // Settings backups carry this file's keys by name (SettingsBackupCodec): a new choice goes there too.
     private const val PREFS = "geely_cluster_map"
     private const val KEY_X = "x"
     private const val KEY_Y = "y"
@@ -98,6 +100,7 @@ internal object GeelyClusterMap {
     private const val KEY_H = "h"
     private const val KEY_HUD_MODE = "hud_mode"
     private const val KEY_HUD_AUTO = "hud_auto"
+    private const val KEY_HUD_ALWAYS = "hud_always"
     private const val KEY_HUD_X = "hud_x"
     private const val KEY_HUD_Y = "hud_y"
     private const val KEY_HUD_W = "hud_w"
@@ -147,6 +150,8 @@ internal object GeelyClusterMap {
     private var mapEnabled = false
     /** HUD mode only: the window follows the route by itself instead of waiting for SRC. */
     @Volatile private var hudAuto = false
+    /** HUD mode only: the window opens with the session and stays until SRC closes it or the session ends. */
+    @Volatile private var hudAlways = false
     private var hudRouteSeen = false // main thread: the route that auto already acted on
     private var hudRetryAt = 0L // main thread, elapsedRealtime before which the HUD window is not opened again
     private var context: Context? = null // main thread
@@ -209,12 +214,40 @@ internal object GeelyClusterMap {
     fun hudAuto(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HUD_AUTO, false)
 
-    /** Saves the setting; it applies at once, no reconnection needed. */
-    fun saveHudAuto(context: Context, on: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HUD_AUTO, on).apply()
-        hudAuto = on
-        // Switching it off while the map it opened is showing closes that map; SRC-opened ones stay.
-        if (!on) main.post { if (hudRouteSeen) { hudRouteSeen = false; hideRequested() } }
+    private fun hudAlways(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HUD_ALWAYS, false)
+
+    /**
+     * When the map goes to the HUD, as one choice (2026-12-15: two switches, "HUD instead of the cluster" and
+     * "HUD while navigating", read as one setting). [HudOpen.OFF] keeps the cluster map; the others put it on
+     * the HUD and differ in what opens it.
+     */
+    enum class HudOpen { OFF, BUTTON, ROUTE, ALWAYS }
+
+    fun hudOpen(context: Context): HudOpen = when {
+        !hudMode(context) -> HudOpen.OFF
+        hudAlways(context) -> HudOpen.ALWAYS
+        hudAuto(context) -> HudOpen.ROUTE
+        else -> HudOpen.BUTTON
+    }
+
+    /**
+     * Saves the choice. Off keeps when the HUD map opened, so the HUD switch on Overview brings it back as it
+     * was. Whether the HUD replaces the cluster waits for [switchHudLive] or the next connection, as
+     * [saveHudMode]; what opens the HUD map applies at once.
+     */
+    fun saveHudOpen(context: Context, open: HudOpen) {
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_HUD_MODE, open != HudOpen.OFF)
+        if (open != HudOpen.OFF) {
+            edit.putBoolean(KEY_HUD_AUTO, open == HudOpen.ROUTE).putBoolean(KEY_HUD_ALWAYS, open == HudOpen.ALWAYS)
+        }
+        edit.apply()
+        if (open == HudOpen.OFF) return
+        hudAuto = open == HudOpen.ROUTE
+        hudAlways = open == HudOpen.ALWAYS
+        // By SRC only now: a map the route or the session opened closes; one SRC opened stays.
+        if (open == HudOpen.BUTTON) main.post { if (hudRouteSeen) { hudRouteSeen = false; hideRequested() } }
     }
 
     /** The HUD map window and the size of its stream, in display 2 pixels. */
@@ -332,24 +365,32 @@ internal object GeelyClusterMap {
         }.onFailure { Log.w(TAG, "cannot watch the cluster's navigation mode", it) }
         activeHud = hudMode(app)
         hudAuto = hudAuto(app)
+        hudAlways = hudAlways(app)
         main.postDelayed(hudTick, HUD_TICK_MILLIS)
         Log.i(TAG, if (activeHud) "HUD map mode: window ${hudRect(app)}, opens by SRC" +
-            if (hudAuto) " and by itself while a route is guided" else ""
+            when {
+                hudAlways -> " and by itself while CarPlay is connected"
+                hudAuto -> " and by itself while a route is guided"
+                else -> ""
+            }
             else "waiting for the cluster map to be asked for; window ${layout(app)}")
     }
 
     /**
-     * HUD mode with `auto`: the map window follows the route, open while the iPhone guides one and closed
-     * otherwise. Without it SRC (MConfig+ action 38, which sends [ACTION_SHOW] and [ACTION_HIDE]) opens
+     * HUD mode with `auto`: the map window follows the route, open while the iPhone guides one (with turns or,
+     * as Yandex Navigator, without) and closed otherwise; with `always` it opens with the session. Without them SRC (MConfig+ action 38, which sends [ACTION_SHOW] and [ACTION_HIDE]) opens
      * and closes the window, as for the cluster map.
      */
     private val hudTick = object : Runnable {
         override fun run() {
             val app = context ?: return
-            if (activeHud && hudAuto && mapEnabled) {
+            if (activeHud && (hudAuto || hudAlways) && mapEnabled) {
                 // Edge-triggered, so SRC stays an override: the route starting opens the map, the route
                 // ending closes it, and nothing in between fights a press of the key.
-                val routeActive = connected && CarPlayGlance.hudSnapshot().maneuverType != null
+                // A route without turns counts too: Yandex Navigator sends none, and its map still belongs on the HUD.
+                // "Always" treats the whole session as one route: it opens once, and SRC closes it until the next one.
+                val routeActive = connected && (hudAlways ||
+                    CarPlayGlance.hudSnapshot().maneuverType != null || CarPlayGlance.routeGuided())
                 val now = SystemClock.elapsedRealtime()
                 if (routeActive && !hudRouteSeen && now >= hudRetryAt) {
                     wanted = true
@@ -389,8 +430,11 @@ internal object GeelyClusterMap {
             .putInt(KEY_HUD_MX, intent.getIntExtra("mx", stream.markerX))
             .putInt(KEY_HUD_MY, intent.getIntExtra("my", stream.markerY))
             .putInt(KEY_HUD_SA, intent.getIntExtra("sa", stream.edge))
-            .putBoolean(KEY_HUD_AUTO, if (intent.hasExtra("auto")) intent.getBooleanExtra("auto", false) else hudAuto(app)).apply()
+            .putBoolean(KEY_HUD_AUTO, if (intent.hasExtra("auto")) intent.getBooleanExtra("auto", false) else hudAuto(app))
+            .putBoolean(KEY_HUD_ALWAYS, if (intent.hasExtra("always")) intent.getBooleanExtra("always", false) else hudAlways(app))
+            .apply()
         hudAuto = hudAuto(app)
+        hudAlways = hudAlways(app)
         // Without a session nothing latches the mode, so the emulator takes it at once while no window is open:
         // otherwise LAYOUT would stay ignored after the HUD mode is turned off, until a window opens again.
         if (EmulatorCluster.active() && !connected && root == null) activeHud = on

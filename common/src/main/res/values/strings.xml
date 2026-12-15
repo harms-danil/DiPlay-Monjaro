@@ -108,9 +108,15 @@
     <string name="allow_nearby_devices_so_diplay_can_connect_to_your_paired">Allow Nearby devices so DiPlay can connect to your paired iPhone.</string>
     <string name="allow_precise_location_for_diplay_in_the_head_unit_s_app_p">Allow precise Location for DiPlay in the head unit’s app permissions.</string>
     <string name="allow_the_connection_permission_to_continue">Allow the connection permission to continue</string>
-    <string name="an_independent_carplay_receiver_for_android_head_units_wir">An independent CarPlay receiver for Android head units. Wired and wireless connections run on the head unit, with local authentication. A standard iPhone can connect without a jailbreak, Mac, dongle or sign-in.\n\nDiPlay uses an experimental accessory identity. Compatibility with every iPhone and head unit is still being tested. It is not an Apple-certified product.</string>
+    <string name="an_independent_carplay_receiver_for_android_head_units_wir">An independent CarPlay receiver for Android head units, wired and wireless. A standard iPhone connects without a jailbreak, Mac, dongle or sign-in.\n\nIts accessory identity is experimental and not certified by Apple; compatibility is still being tested.</string>
     <string name="android_9_compatibility">Android 9 compatibility</string>
     <string name="app_permissions">App permissions</string>
+    <string name="settings_app_permissions_all_granted">DiPlay already has every permission it asks for.</string>
+    <string name="settings_app_permissions_missing">Not allowed yet: %1$s. Allow them in the car\'s Settings app, or give DiPlay ADB access and press "Check ADB access".</string>
+    <string name="settings_app_permission_location">location</string>
+    <string name="settings_app_permission_microphone">microphone</string>
+    <string name="settings_app_permission_nearby">nearby devices</string>
+    <string name="settings_app_permission_notifications">notifications</string>
     <string name="app_settings">App settings</string>
     <string name="audio">Audio</string>
     <string name="audio_routing">Audio routing</string>
@@ -373,6 +379,7 @@
     <string name="settings_vehicle_summary">Driving side, wheel keys, car button and CarPlay gestures</string>
     <string name="settings_reconnect_pending">Applies at the next connection.</string>
     <string name="settings_reconnect_now">Reconnect now</string>
+    <string name="settings_reconnect_hide">Hide</string>
     <string name="settings_wheel_keys">Wheel keys</string>
     <string name="settings_diagnostics_summary">Save a local report when troubleshooting a connection</string>
     <string name="settings_full_screen_description">Hide the status and navigation bars in DiPlay and CarPlay.</string>
@@ -473,8 +480,6 @@
     <string name="turn_card_distance_m">%1$d m</string>
     <string name="turn_card_distance_km">%1$.1f km</string>
     <string name="turn_card_exit">Exit %1$d</string>
-    <string name="center_map_follows_dashboard">Keep the home-screen map in sync with the dashboard</string>
-    <string name="center_map_follows_dashboard_description">On: the home-screen card mirrors the dashboard map. Off: hide the home-screen card so only the instrument cluster shows that map. This does not change CarPlay’s own main screen.</string>
     <string name="check_adb_access">Check ADB access</string>
     <string name="adb_checking">Checking ADB access…</string>
     <string name="adb_checking_may_ask">Checking ADB access… If the car asks, allow DiPlay and tick “Always allow”.</string>
@@ -832,7 +837,6 @@
     <string name="settings_existing_wifi_interface_description">Only for units whose LAN connection runs on an interface Android does not report as Wi-Fi, for example a USB network card on eth1. Leave empty to pick it automatically.</string>
     <string name="hud_info_ice">ICE</string>
     <string name="hud_info_km">km</string>
-    <string name="settings_hud_map_auto">HUD map with navigation</string>
     <string name="settings_hud_window">HUD map window</string>
     <string name="settings_hud_window_description">Where the small map sits on the HUD and how large it is, in display 2 pixels (1920×1080). An open map follows at once. The iPhone draws the map for the size it had at the connection, so after a new size the picture fits the window, and it fills it sharply after the next connection.</string>
     <string name="settings_hud_window_x">From the left</string>
@@ -841,9 +845,14 @@
     <string name="settings_hud_window_height">Height</string>
     <string name="settings_hud_window_pixels">%1$d px</string>
     <string name="settings_hud_window_reset">Reset the HUD window</string>
-    <string name="settings_hud_map_auto_description">Opens the small CarPlay map on the windshield HUD by itself when the iPhone starts guiding a route, and closes it at the end. Off by default: then the map is opened and closed with a button (the MConfig+ SRC key: action 38, or a custom Intent com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE for com.shihab.diplay); with this switch on, the key overrides the route until the next route. Applies at once.</string>
     <string name="settings_hud_map_mode">Map on the HUD instead of the cluster</string>
     <string name="settings_hud_map_mode_description">The SRC key (MConfig+ action 38) opens the CarPlay map on the windshield HUD, in a small window, instead of the full-width map on the instrument cluster. Off by default: the map opens on the cluster. Applies at the next connection.</string>
+    <string name="settings_hud_map_open">HUD map</string>
+    <string name="settings_hud_map_open_off">Off (map on the cluster)</string>
+    <string name="settings_hud_map_open_button">By button</string>
+    <string name="settings_hud_map_open_route">During a route</string>
+    <string name="settings_hud_map_open_always">Always</string>
+    <string name="settings_hud_map_open_description">Off: the SRC key (MConfig+, action 38) opens the CarPlay map on the whole cluster.\nBy button: SRC opens a small CarPlay map on the HUD.\nDuring a route: the HUD map opens by itself while the iPhone guides a route, with turns or without them (Yandex Navigator), and closes at the end; SRC overrides it until the next route.\nAlways: the HUD map opens when CarPlay connects; SRC closes it until the next connection.\n\nSwitching between Off and the HUD applies at once when the session can switch, otherwise at the next connection. Choosing between the HUD options applies at once.</string>
     <string name="settings_head_unit_adb_title">ADB access</string>
     <string name="settings_head_unit_adb_description">With ADB over the network turned on, DiPlay can set up its own permissions: iPhone USB access, usage access, drawing over other apps, a Wi-Fi scan pause during wireless CarPlay and quiet updates. CarPlay itself works without ADB.</string>
     <string name="settings_head_unit_adb_howto">To turn it on, open the head unit\'s developer options and turn on USB debugging and ADB over network (port 5555). Then tap Check ADB access and allow DiPlay on the car screen with Always allow ticked. Developer options are often hidden; on many head units, tapping the build number seven times shows them.</string>
@@ -962,7 +971,7 @@
     <string name="settings_turn_hints_auto">Auto</string>
     <string name="settings_turn_hints_always">Always</string>
     <string name="settings_turn_hints_off">Off</string>
-    <string name="settings_turn_hints_description">DiPlay passes the turns of a CarPlay route to MConfig+, mSpeed, mHUD and the screensaver. Auto: while Yandex Navigator guides a route of its own, DiPlay stays quiet so the two navigators do not take turns on the HUD; 2.5 minutes after Yandex\'s last hint DiPlay passes its turns again. DiPlay knows Yandex is guiding from the same hints MConfig+ receives from it. Always: passes them even while Yandex guides. Off: passes nothing.</string>
+    <string name="settings_turn_hints_description">DiPlay passes the turns of a CarPlay route to MConfig+, mSpeed, mHUD and the screensaver. Auto: while Yandex Navigator guides a route of its own, DiPlay stays quiet so the two navigators do not take turns on the HUD, and passes its turns again 2.5 minutes after Yandex\'s last hint. DiPlay sees that Yandex guides from the hints MConfig+ receives from it. Always: passes them even while Yandex guides. Off: passes nothing.</string>
     <string name="settings_cluster_map_howto">How to open the map on the cluster</string>
     <string name="settings_cluster_map_howto_try">Open or close now</string>
     <string name="settings_cluster_map_howto_message">The map on the cluster (or in the HUD, in HUD mode) opens and closes with a wheel key set in MConfig+ (48.3 or later).\n\nIn MConfig+:\n1. On the left, \"Buttons\"; at the top, the \"SRC / WeChat\" tab.\n2. Turn on \"Enable\".\n3. Pick a press: \"1X\", \"2X\", \"3X\" or \"Long\".\n4. In the list below, pick \"Dash/HUD Map (Android Auto / CarPlay)\".\nSo that SRC does not also switch the sound source, turn on \"Disable default action\".\n\nThat key sends DiPlay %1$s, and at the next press %2$s.\n\nAnother way: the action \"Send broadcast intent\".\nBroadcast: %3$s\nApp: %4$s\nEach press opens or closes the map.\n\nThe map opens only while CarPlay is connected. The button below tries it now.</string>

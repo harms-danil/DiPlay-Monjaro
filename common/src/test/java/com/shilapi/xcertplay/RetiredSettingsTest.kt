@@ -25,4 +25,26 @@ class RetiredSettingsTest {
         RetiredSettings.apply(context)
         assertTrue(ClusterMusicSettings.enabled(context))
     }
+
+    // The sync switch only hid the centre-screen card; off, it becomes the card's own switch off, once.
+    @Test fun theCentreMapSyncSwitchOffTurnsTheCardOffOnce() {
+        context.getSharedPreferences("diplay_retired_settings", 0).edit().clear().apply()
+        AirPlayPersistence.saveCenterMapOverlay(context, true)
+        AirPlayPersistence.saveCenterMapFollowsDashboard(context, false)
+        RetiredSettings.apply(context)
+        assertFalse(AirPlayPersistence.loadCenterMapOverlay(context))
+        assertTrue(AirPlayPersistence.loadCenterMapFollowsDashboard(context))
+
+        AirPlayPersistence.saveCenterMapOverlay(context, true)
+        RetiredSettings.apply(context)
+        assertTrue(AirPlayPersistence.loadCenterMapOverlay(context))
+    }
+
+    @Test fun theCentreMapCardStaysWhenTheSyncSwitchWasOn() {
+        context.getSharedPreferences("diplay_retired_settings", 0).edit().clear().apply()
+        AirPlayPersistence.saveCenterMapOverlay(context, true)
+        AirPlayPersistence.saveCenterMapFollowsDashboard(context, true)
+        RetiredSettings.apply(context)
+        assertTrue(AirPlayPersistence.loadCenterMapOverlay(context))
+    }
 }

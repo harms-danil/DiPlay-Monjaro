@@ -6,6 +6,7 @@ import com.shilapi.xcertplay.hud.ClusterSongState
 import com.shilapi.xcertplay.iap2.message.Iap2LaneGuidance
 import com.shilapi.xcertplay.iap2.message.LaneGuidanceLane
 import com.shilapi.xcertplay.iap2.wire.Iap2Frame
+import com.shilapi.xcertplay.transport.RouteGuidanceNavigationState
 
 /**
  * What CarPlay is doing, at a glance, for widgets and other screens outside CarPlay: the next
@@ -42,6 +43,11 @@ object CarPlayGlance {
         staleRouteNs = HUD_STALE_ROUTE_NS, descriptionAsRoad = true, endDelayNs = HUD_END_DELAY_NS,
     )
     private val song = ClusterSongState()
+    /**
+     * Whether the iPhone says a route is on, maneuvers or not: Yandex Navigator in CarPlay sends the route
+     * state without its turns (2026-12-15), so the turn list alone missed its routes.
+     */
+    private val navigation = RouteGuidanceNavigationState()
     private var connected = false
     private var last = Snapshot()
 
@@ -81,6 +87,7 @@ object CarPlayGlance {
         val changed = synchronized(this) {
             when (frame.messageId) {
                 HudRouteState.ROUTE_GUIDANCE_UPDATE, HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE -> {
+                    runCatching { navigation.accept(frame.messageId, frame.payload) }
                     runCatching { route.accept(frame.messageId, frame.payload) }
                     runCatching { hudRoute.accept(frame.messageId, frame.payload) }
                 }
@@ -99,6 +106,7 @@ object CarPlayGlance {
             if (!next) {
                 route.clear()
                 hudRoute.clear()
+                navigation.clear()
                 song.clear()
             }
             publishLocked()
@@ -123,6 +131,9 @@ object CarPlayGlance {
             "%02x".format(it.toInt() and 0xff)
         }
     }
+
+    /** True while CarPlay is connected and the iPhone reports a route, even one it sends no turns for. */
+    fun routeGuided(): Boolean = synchronized(this) { connected && navigation.active }
 
     /** Like [snapshot], with the guidance kept for a windshield HUD (see [hudRoute]). */
     fun hudSnapshot(): Snapshot = synchronized(this) { snapshotLocked(hudRoute.currentApple()) }

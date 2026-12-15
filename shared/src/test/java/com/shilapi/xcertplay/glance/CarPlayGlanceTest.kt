@@ -6,6 +6,7 @@ import com.shilapi.xcertplay.iap2.message.LaneGuidanceLane
 import com.shilapi.xcertplay.hud.HudRouteState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,6 +51,26 @@ class CarPlayGlanceTest {
         assertEquals("Numb — Linkin Park", now.song)
         assertTrue(now.playing)
         assertEquals(now, seen.last())
+    }
+
+    // Yandex Navigator in CarPlay (2026-12-15): a route state, a source and no turns; the HUD map still opens.
+    @Test
+    fun aRouteWithoutTurnsStillCountsAsGuided() {
+        CarPlayGlance.setConnected(true)
+        assertFalse(CarPlayGlance.routeGuided())
+
+        CarPlayGlance.onFrame(frame(0x5201) { u8(1, 1); string(0x13, "Навигатор") })
+        assertTrue(CarPlayGlance.routeGuided())
+        assertNull(CarPlayGlance.hudSnapshot().maneuverType)
+
+        CarPlayGlance.onFrame(frame(0x5201) { u8(1, 0) })
+        assertFalse(CarPlayGlance.routeGuided())
+
+        CarPlayGlance.onFrame(frame(0x5201) { u8(1, 1) })
+        CarPlayGlance.setConnected(false)
+        assertFalse(CarPlayGlance.routeGuided())
+        CarPlayGlance.setConnected(true)
+        assertFalse(CarPlayGlance.routeGuided())
     }
 
     @Test

@@ -269,4 +269,27 @@ class SettingsBackupCodecTest {
         assertEquals(true, prefs("diplay_car_hotspot").getBoolean("auto_enable", false))
         assertFalse(airplay.contains("identity_private"))
     }
+
+    // 2026-12-15: the HUD choice and the map windows' places travel; the cluster's own state does not.
+    @Test
+    fun theDashboardAndHudMapSettingsTravel() {
+        prefs("geely_cluster_map").edit().clear().putBoolean("hud_mode", true).putBoolean("hud_always", true)
+            .putInt("hud_y", 762).putString("hud_content", "MAP").putBoolean("dim_held", true).commit()
+        val document = JSONObject(SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8))
+        val saved = document.getJSONObject("settings").getJSONObject("geely_cluster_map")
+        assertTrue(saved.getBoolean("hud_always"))
+        assertEquals(762, saved.getInt("hud_y"))
+        assertFalse(saved.has("dim_held"))
+
+        prefs("geely_cluster_map").edit().clear().commit()
+        SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {"geely_cluster_map":
+            {"hud_mode": true, "hud_auto": "yes", "hud_y": 762.0, "hud_content": 3, "dim_held": true}}}""".toByteArray())
+        val restored = prefs("geely_cluster_map")
+        assertTrue(restored.getBoolean("hud_mode", false))
+        assertEquals(762, restored.getInt("hud_y", 0))
+        // A wrong type would throw in the reader: it is skipped instead.
+        assertFalse(restored.contains("hud_auto"))
+        assertFalse(restored.contains("hud_content"))
+        assertFalse(restored.contains("dim_held"))
+    }
 }

@@ -882,20 +882,21 @@ class AdaptiveSettingsUiTest {
                 return texts(screen).map { it.text.toString() }.toList()
             }
             val map = screen.getString(R.string.carplay_map_on_instrument_cluster)
-            val hud = screen.getString(R.string.settings_hud_map_mode)
-            val auto = screen.getString(R.string.settings_hud_map_auto)
+            // One choice row, "HUD map · Off", since the two HUD switches merged (2026-12-15).
+            val hud = screen.getString(R.string.settings_hud_map_open)
+            fun List<String>.hudRow() = indexOfFirst { it.startsWith("$hud · ") }
             val music = screen.getString(R.string.settings_cluster_music)
             val navigation = page(SettingsCategory.NAVIGATION)
             // Right under the dashboard map's row (its title, description and "i") and the how-to button, in its own
             // card after Location.
             val mapRow = navigation.indexOf(map)
-            assertTrue(navigation.toString(), mapRow >= 0 && navigation.indexOf(hud) in mapRow + 1..mapRow + 4)
+            assertTrue(navigation.toString(), mapRow >= 0 && navigation.hudRow() in mapRow + 1..mapRow + 4)
+            assertEquals("$hud · ${screen.getString(R.string.settings_hud_map_open_off)}", navigation[navigation.hudRow()])
             assertTrue(navigation.indexOf(screen.getString(R.string.settings_dashboard_map_card)) in 0 until mapRow)
-            assertFalse(auto in navigation)
             assertFalse(music in navigation)
             SettingsCategory.entries.filter { it != SettingsCategory.NAVIGATION }.forEach {
                 val texts = page(it)
-                assertFalse(it.name, hud in texts)
+                assertFalse(it.name, texts.hudRow() >= 0)
                 assertFalse(it.name, map in texts)
             }
             assertFalse(Experiments.all.any { it.key == ExperimentKeys.HUD_MAP || it.key == ExperimentKeys.CLUSTER_MAP })
@@ -905,9 +906,15 @@ class AdaptiveSettingsUiTest {
             ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.NAVIGATION)
             ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
             SessionLogLines.sink = null
-            descendants(screen.window.decorView).filterIsInstance<Switch>().single { it.contentDescription == hud }.performClick()
+            texts(screen).single { it.text.startsWith("$hud · ") }.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            shadowOf(dialog).clickOnItem(GeelyClusterMap.HudOpen.BUTTON.ordinal)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
             assertTrue(GeelyClusterMap.hudMode(context))
-            assertTrue(auto in page(SettingsCategory.NAVIGATION))
+            assertEquals(GeelyClusterMap.HudOpen.BUTTON, GeelyClusterMap.hudOpen(context))
+            val after = page(SettingsCategory.NAVIGATION)
+            assertEquals("$hud · ${screen.getString(R.string.settings_hud_map_open_button)}", after[after.hudRow()])
             assertNull("A setting has no experiment change time", ExperimentLog.changedAt(context, ExperimentKeys.HUD_MAP))
             SessionLogLines.awaitIdle()
             val log = java.io.File(context.filesDir, "logs/diplay.log").readText()
@@ -915,7 +922,7 @@ class AdaptiveSettingsUiTest {
 
             // Without the dashboard map the HUD has no window to take.
             AirPlayPersistence.saveClusterMapEnabled(context, false)
-            assertFalse(hud in page(SettingsCategory.NAVIGATION))
+            assertFalse(page(SettingsCategory.NAVIGATION).hudRow() >= 0)
             assertTrue(map in page(SettingsCategory.NAVIGATION))
             assertFalse(music in page(SettingsCategory.EXPERIMENTS))
         } finally {

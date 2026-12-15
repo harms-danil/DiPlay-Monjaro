@@ -367,6 +367,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             permissionHelp(getString(R.string.location), getString(R.string.allow_precise_location_for_diplay_in_the_head_unit_s_app_p))
         }
     }
+    // Where the head unit has no app-info screen DiPlay asks itself; what is still refused is then named.
+    private val appPermissionsRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        render()
+        showAppPermissionsState()
+    }
     private val iconPicker = registerForActivityResult(ActivityResultContracts.GetContent(), ::cropIcon)
     private val iconDocumentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument(), ::cropIcon)
     private fun cropIcon(uri: Uri?) {
@@ -2748,6 +2753,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 column.addView(detailedNote(getString(R.string.settings_picture_note),
                     getString(R.string.settings_picture_note_details), 14))
             }, joined = 3)
+            // DiPlay's own text size, beside CarPlay's size and resolution so the two are not mistaken for each
+            // other (2026-12-15: it sat at the end of the card, its note far below the row).
+            // Laid out as the row above, so its note sits as near its button.
+            sideBySide(card, { column ->
+                column.addView(button("${getString(R.string.settings_interface_size)} · ${InterfaceSize.displayName(this, InterfaceSize.preference(this))}", false) {
+                    InterfaceSize.showPicker(this)
+                }, matchButton(0, 60))
+                column.addView(detailedNote(getString(R.string.settings_interface_size_short),
+                    getString(R.string.settings_interface_size_hint), 14))
+            })
             // Safe at its default: on for ECARX head units, where the Monjaro decoded HEVC faster, off elsewhere.
             toggle(card, getString(R.string.efficient_video), getString(R.string.settings_hevc_short), AirPlayPersistence.loadHevcEnabled(this),
                 details = getString(R.string.settings_hevc_details)) {
@@ -2800,11 +2815,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     markReconnectNeeded()
                 }
             }
-            card.addView(button("${getString(R.string.settings_interface_size)} · ${InterfaceSize.displayName(this, InterfaceSize.preference(this))}", false) {
-                InterfaceSize.showPicker(this)
-            }, matchButton(12, 60))
-            card.addView(detailedNote(getString(R.string.settings_interface_size_short),
-                getString(R.string.settings_interface_size_hint), 14))
             if (!isNaturallyExpandedSettingsLayout) toggle(card, getString(R.string.settings_force_full_settings),
                 getString(R.string.settings_force_full_settings_short), SettingsLayoutPreferences.forceFull(this),
                 details = getString(R.string.settings_force_full_settings_hint)) {
@@ -2875,9 +2885,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             if (GeelyHudBroadcasts.anyTarget(this)) {
                 card.addView(space(SETTINGS_NOTE_GAP_DP))
                 val modes = TurnHintMode.entries
-                choice(card, getString(R.string.settings_turn_hints), modes.map { getString(turnHintLabel(it)) },
-                    modes.indexOf(TurnHints.mode(this)), nextConnection = false) { TurnHints.saveMode(this, modes[it]) }
-                card.addView(label(getString(R.string.settings_turn_hints_description), 14, MUTED))
+                // One line under the row, the rest behind "i" (2026-12-15): it was five lines on the car's screen.
+                sideBySide(card, { column ->
+                    choice(column, getString(R.string.settings_turn_hints), modes.map { getString(turnHintLabel(it)) },
+                        modes.indexOf(TurnHints.mode(this)), nextConnection = false) { TurnHints.saveMode(this, modes[it]) }
+                    column.addView(detailedNote(getString(R.string.settings_turn_hints_short),
+                        getString(R.string.settings_turn_hints_description), 14))
+                })
             }
         }
         filteredSection(content, SettingsSection.DASHBOARD_MAP,
@@ -2925,7 +2939,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             notificationAccessStatus(card)
             val actions = buildList<Pair<String, () -> Unit>> {
                 add(getString(R.string.app_permissions) to {
-                    openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    openAppPermissions()
                 })
                 add(getString(R.string.bluetooth_settings) to { openBluetoothSettings() })
                 add(getString(R.string.wireless_connection_help) to { wirelessHelp() })
@@ -3050,6 +3064,27 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
      * change time, since it is no experiment any more, but a report still shows when the driver switched it.
      * [name] is its old experiment key, the name its run-time `exp` lines keep.
      */
+    private fun hudOpenLabel(open: GeelyClusterMap.HudOpen): Int = when (open) {
+        GeelyClusterMap.HudOpen.OFF -> R.string.settings_hud_map_open_off
+        GeelyClusterMap.HudOpen.BUTTON -> R.string.settings_hud_map_open_button
+        GeelyClusterMap.HudOpen.ROUTE -> R.string.settings_hud_map_open_route
+        GeelyClusterMap.HudOpen.ALWAYS -> R.string.settings_hud_map_open_always
+    }
+
+    /** Off and the HUD differ in the stream, which a session may switch live; when it opens applies at once. */
+    private fun saveHudOpen(open: GeelyClusterMap.HudOpen) {
+        val old = GeelyClusterMap.hudOpen(this)
+        if (open == old) return
+        SessionLogLines.append(applicationContext, "Setting hud_open: ${old.name.lowercase()} → ${open.name.lowercase()}")
+        val hud = open != GeelyClusterMap.HudOpen.OFF
+        GeelyClusterMap.saveHudOpen(this, open)
+        if (hud != (old != GeelyClusterMap.HudOpen.OFF)) {
+            logSettingChange(ExperimentKeys.HUD_MAP, hud)
+            if (!GeelyClusterMap.switchHudLive(hud)) markReconnectNeeded()
+        }
+        render()
+    }
+
     private fun logSettingChange(name: String, on: Boolean, reason: String? = null) {
         val change = if (on) "off → on" else "on → off"
         SessionLogLines.append(applicationContext, "Setting $name: $change" + (reason?.let { " ($it)" } ?: ""))
@@ -3401,20 +3436,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             card.addView(button(getString(R.string.settings_cluster_map_howto), false) { showClusterMapHowTo() },
                 matchButton(0, 60))
             card.addView(space(12))
-            toggle(card, getString(R.string.settings_hud_map_mode), getString(R.string.settings_hud_map_mode_short),
-                GeelyClusterMap.hudMode(this), details = getString(R.string.settings_hud_map_mode_description)) {
-                logSettingChange(ExperimentKeys.HUD_MAP, it)
-                GeelyClusterMap.saveHudMode(this, it)
-                if (!GeelyClusterMap.switchHudLive(it)) markReconnectNeeded()
-                render()
-            }
-            if (GeelyClusterMap.hudMode(this)) {
-                toggle(card, getString(R.string.settings_hud_map_auto),
-                    getString(R.string.settings_hud_map_auto_short),
-                    GeelyClusterMap.hudAuto(this),
-                    details = getString(R.string.settings_hud_map_auto_description)) { GeelyClusterMap.saveHudAuto(this, it) }
-                hudWindowControls(card)
-            }
+            // Where and when the map opens, one choice (2026-12-15): it was two switches that read as one setting.
+            val opens = GeelyClusterMap.HudOpen.entries
+            sideBySide(card, { column ->
+                choice(column, getString(R.string.settings_hud_map_open), opens.map { getString(hudOpenLabel(it)) },
+                    opens.indexOf(GeelyClusterMap.hudOpen(this)), nextConnection = false) { saveHudOpen(opens[it]) }
+                column.addView(detailedNote(getString(R.string.settings_hud_map_open_short),
+                    getString(R.string.settings_hud_map_open_description), 14))
+            })
+            if (GeelyClusterMap.hudMode(this)) hudWindowControls(card)
         }
         // Without it the map window does not open at all, and only the log says why.
         // Below the HUD rows, which belong right under the map.
@@ -3432,11 +3462,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 render()
             }
             if (AirPlayPersistence.loadCenterMapOverlay(this)) {
-                toggle(card, getString(R.string.center_map_follows_dashboard), getString(R.string.settings_center_map_follows_dashboard_short),
-                    AirPlayPersistence.loadCenterMapFollowsDashboard(this),
-                    details = getString(R.string.center_map_follows_dashboard_description)) {
-                    AirPlayPersistence.saveCenterMapFollowsDashboard(this, it)
-                }
                 toggle(card, getString(R.string.center_map_auto_hide), getString(R.string.settings_center_map_auto_hide_short),
                     AirPlayPersistence.loadCenterMapAutoHide(this),
                     details = getString(R.string.center_map_auto_hide_description)) {
@@ -5066,7 +5091,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             choosePhone()
         }, matchButton(16, 60))
         card.addView(button(getString(R.string.review_app_permissions), false) {
-            openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            openAppPermissions()
         }, matchButton(12, 60))
         content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
     }
@@ -5159,7 +5184,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             card.addView(label(getString(R.string.keep_bluetooth_and_wi_fi_on_your_iphone_pair_with_the_car), 16, MUTED))
             card.addView(button(chooseIphoneTitle(), false) { choosePhone() }, matchButton(12, 60))
             card.addView(button(getString(R.string.review_app_permissions), false) {
-                openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                openAppPermissions()
             }, matchButton(12, 60))
         }
         section(content, getString(R.string.s_3_connect)) { card ->
@@ -6207,7 +6232,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun refreshReconnectBar() {
         reconnectBar?.visibility =
-            if (PendingReconnect.isPending(CarPlayBackgroundSession.snapshot()?.controller)) View.VISIBLE else View.GONE
+            if (PendingReconnect.isShown(CarPlayBackgroundSession.snapshot()?.controller)) View.VISIBLE else View.GONE
     }
 
     private fun reconnectBar(): View = row().apply {
@@ -6218,6 +6243,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         addView(button(getString(R.string.settings_reconnect_now), true) {
             // No clear(): if connect() stops early (hotspot off, a permission prompt), the change is still pending.
             reconnectIfRunning("reconnect now button")
+        }, LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
+        // The change stays pending; the next setting that waits for a reconnect shows the bar again.
+        addView(button(getString(R.string.settings_reconnect_hide), false) {
+            PendingReconnect.hide()
+            refreshReconnectBar()
         }, LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
         reconnectBar = this
         refreshReconnectBar()
@@ -6291,6 +6321,35 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 setText(load().toString())
             }
             fields.addView(input)
+            // A slider beside the number (2026-12-15): on the car's screen typing a number is the slow way.
+            var syncing = false
+            val slider = SeekBar(appDialogContext()).apply {
+                max = range.last - range.first
+                progress = (load() - range.first).coerceIn(0, max)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (!fromUser || syncing) return
+                        syncing = true
+                        input.setText((range.first + progress).toString())
+                        input.setSelection(input.text.length)
+                        input.error = null
+                        syncing = false
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                })
+            }
+            // Typing, and the reset button, move the slider too.
+            input.doAfterTextChanged { text ->
+                if (syncing) return@doAfterTextChanged
+                val value = text?.toString()?.trim()?.toIntOrNull() ?: return@doAfterTextChanged
+                if (value in range) {
+                    syncing = true
+                    slider.progress = value - range.first
+                    syncing = false
+                }
+            }
+            fields.addView(slider, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(SETTINGS_NOTE_GAP_DP) })
             fields.addView(label(getString(hintId), 14, MUTED))
             val dialog = appDialogBuilder().setTitle(title).setView(fields)
                 .setPositiveButton(getString(R.string.save), null)
@@ -7233,9 +7292,26 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
     private fun permissionHelp(title: String, body: String) {
         appDialogBuilder().setTitle(title).setMessage(body).setPositiveButton(getString(R.string.app_settings)) { _, _ ->
-            openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            openAppPermissions()
         }.setNegativeButton(getString(R.string.later), null).show()
     }
+    /** The system's screen for DiPlay's permissions; without one, DiPlay asks for the missing ones itself. */
+    private fun openAppPermissions() {
+        if (AppPermissionsScreen.open(this)) return
+        val missing = AppPermissionsScreen.missing(this)
+        SessionLogLines.append(this, "App permissions: no settings screen on this head unit; missing=${missing.size}")
+        if (missing.isEmpty()) showAppPermissionsState() else appPermissionsRequest.launch(missing.toTypedArray())
+    }
+
+    private fun showAppPermissionsState() {
+        val missing = AppPermissionsScreen.missing(this)
+        val message = if (missing.isEmpty()) getString(R.string.settings_app_permissions_all_granted)
+        else getString(R.string.settings_app_permissions_missing,
+            AppPermissionsScreen.names(missing).joinToString(", ") { getString(it) })
+        appDialogBuilder().setTitle(getString(R.string.app_permissions)).setMessage(message)
+            .setPositiveButton(getString(R.string.close), null).show()
+    }
+
     private fun openSystem(intent: Intent) { runCatching { startActivity(intent) }.onFailure { toast(getString(R.string.open_this_setting_from_your_car_s_settings_app)) } }
     private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
 

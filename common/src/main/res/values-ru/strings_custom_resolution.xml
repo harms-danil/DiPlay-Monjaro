@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="custom_resolution_hint">Введите процент от 30 до 160. Применится при следующем подключении.</string>
+    <string name="custom_resolution_hint">Введите или выберите ползунком процент от 30 до 160. Применится при следующем подключении.</string>
     <string name="resolution_number_error">Введите целое число от %1$d до %2$d.</string>
     <string name="custom_resolution_summary">%1$d%%</string>
     <string name="resolution_reset_defaults">Сбросить по умолчанию</string>

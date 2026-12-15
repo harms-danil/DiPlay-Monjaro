@@ -24,7 +24,6 @@
     <string name="settings_center_map_auto_hide_short">Прячет карточку в плеерах, камере и настройках.</string>
     <string name="settings_center_map_card_short">Карта приборки карточкой на главном экране, пока DiPlay в фоне.</string>
     <string name="settings_center_map_card_virtual_short">Карта карточкой на центральном экране, масштаб двумя пальцами.</string>
-    <string name="settings_center_map_follows_dashboard_short">Карточка на главном экране повторяет карту приборки.</string>
     <string name="settings_cluster_map_short">Карта iPhone на приборной панели. Включается со следующего подключения.</string>
     <string name="settings_cluster_map_virtual_short">Вторая карта iPhone для карточки на центральном экране. Включается со следующего подключения.</string>
     <string name="settings_direct_video_output_short">Картинка CarPlay в обход окна DiPlay, задержка меньше. Со следующего подключения.</string>
@@ -34,9 +33,10 @@
     <string name="settings_external_controller_short">Bluetooth-клавиатура или пульт управляют CarPlay, как ручка машины.</string>
     <string name="settings_force_full_settings_short">Боковая панель категорий в настройках на горизонтальном экране.</string>
     <string name="settings_fps_counter_short">Показывает в углу CarPlay частоту кадров и время декодирования.</string>
-    <string name="settings_hud_map_auto_short">Сама открывает карту на HUD, пока идёт маршрут. Применяется сразу.</string>
     <string name="settings_hud_map_mode_short">Кнопка SRC открывает карту на HUD, а не на приборке. Со следующего подключения.</string>
+    <string name="settings_hud_map_open_short">«Выкл.»: SRC открывает карту на приборке. Остальные: маленькое окно на HUD.</string>
     <string name="settings_interface_size_short">Размер текста и кнопок DiPlay. CarPlay не меняется.</string>
+    <string name="settings_turn_hints_short">Повороты CarPlay на приборке и HUD. «Авто» уступает Яндекс Навигатору.</string>
     <string name="settings_launcher_map_sharing_short">Лаунчеры смогут показывать карту приборки у себя.</string>
     <string name="settings_low_latency_decoder_short">Меньше задержка видео на Qualcomm. Со следующего подключения.</string>
     <string name="settings_mconfig_commands_short">Кнопка руля или жест в MConfig+ управляют CarPlay.</string>

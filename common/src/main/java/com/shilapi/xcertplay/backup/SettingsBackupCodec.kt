@@ -35,7 +35,7 @@ object SettingsBackupCodec {
         "call_speakerphone",
         "direct_video_output", "low_latency_decoder", "mtk_decoder_tuning", "fps_counter",
         "center_map_overlay", "center_map_auto_hide",
-        "center_map_follows_dashboard", "settings_gesture_fingers", "display_width_physical_mm",
+        "settings_gesture_fingers", "display_width_physical_mm",
         "display_physical_size_basis", "right_hand_drive", "hide_top_bar", "hide_bottom_bar",
         "temporary_system_bars",
         "safe_area_draw_outside", "main_display_disable_safe_area",
@@ -59,6 +59,15 @@ object SettingsBackupCodec {
     private val PICTURE_KEYS = CarPlayPicture.keys.toSet()
     // The driver's choices only. "ignore_off_report" records what one car's firmware reports, so it stays out.
     private val CAR_HOTSPOT_KEYS = setOf("auto_enable", "config_write")
+    /**
+     * The dashboard and HUD map: when the HUD map opens and where both windows sit (2026-12-15: they did not
+     * travel, and a restored DiPlay lost the HUD). "dim_held" records the cluster's state, not a choice, so it stays out.
+     */
+    private val CLUSTER_MAP_TYPES = mapOf(
+        "hud_mode" to KeyType.BOOLEAN, "hud_auto" to KeyType.BOOLEAN, "hud_always" to KeyType.BOOLEAN,
+        "hud_content" to KeyType.STRING,
+    ) + listOf("x", "y", "w", "h", "hud_x", "hud_y", "hud_w", "hud_h", "hud_k", "hud_mx", "hud_my", "hud_sa")
+        .associateWith { KeyType.INT }
     private val FILES = mapOf(
         // The music card left in 1.5.0 with no switch to turn it off: an old backup must not bring it back.
         "xcertplay_airplay" to Policy.Allow(AIRPLAY_KEYS, AIRPLAY_PREFIXES, excludedPrefixes = listOf("cluster_music_")),
@@ -68,9 +77,10 @@ object SettingsBackupCodec {
         "carplay_picture" to Policy.Allow(PICTURE_KEYS, types = PICTURE_KEYS.associateWith { KeyType.INT }),
         "diplay_car_hotspot" to Policy.Allow(CAR_HOTSPOT_KEYS, types = CAR_HOTSPOT_KEYS.associateWith { KeyType.BOOLEAN }),
         "diplay_turn_hints" to Policy.Allow(setOf("mode")),
+        "geely_cluster_map" to Policy.Allow(CLUSTER_MAP_TYPES.keys, types = CLUSTER_MAP_TYPES),
     )
 
-    private enum class KeyType { BOOLEAN, INT }
+    private enum class KeyType { BOOLEAN, INT, STRING }
 
     private sealed interface Policy {
         fun includes(key: String): Boolean
@@ -168,6 +178,7 @@ object SettingsBackupCodec {
     private fun storeTyped(editor: Editor, key: String, value: Any?, type: KeyType): Boolean = when (type) {
         KeyType.BOOLEAN -> if (value is Boolean) { editor.putBoolean(key, value); true } else false
         KeyType.INT -> integral(value)?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.let { editor.putInt(key, it.toInt()); true } ?: false
+        KeyType.STRING -> if (value is String) { editor.putString(key, value); true } else false
     }
 
     private fun inferred(editor: Editor, key: String, value: Any?): Boolean = when (value) {
