@@ -292,4 +292,48 @@ class SettingsBackupCodecTest {
         assertFalse(restored.contains("hud_content"))
         assertFalse(restored.contains("dim_held"))
     }
+
+    // 2026-12-15: the driver's other choices travel too, typed, so a wrong value cannot make a reader throw.
+    @Test
+    fun theDriversOtherChoicesTravelTyped() {
+        listOf("xcertplay_airplay", "diplay", "diplay_wheel_map_zoom", "diplay_car_hotspot", "diplay_screen_gestures",
+            "diplay_side_panel", "diplay_navigation_wheel").forEach { prefs(it).edit().clear().commit() }
+        prefs("xcertplay_airplay").edit().putBoolean("car_phone_calls_only", false).putString("oem_label", "Monjaro")
+            .putString("safe_area_1760x656", "1,2,3,4").putBoolean("safe_area_draw_outside", false).commit()
+        prefs("diplay").edit().putInt("interface_size", 125).commit()
+        prefs("diplay_wheel_map_zoom").edit().putBoolean("joystick", true).putString("key_ZOOM_IN", "1|2|x").commit()
+        prefs("diplay_car_hotspot").edit().putBoolean("rejoin_wifi", true).putBoolean("rejoin_last_joined", true).commit()
+        prefs("diplay_navigation_wheel").edit().putBoolean("enabled", true).putBoolean("authorized", true).commit()
+        val settings = JSONObject(SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8)).getJSONObject("settings")
+        assertFalse(settings.getJSONObject("xcertplay_airplay").getBoolean("car_phone_calls_only"))
+        assertEquals("1,2,3,4", settings.getJSONObject("xcertplay_airplay").getString("safe_area_1760x656"))
+        assertEquals(125, settings.getJSONObject("diplay").getInt("interface_size"))
+        assertEquals("1|2|x", settings.getJSONObject("diplay_wheel_map_zoom").getString("key_ZOOM_IN"))
+        assertTrue(settings.getJSONObject("diplay_car_hotspot").getBoolean("rejoin_wifi"))
+        // The car's own state and a permission it gave stay out.
+        assertFalse(settings.getJSONObject("diplay_car_hotspot").has("rejoin_last_joined"))
+        assertFalse(settings.getJSONObject("diplay_navigation_wheel").has("authorized"))
+
+        listOf("xcertplay_airplay", "diplay", "diplay_wheel_map_zoom", "diplay_screen_gestures", "diplay_side_panel")
+            .forEach { prefs(it).edit().clear().commit() }
+        SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {
+            "xcertplay_airplay": {"car_phone_calls_only": "no", "oem_label": 5, "safe_area_1760x656": 7, "safe_area_draw_outside": true},
+            "diplay": {"interface_size": 150, "app_language": true, "picture_controls": true},
+            "diplay_wheel_map_zoom": {"joystick": true, "siri_trigger_delay": "x", "key_ZOOM_IN": "1|2|x", "attempt": 3},
+            "diplay_screen_gestures": {"enabled": true, "slot.two_down": "home"},
+            "diplay_side_panel": {"carplay_sixths": 2.0}}}""".toByteArray())
+        assertFalse(prefs("xcertplay_airplay").contains("car_phone_calls_only"))
+        assertFalse(prefs("xcertplay_airplay").contains("oem_label"))
+        assertFalse(prefs("xcertplay_airplay").contains("safe_area_1760x656"))
+        assertTrue(prefs("xcertplay_airplay").getBoolean("safe_area_draw_outside", false))
+        assertEquals(150, prefs("diplay").getInt("interface_size", 0))
+        assertFalse(prefs("diplay").contains("app_language"))
+        assertFalse(prefs("diplay").contains("picture_controls"))
+        assertTrue(prefs("diplay_wheel_map_zoom").getBoolean("joystick", false))
+        assertFalse(prefs("diplay_wheel_map_zoom").contains("siri_trigger_delay"))
+        assertEquals("1|2|x", prefs("diplay_wheel_map_zoom").getString("key_ZOOM_IN", null))
+        assertFalse(prefs("diplay_wheel_map_zoom").contains("attempt"))
+        assertEquals("home", prefs("diplay_screen_gestures").getString("slot.two_down", null))
+        assertEquals(2, prefs("diplay_side_panel").getInt("carplay_sixths", 0))
+    }
 }

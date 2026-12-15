@@ -44,21 +44,30 @@ object SettingsBackupCodec {
         "launcher_bubble", "launcher_bubble_size",
         "bt_suspend_delay_seconds", "location_reporting_enabled", "external_controller", "usb_charging_current",
     )
+    /**
+     * Settings added to the backup after 1.6.2 (2026-12-15: a check found them missing), typed: the file may hold
+     * none of them yet, and a value of another type would make its reader throw.
+     */
+    private val AIRPLAY_TYPES = mapOf(
+        "car_phone_calls_only" to KeyType.BOOLEAN, "call_at_call_rate" to KeyType.BOOLEAN,
+        "voice_loss_concealment" to KeyType.BOOLEAN, "oem_label" to KeyType.STRING,
+    )
 
     /** Families of layout settings with many keys and nothing sensitive in them. */
     private val AIRPLAY_PREFIXES = listOf("cluster_", "carplay_night_")
+    /** The safe area drawn for one window size, `safe_area_<width>x<height>`: an encoded rectangle. */
+    private val AIRPLAY_PREFIX_TYPES = mapOf("safe_area_" to KeyType.STRING)
     private val DIPLAY_KEYS = setOf(
         "auto_connect",
         "connect_on_phone_bluetooth",
         "default_connection_mode",
         "settings_force_full_layout",
-        "app_appearance_button",
-        "picture_controls",
-        "settings_gesture_fingers",
     )
+    // The language is kept here on Android 12 and older (the head units); newer Android keeps it itself.
+    private val DIPLAY_TYPES = mapOf("interface_size" to KeyType.INT, "app_language" to KeyType.STRING)
     private val PICTURE_KEYS = CarPlayPicture.keys.toSet()
     // The driver's choices only. "ignore_off_report" records what one car's firmware reports, so it stays out.
-    private val CAR_HOTSPOT_KEYS = setOf("auto_enable", "config_write")
+    private val CAR_HOTSPOT_KEYS = setOf("auto_enable", "config_write", "disable_on_exit", "block_forwarding", "rejoin_wifi")
     /**
      * The dashboard and HUD map: when the HUD map opens and where both windows sit (2026-12-15: they did not
      * travel, and a restored DiPlay lost the HUD). "dim_held" records the cluster's state, not a choice, so it stays out.
@@ -70,15 +79,46 @@ object SettingsBackupCodec {
         .associateWith { KeyType.INT }
     private val FILES = mapOf(
         // The music card left in 1.5.0 with no switch to turn it off: an old backup must not bring it back.
-        "xcertplay_airplay" to Policy.Allow(AIRPLAY_KEYS, AIRPLAY_PREFIXES, excludedPrefixes = listOf("cluster_music_")),
-        "diplay" to Policy.Allow(DIPLAY_KEYS),
+        "xcertplay_airplay" to Policy.Allow(AIRPLAY_KEYS + AIRPLAY_TYPES.keys, AIRPLAY_PREFIXES + AIRPLAY_PREFIX_TYPES.keys,
+            types = AIRPLAY_TYPES, excludedPrefixes = listOf("cluster_music_"), prefixTypes = AIRPLAY_PREFIX_TYPES),
+        "diplay" to Policy.Allow(DIPLAY_KEYS + DIPLAY_TYPES.keys, types = DIPLAY_TYPES),
         // These readers call getInt and getBoolean, which throw on any other stored type. A key that is not stored yet
         // has no type to compare with, so the type is declared here.
         "carplay_picture" to Policy.Allow(PICTURE_KEYS, types = PICTURE_KEYS.associateWith { KeyType.INT }),
         "diplay_car_hotspot" to Policy.Allow(CAR_HOTSPOT_KEYS, types = CAR_HOTSPOT_KEYS.associateWith { KeyType.BOOLEAN }),
         "diplay_turn_hints" to Policy.Allow(setOf("mode")),
         "geely_cluster_map" to Policy.Allow(CLUSTER_MAP_TYPES.keys, types = CLUSTER_MAP_TYPES),
+        // The steering wheel keys: zoom, joystick, Siri and what each key was taught to be ("key_<ROLE>").
+        "diplay_wheel_map_zoom" to typed(
+            "enabled" to KeyType.BOOLEAN, "behaviour" to KeyType.STRING, "joystick" to KeyType.BOOLEAN,
+            "joystick_auto_off" to KeyType.BOOLEAN, "media_play_pause" to KeyType.BOOLEAN, "siri_key" to KeyType.BOOLEAN,
+            "siri_double_press" to KeyType.BOOLEAN, "siri_double_press_interval" to KeyType.INT,
+            "siri_trigger_delay" to KeyType.INT, prefixTypes = mapOf("key_" to KeyType.STRING),
+        ),
+        "diplay_call_music" to typed("pause_during_call" to KeyType.BOOLEAN),
+        // The switch only: the window sizes it keeps are the car's.
+        "diplay_split_screen" to typed("enabled" to KeyType.BOOLEAN),
+        "diplay_byd_outputs" to typed(
+            "video_while_parked" to KeyType.BOOLEAN, "phone_audio_route_experimental" to KeyType.BOOLEAN,
+            "phone_audio_route_apps_experimental" to KeyType.BOOLEAN, "carplay_call_controls_experimental" to KeyType.BOOLEAN,
+        ),
+        "diplay_carplay_dock" to typed("dock" to KeyType.STRING),
+        "diplay_early_start" to typed("enabled" to KeyType.BOOLEAN),
+        // The switch only: the rest is the last release found.
+        "diplay_update_availability" to typed("background_checks" to KeyType.BOOLEAN),
+        "diplay_screen_gestures" to typed("enabled" to KeyType.BOOLEAN, prefixTypes = mapOf("slot." to KeyType.STRING)),
+        "diplay_voice_key_siri" to typed("enabled" to KeyType.BOOLEAN),
+        "diplay_mconfig_commands" to typed("enabled" to KeyType.BOOLEAN),
+        // The switch only: "authorized" records a permission the car gave, not a choice.
+        "diplay_navigation_wheel" to typed("enabled" to KeyType.BOOLEAN),
+        "diplay_side_panel" to typed("carplay_sixths" to KeyType.INT),
     )
+
+    /** The settings files a backup carries; SettingsBackupFilesTest checks every other one is left out on purpose. */
+    internal val fileNames: Set<String> get() = FILES.keys
+
+    private fun typed(vararg types: Pair<String, KeyType>, prefixTypes: Map<String, KeyType> = emptyMap()) =
+        Policy.Allow(types.map { it.first }.toSet(), prefixTypes.keys.toList(), types.toMap(), prefixTypes = prefixTypes)
 
     private enum class KeyType { BOOLEAN, INT, STRING }
 
@@ -91,10 +131,13 @@ object SettingsBackupCodec {
             val prefixes: List<String> = emptyList(),
             val types: Map<String, KeyType> = emptyMap(),
             val excludedPrefixes: List<String> = emptyList(),
+            /** Types of keys allowed by a prefix only; a key listed by name keeps [types] or the stored type. */
+            val prefixTypes: Map<String, KeyType> = emptyMap(),
         ) : Policy {
             override fun includes(key: String) =
                 (key in keys || prefixes.any(key::startsWith)) && excludedPrefixes.none(key::startsWith)
             override fun typeOf(key: String) = types[key]
+                ?: if (key in keys) null else prefixTypes.entries.firstOrNull { key.startsWith(it.key) }?.value
         }
     }
 
