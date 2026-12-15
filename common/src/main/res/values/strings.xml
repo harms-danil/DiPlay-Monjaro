@@ -977,13 +977,14 @@
     <string name="settings_cluster_map_howto_message">The map on the cluster (or in the HUD, in HUD mode) opens and closes with a wheel key set in MConfig+ (48.3 or later).\n\nIn MConfig+:\n1. On the left, \"Buttons\"; at the top, the \"SRC / WeChat\" tab.\n2. Turn on \"Enable\".\n3. Pick a press: \"1X\", \"2X\", \"3X\" or \"Long\".\n4. In the list below, pick \"Dash/HUD Map (Android Auto / CarPlay)\".\nSo that SRC does not also switch the sound source, turn on \"Disable default action\".\n\nThat key sends DiPlay %1$s, and at the next press %2$s.\n\nAnother way: the action \"Send broadcast intent\".\nBroadcast: %3$s\nApp: %4$s\nEach press opens or closes the map.\n\nThe map opens only while CarPlay is connected. The button below tries it now.</string>
     <string name="settings_display_check">Display check</string>
     <string name="settings_display_check_short">Every screen of the head unit: centre, cluster, passenger and HUD.</string>
-    <string name="settings_display_check_description">Android shows an app only the displays it may use. With head-unit ADB the check also reads \"dumpsys display\" and lists the hidden displays and display devices too.\n\nOn a Geely, DiPlay opens the dashboard map, the HUD map and the HUD test window on display 2, so that display is the cluster.\n\nThe result also goes to the session log, so a diagnostic report carries it.</string>
+    <string name="settings_display_check_description">Android shows an app only the displays it may use. With head-unit ADB the check also reads \"dumpsys display\" and lists the hidden displays and display devices too.\n\nOn a Geely, DiPlay opens the dashboard map, the HUD map and the HUD test window on display 2, so that display is the cluster. On a Monjaro, display 3 is the passenger screen, and display 1 shows on top of the centre screen\'s picture.\n\nThe result also goes to the session log, so a diagnostic report carries it.</string>
     <string name="settings_display_check_run">Check displays</string>
     <string name="settings_display_check_running">Checking displays…</string>
     <string name="settings_display_check_center">Centre screen</string>
     <string name="settings_display_check_cluster">Cluster</string>
     <string name="settings_display_check_passenger">Passenger screen</string>
     <string name="settings_display_check_hud">HUD</string>
+    <string name="settings_display_check_on_center">Shown on the centre screen</string>
     <string name="settings_display_check_role">%1$s: %2$s</string>
     <string name="settings_display_check_not_found">not found</string>
     <string name="settings_display_check_hud_on_cluster">no display of its own; DiPlay draws it on the cluster (display %1$d) from row %2$d down</string>

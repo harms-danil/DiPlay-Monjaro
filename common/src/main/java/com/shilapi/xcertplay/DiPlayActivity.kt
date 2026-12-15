@@ -4587,7 +4587,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }, "diplay-display-check").start()
     }
 
-    /** One line per Monjaro screen: the display that is it, or that none is. */
+    /** One line per Monjaro screen: the display that is it, or that none is; then a display shown on the centre screen. */
     private fun displayCheckSummary(result: DisplayCheck.Result): String {
         fun line(role: DisplayCheck.Role, title: Int): String {
             val found = result.withRole(role)
@@ -4605,7 +4605,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             line(DisplayCheck.Role.CLUSTER, R.string.settings_display_check_cluster),
             line(DisplayCheck.Role.PASSENGER, R.string.settings_display_check_passenger),
             line(DisplayCheck.Role.HUD, R.string.settings_display_check_hud),
-        ).joinToString("\n")
+        ).plus(result.withRole(DisplayCheck.Role.ON_CENTER).map { screen ->
+            getString(R.string.settings_display_check_role, getString(R.string.settings_display_check_on_center),
+                displayCheckScreen(screen))
+        }).joinToString("\n")
     }
 
     /** Every display, with what Android and dumpsys say of it, after where the list came from. */

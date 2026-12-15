@@ -66,7 +66,8 @@ class DisplayCheckTest {
         assertEquals(DisplayCheck.Role.PASSENGER, role(4, "co-driver screen"))
         assertEquals(DisplayCheck.Role.HUD, role(null, "HUD Panel"))
         assertEquals(DisplayCheck.Role.HUD, role(2, "Head-up display"))
-        assertEquals(DisplayCheck.Role.OTHER, role(1, "Overlay #1"))
+        assertEquals(DisplayCheck.Role.ON_CENTER, role(1, "Overlay #1"))
+        assertEquals(DisplayCheck.Role.OTHER, role(4, "Overlay #4"))
         assertEquals(DisplayCheck.Role.HUD, role(8, "display_hud"))
         assertEquals(DisplayCheck.Role.HUD, role(9, "HUD_Display"))
         // "Chud" is not a HUD.
@@ -158,8 +159,9 @@ class DisplayCheckTest {
         assertTrue(lines[7], "id=- 728x190" in lines[7] && "role=hud" in lines[7])
     }
 
-    @Test fun aRealMonjaroKx11GetsTheCentreAndTheClusterAndNoMadeUpRoles() {
-        // What 1.4.2 logged in a Monjaro KX11 (Android 9, head-unit ADB read) on 2026-12-15.
+    @Test fun aRealMonjaroKx11GetsEveryScreenFromItsNumbers() {
+        // What 1.6.2 logged in a Monjaro KX11 (Android 9, head-unit ADB read) on 2026-12-15. The check's numbers
+        // showed 1 on the centre screen over DiPlay, 2 on the cluster and 3 on the passenger screen.
         fun hdmi(id: Int, dpi: Int, hz: Float, height: Int = 720) =
             DisplayCheck.Screen(id, "Экран HDMI", 1920, height, dpi, hz, "ON", "HDMI", visibleToApps = true)
         val screens = listOf(
@@ -174,16 +176,37 @@ class DisplayCheckTest {
         assertEquals(listOf(DisplayCheck.CLUSTER_DISPLAY_ID), result.withRole(DisplayCheck.Role.CLUSTER).map { it.id })
         // The cluster has room for the HUD DiPlay draws below row 720.
         assertTrue(result.withRole(DisplayCheck.Role.CLUSTER).single().height > DisplayCheck.HUD_TOP_ON_CLUSTER)
-        // Every extra display is called "HDMI", so nothing can be named the passenger screen or the HUD.
-        assertTrue(result.withRole(DisplayCheck.Role.PASSENGER).isEmpty())
+        assertEquals(listOf(3), result.withRole(DisplayCheck.Role.PASSENGER).map { it.id })
+        assertEquals(listOf(1), result.withRole(DisplayCheck.Role.ON_CENTER).map { it.id })
+        // The HUD has no display of its own.
         assertTrue(result.withRole(DisplayCheck.Role.HUD).isEmpty())
+        assertTrue(result.withRole(DisplayCheck.Role.OTHER).isEmpty())
         assertEquals(listOf(
             "Display check: adb=read make=geely displays=4",
             "Display check 1/4: id=0 1920x720 160dpi 60Hz ON BUILT_IN apps role=center \"Встроенный экран\"",
-            "Display check 2/4: id=1 1920x720 213dpi 60Hz ON HDMI apps role=other",
+            "Display check 2/4: id=1 1920x720 213dpi 60Hz ON HDMI apps role=on_center",
             "Display check 3/4: id=2 1920x1080 320dpi 30Hz ON HDMI apps role=cluster",
-            "Display check 4/4: id=3 1920x720 160dpi 60Hz ON HDMI apps role=other",
+            "Display check 4/4: id=3 1920x720 160dpi 60Hz ON HDMI apps role=co_driver",
         ), DisplayCheck.logLines(result))
+    }
+
+    @Test fun displays1And3AreMonjaroFactsThatAMadeDisplayOrAnotherMakeDoesNotGet() {
+        fun role(id: Int, type: String, geely: Boolean = true) =
+            DisplayCheck.roleOf(DisplayCheck.Screen(id, "Screen", 1920, 720, 160, type = type), geely)
+
+        // Apps alone do not say the type: the number still counts.
+        assertEquals(DisplayCheck.Role.PASSENGER, role(3, ""))
+        assertEquals(DisplayCheck.Role.ON_CENTER, role(1, "OVERLAY"))
+        // A phone's or an app's display can take a free number on a Geely without those screens.
+        assertEquals(DisplayCheck.Role.OTHER, role(3, "VIRTUAL"))
+        assertEquals(DisplayCheck.Role.OTHER, role(1, "WIFI"))
+        // Display 2 is the cluster whatever its type: DiPlay opens its cluster windows there.
+        assertEquals(DisplayCheck.Role.CLUSTER, role(2, "VIRTUAL"))
+        assertEquals(DisplayCheck.Role.OTHER, role(3, "HDMI", geely = false))
+        assertEquals(DisplayCheck.Role.OTHER, role(1, "HDMI", geely = false))
+        // A name still says more than a number.
+        assertEquals(DisplayCheck.Role.HUD, DisplayCheck.roleOf(DisplayCheck.Screen(3, "HUD", 728, 190, 120), true))
+        assertEquals(DisplayCheck.Role.CLUSTER, DisplayCheck.roleOf(DisplayCheck.Screen(1, "Instrument cluster", 1920, 720, 160), true))
     }
 
     private companion object {

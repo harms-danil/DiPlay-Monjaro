@@ -19,6 +19,8 @@ internal object DisplayCheck {
         // Not "passenger": DiagnosticRedactor drops every line with "pass" in it.
         PASSENGER("co_driver"),
         HUD("hud"),
+        /** Not a screen of its own: a Monjaro lays this display over the centre screen's picture. */
+        ON_CENTER("on_center"),
         OTHER("other"),
     }
 
@@ -62,20 +64,34 @@ internal object DisplayCheck {
     /** On a Geely, MConfig+ draws the HUD on the cluster's display from this row down. */
     const val HUD_TOP_ON_CLUSTER = 720
 
+    /**
+     * A Monjaro KX11's other two displays, both HDMI 1920×720. The display check's numbers, 2026-12-15: 3 showed
+     * on the passenger screen, 1 on the centre screen over DiPlay's own window.
+     */
+    const val PASSENGER_DISPLAY_ID = 3
+    const val ON_CENTER_DISPLAY_ID = 1
+
+    /** A display some app or phone made: it can take any free number, so a number says nothing of it. */
+    private val MADE_TYPES = setOf("VIRTUAL", "WIFI")
+
     private val HUD_NAME = Regex("""(?<![a-z])hud(?![a-z])|head[ _-]?up""", RegexOption.IGNORE_CASE)
     private val PASSENGER_NAME = Regex("""passenger|psngr|co[ _-]?driver|co[ _-]?pilot""", RegexOption.IGNORE_CASE)
     private val CLUSTER_NAME = Regex("""cluster|instrument|(?<![a-z])meter(?![a-z])""", RegexOption.IGNORE_CASE)
 
     /**
-     * A name says more than a number: a display called HUD is the HUD whatever its number. The cluster's number
-     * is a Geely fact, so on other cars only a name makes a display the cluster.
+     * A name says more than a number: a display called HUD is the HUD whatever its number. The cluster's,
+     * passenger screen's and on-centre display's numbers are Geely facts, so on other cars only a name gives a
+     * display a role. Every extra Monjaro display is called "HDMI", so there the numbers are all there is.
      */
     fun roleOf(screen: Screen, geely: Boolean): Role = when {
         HUD_NAME.containsMatchIn(screen.name) -> Role.HUD
         PASSENGER_NAME.containsMatchIn(screen.name) -> Role.PASSENGER
         screen.id == Display.DEFAULT_DISPLAY -> Role.CENTER
+        // No type check: DiPlay itself opens its cluster windows on display 2, and the emulator's is VIRTUAL.
         geely && screen.id == CLUSTER_DISPLAY_ID -> Role.CLUSTER
         CLUSTER_NAME.containsMatchIn(screen.name) -> Role.CLUSTER
+        geely && screen.type !in MADE_TYPES && screen.id == PASSENGER_DISPLAY_ID -> Role.PASSENGER
+        geely && screen.type !in MADE_TYPES && screen.id == ON_CENTER_DISPLAY_ID -> Role.ON_CENTER
         else -> Role.OTHER
     }
 

@@ -48,9 +48,29 @@ class DisplayCheckSettingsTest {
         assertTrue(shown, "Centre screen: display 0 \"Built-in Screen\", 1920×720, 160 dpi" in shown)
         assertTrue(shown, "Cluster: display 2 \"Cluster\", 1920×1080, 160 dpi" in shown)
         assertTrue(shown, "Passenger screen: not found" in shown)
+        assertFalse(shown, "Shown on the centre screen" in shown)
         assertTrue(shown, "HUD: no display of its own; DiPlay draws it on the cluster (display 2) from row 720 down" in shown)
         assertTrue(shown, screen.getString(R.string.settings_display_check_with_adb) in shown)
         assertTrue(shown, "hidden from apps" in shown)
+    }
+
+    @Test fun aMonjaroKx11GetsItsPassengerScreenAndTheDisplayShownOnTheCentreScreen() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
+        CarMake.save(context, CarMake.GEELY)
+        val screen = openDisplaySettings()
+        screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, MONJARO_KX11) }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_center)) } }
+
+        val summary = texts(screen).single { it.text.startsWith("Centre screen:") }.text.toString()
+        assertEquals(listOf(
+            "Centre screen: display 0 \"Built-in Screen\", 1920×720, 160 dpi",
+            "Cluster: display 2 \"HDMI Screen\", 1920×1080, 320 dpi",
+            "Passenger screen: display 3 \"HDMI Screen\", 1920×720, 160 dpi",
+            "HUD: no display of its own; DiPlay draws it on the cluster (display 2) from row 720 down",
+            "Shown on the centre screen: display 1 \"HDMI Screen\", 1920×720, 213 dpi",
+        ), summary.lines())
     }
 
     @Test fun withoutAdbTheCheckSaysItSawOnlyTheAppsDisplays() {
@@ -190,6 +210,23 @@ class DisplayCheckSettingsTest {
               Display 2:
                 mDisplayId=2
                 mBaseDisplayInfo=DisplayInfo{"Cluster", uniqueId "local:2", app 1920 x 1080, real 1920 x 1080, density 160 (160.0 x 160.0) dpi, type BUILT_IN, state ON}
+        """.trimIndent()
+
+        /** A Monjaro KX11's four displays as its `dumpsys display` gives them (Android 9), in English, shortened. */
+        val MONJARO_KX11 = """
+            Logical Displays: size=4
+              Display 0:
+                mDisplayId=0
+                mBaseDisplayInfo=DisplayInfo{"Built-in Screen", uniqueId "local:0", app 1920 x 720, real 1920 x 720, density 160 (160.0 x 160.0) dpi, type BUILT_IN, state ON, FLAG_SECURE}
+              Display 1:
+                mDisplayId=1
+                mBaseDisplayInfo=DisplayInfo{"HDMI Screen", uniqueId "local:1", app 1920 x 720, real 1920 x 720, density 213 (213.0 x 213.0) dpi, type HDMI, state ON, FLAG_PRESENTATION}
+              Display 2:
+                mDisplayId=2
+                mBaseDisplayInfo=DisplayInfo{"HDMI Screen", uniqueId "local:2", app 1920 x 1080, real 1920 x 1080, density 320 (320.0 x 320.0) dpi, type HDMI, state ON, FLAG_PRESENTATION}
+              Display 3:
+                mDisplayId=3
+                mBaseDisplayInfo=DisplayInfo{"HDMI Screen", uniqueId "local:3", app 1920 x 720, real 1920 x 720, density 160 (160.0 x 160.0) dpi, type HDMI, state ON, FLAG_PRESENTATION}
         """.trimIndent()
     }
 }
