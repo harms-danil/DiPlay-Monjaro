@@ -132,8 +132,9 @@ internal object GeelyVolumeKnob {
     private fun musicMuted(context: Context, muted: Boolean) {
         val app = context.applicationContext ?: context
         val ask = muted && controller?.iphonePlaying() == true
+        val mutedAtMillis = System.currentTimeMillis()
         worker.execute {
-            val found = if (ask) GeelyMuteKey.lastPressed(app) else null
+            val found = if (ask) GeelyMuteKey.lastPressed(app, mutedAtMillis) else null
             main.post { onMusicMute(app, muted, found) }
         }
     }
