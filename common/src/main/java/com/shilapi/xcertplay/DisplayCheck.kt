@@ -2,6 +2,7 @@ package com.shilapi.xcertplay
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Display
 import java.util.Locale
@@ -109,6 +110,7 @@ internal object DisplayCheck {
                 densityDpi = metrics.densityDpi,
                 refreshHz = display.refreshRate,
                 state = stateName(display.state),
+                type = typeName(display),
                 flags = flagNames(display.flags),
                 visibleToApps = true,
             )
@@ -204,6 +206,24 @@ internal object DisplayCheck {
         val modes = MODE.findAll(line).associate { it.groupValues[1] to it.groupValues[2].toFloatOrNull() }
         val active = ACTIVE_MODE.find(line)?.groupValues?.get(1)
         return modes[active] ?: modes.values.firstOrNull()
+    }
+
+    /**
+     * The type apps are not given: without it an emulator's or a phone's display that took number 1 or 3 would
+     * get a Monjaro role. Empty when Android hides it.
+     */
+    private fun typeName(display: Display): String = runCatching {
+        typeName(Display::class.java.getMethod("getType").invoke(display) as Int, Build.VERSION.SDK_INT)
+    }.getOrDefault("")
+
+    /** `Display.getType()` as `dumpsys display` prints it; Android 10 renamed built-in and HDMI. */
+    fun typeName(type: Int, sdk: Int): String = when (type) {
+        1 -> if (sdk >= Build.VERSION_CODES.Q) "INTERNAL" else "BUILT_IN"
+        2 -> if (sdk >= Build.VERSION_CODES.Q) "EXTERNAL" else "HDMI"
+        3 -> "WIFI"
+        4 -> "OVERLAY"
+        5 -> "VIRTUAL"
+        else -> ""
     }
 
     fun stateName(state: Int): String = when (state) {

@@ -209,6 +209,17 @@ class DisplayCheckTest {
         assertEquals(DisplayCheck.Role.CLUSTER, DisplayCheck.roleOf(DisplayCheck.Screen(1, "Instrument cluster", 1920, 720, 160), true))
     }
 
+    @Test fun theTypeAppsCanReadIsNamedAsDumpsysNamesIt() {
+        assertEquals("BUILT_IN", DisplayCheck.typeName(1, 28))
+        assertEquals("HDMI", DisplayCheck.typeName(2, 28))
+        assertEquals("INTERNAL", DisplayCheck.typeName(1, 30))
+        assertEquals("EXTERNAL", DisplayCheck.typeName(2, 30))
+        assertEquals("WIFI", DisplayCheck.typeName(3, 30))
+        assertEquals("OVERLAY", DisplayCheck.typeName(4, 28))
+        assertEquals("VIRTUAL", DisplayCheck.typeName(5, 30))
+        assertEquals("", DisplayCheck.typeName(0, 30))
+    }
+
     private companion object {
         /** `dumpsys display` from an Android 11 emulator with a second display, shortened. */
         val ANDROID_11 = """

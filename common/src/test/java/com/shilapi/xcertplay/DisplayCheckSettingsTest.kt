@@ -87,6 +87,23 @@ class DisplayCheckSettingsTest {
         assertTrue(shown, "Centre screen: display 0" in shown)
     }
 
+    @Test fun withoutAdbTheTypeAndroidGivesKeepsAMadeDisplayFromAMonjaroRole() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0)
+        CarMake.save(context, CarMake.GEELY)
+        // Display types: 5 is VIRTUAL (an emulator's or an app's), 2 is a real panel (HDMI, EXTERNAL from Android 10).
+        val ids = listOf(5, 2, 2).map { type -> ShadowDisplayManager.addDisplay("w1920dp-h720dp-mdpi", type) }
+        assertEquals(listOf(1, 2, 3), ids)
+        val screen = openDisplaySettings()
+        screen.showDisplayNumbers = { emptyList() }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_apps_only)) } }
+
+        val shown = texts(screen).joinToString("\n") { it.text.toString() }
+        assertTrue(shown, "Passenger screen: display 3" in shown)
+        assertFalse(shown, "Shown on the centre screen" in shown)
+    }
+
     @Test fun adbThatHasNotApprovedDiPlaySaysSoInsteadOfAskingToTurnItOn() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
         val screen = openDisplaySettings()
