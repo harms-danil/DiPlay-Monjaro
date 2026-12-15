@@ -33,7 +33,6 @@
     <string name="settings_external_controller_short">Bluetooth-клавиатура или пульт управляют CarPlay, как ручка машины.</string>
     <string name="settings_force_full_settings_short">Боковая панель категорий в настройках на горизонтальном экране.</string>
     <string name="settings_fps_counter_short">Показывает в углу CarPlay частоту кадров и время декодирования.</string>
-    <string name="settings_hud_map_mode_short">Кнопка SRC открывает карту на HUD, а не на приборке. Со следующего подключения.</string>
     <string name="settings_hud_map_open_short">«Выкл.»: SRC открывает карту на приборке. Остальные: маленькое окно на HUD.</string>
     <string name="settings_interface_size_short">Размер текста и кнопок DiPlay. CarPlay не меняется.</string>
     <string name="settings_turn_hints_short">Повороты CarPlay на приборке и HUD. «Авто» уступает Яндекс Навигатору.</string>

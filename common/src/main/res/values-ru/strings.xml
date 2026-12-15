@@ -110,7 +110,7 @@
     <string name="android_9_compatibility">Совместимость с Android 9</string>
     <string name="app_permissions">Разрешения приложения</string>
     <string name="settings_app_permissions_all_granted">У DiPlay уже есть все разрешения, которые он запрашивает.</string>
-    <string name="settings_app_permissions_missing">Ещё не разрешено: %1$s. Разрешите в приложении «Настройки» машины или дайте DiPlay доступ ADB и нажмите «Проверить доступ ADB».</string>
+    <string name="settings_app_permissions_missing">Ещё не разрешено: %1$s. Разрешите их в приложении «Настройки» машины или попробуйте ещё раз.</string>
     <string name="settings_app_permission_location">местоположение</string>
     <string name="settings_app_permission_microphone">микрофон</string>
     <string name="settings_app_permission_nearby">устройства поблизости</string>
@@ -763,8 +763,6 @@
     <string name="settings_hud_window_height">Высота</string>
     <string name="settings_hud_window_pixels">%1$d пикс.</string>
     <string name="settings_hud_window_reset">Сбросить окно HUD</string>
-    <string name="settings_hud_map_mode">Карта на HUD вместо приборки</string>
-    <string name="settings_hud_map_mode_description">Кнопка SRC (MConfig+, действие 38) открывает карту CarPlay на HUD, в маленьком окне, а не на всю приборку. По умолчанию выключено: карта открывается на приборке. Применяется при следующем подключении.</string>
     <string name="settings_hud_map_open">Карта на HUD</string>
     <string name="settings_hud_map_open_off">Выкл. (карта на приборке)</string>
     <string name="settings_hud_map_open_button">По кнопке</string>

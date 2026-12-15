@@ -33,7 +33,6 @@
     <string name="settings_external_controller_short">A Bluetooth keyboard or remote controls CarPlay like the car\'s knob.</string>
     <string name="settings_force_full_settings_short">The category sidebar in Settings on a landscape screen.</string>
     <string name="settings_fps_counter_short">Shows the frame rate and decode time in a corner of CarPlay.</string>
-    <string name="settings_hud_map_mode_short">The SRC key opens the map on the HUD, not the cluster. From the next connection.</string>
     <string name="settings_hud_map_open_short">Off: SRC opens the map on the cluster. The rest: a small window on the HUD.</string>
     <string name="settings_interface_size_short">The size of DiPlay\'s text and controls. CarPlay does not change.</string>
     <string name="settings_turn_hints_short">CarPlay turns on the dashboard and HUD. Auto gives way to Yandex Navigator.</string>

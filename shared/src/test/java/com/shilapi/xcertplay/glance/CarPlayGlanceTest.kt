@@ -73,6 +73,26 @@ class CarPlayGlanceTest {
         assertFalse(CarPlayGlance.routeGuided())
     }
 
+    // A navigator that went away without ending its route stops counting after 30 minutes without a route state.
+    @Test
+    fun aRouteStateLeftOverStopsCounting() {
+        var now = 0L
+        CarPlayGlance.nanoTime = { now }
+        try {
+            CarPlayGlance.setConnected(true)
+            CarPlayGlance.onFrame(frame(0x5201) { u8(1, 1) })
+            now += 29 * 60 * 1_000_000_000L
+            assertTrue(CarPlayGlance.routeGuided())
+            now += 60 * 1_000_000_000L
+            assertFalse(CarPlayGlance.routeGuided())
+            CarPlayGlance.onFrame(frame(0x5201) { u8(1, 1) })
+            assertTrue(CarPlayGlance.routeGuided())
+        } finally {
+            CarPlayGlance.nanoTime = System::nanoTime
+            CarPlayGlance.setConnected(false)
+        }
+    }
+
     @Test
     fun routeEndAndSessionEnd() {
         CarPlayGlance.setConnected(true)

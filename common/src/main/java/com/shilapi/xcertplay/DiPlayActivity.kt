@@ -3059,11 +3059,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
-    /**
-     * A change of a setting promoted out of Experiments, as a plain session-log line: no `exp` prefix and no
-     * change time, since it is no experiment any more, but a report still shows when the driver switched it.
-     * [name] is its old experiment key, the name its run-time `exp` lines keep.
-     */
+    private fun hudOpenChoice(card: LinearLayout, reason: String? = null) {
+        val opens = GeelyClusterMap.HudOpen.entries
+        sideBySide(card, { column ->
+            choice(column, getString(R.string.settings_hud_map_open), opens.map { getString(hudOpenLabel(it)) },
+                opens.indexOf(GeelyClusterMap.hudOpen(this)), nextConnection = false) { saveHudOpen(opens[it], reason) }
+            column.addView(detailedNote(getString(R.string.settings_hud_map_open_short),
+                getString(R.string.settings_hud_map_open_description), 14))
+        })
+    }
+
     private fun hudOpenLabel(open: GeelyClusterMap.HudOpen): Int = when (open) {
         GeelyClusterMap.HudOpen.OFF -> R.string.settings_hud_map_open_off
         GeelyClusterMap.HudOpen.BUTTON -> R.string.settings_hud_map_open_button
@@ -3072,19 +3077,25 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     /** Off and the HUD differ in the stream, which a session may switch live; when it opens applies at once. */
-    private fun saveHudOpen(open: GeelyClusterMap.HudOpen) {
+    private fun saveHudOpen(open: GeelyClusterMap.HudOpen, reason: String? = null) {
         val old = GeelyClusterMap.hudOpen(this)
         if (open == old) return
-        SessionLogLines.append(applicationContext, "Setting hud_open: ${old.name.lowercase()} → ${open.name.lowercase()}")
+        SessionLogLines.append(applicationContext, "Setting hud_open: ${old.name.lowercase()} → ${open.name.lowercase()}" +
+            (reason?.let { " ($it)" } ?: ""))
         val hud = open != GeelyClusterMap.HudOpen.OFF
         GeelyClusterMap.saveHudOpen(this, open)
         if (hud != (old != GeelyClusterMap.HudOpen.OFF)) {
-            logSettingChange(ExperimentKeys.HUD_MAP, hud)
+            logSettingChange(ExperimentKeys.HUD_MAP, hud, reason)
             if (!GeelyClusterMap.switchHudLive(hud)) markReconnectNeeded()
         }
         render()
     }
 
+    /**
+     * A change of a setting promoted out of Experiments, as a plain session-log line: no `exp` prefix and no
+     * change time, since it is no experiment any more, but a report still shows when the driver switched it.
+     * [name] is its old experiment key, the name its run-time `exp` lines keep.
+     */
     private fun logSettingChange(name: String, on: Boolean, reason: String? = null) {
         val change = if (on) "off → on" else "on → off"
         SessionLogLines.append(applicationContext, "Setting $name: $change" + (reason?.let { " ($it)" } ?: ""))
@@ -3437,13 +3448,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 matchButton(0, 60))
             card.addView(space(12))
             // Where and when the map opens, one choice (2026-12-15): it was two switches that read as one setting.
-            val opens = GeelyClusterMap.HudOpen.entries
-            sideBySide(card, { column ->
-                choice(column, getString(R.string.settings_hud_map_open), opens.map { getString(hudOpenLabel(it)) },
-                    opens.indexOf(GeelyClusterMap.hudOpen(this)), nextConnection = false) { saveHudOpen(opens[it]) }
-                column.addView(detailedNote(getString(R.string.settings_hud_map_open_short),
-                    getString(R.string.settings_hud_map_open_description), 14))
-            })
+            hudOpenChoice(card)
             if (GeelyClusterMap.hudMode(this)) hudWindowControls(card)
         }
         // Without it the map window does not open at all, and only the log says why.
@@ -5128,13 +5133,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     saveClusterMap(it, reason = "setup guide")
                 }
                 // The HUD takes the dashboard map's window: without that map on it would do nothing.
-                SetupGuide.Feature.GEELY_HUD_MAP -> if (AirPlayPersistence.loadClusterMapEnabled(this)) toggle(card,
-                    getString(R.string.settings_hud_map_mode),
-                    getString(R.string.settings_hud_map_mode_short), GeelyClusterMap.hudMode(this),
-                    details = getString(R.string.settings_hud_map_mode_description)) {
-                    logSettingChange(ExperimentKeys.HUD_MAP, it, reason = "setup guide")
-                    GeelyClusterMap.saveHudMode(this, it)
-                    if (!GeelyClusterMap.switchHudLive(it)) markReconnectNeeded()
+                // The same choice as in Navigation, so the guide and Settings name it alike.
+                SetupGuide.Feature.GEELY_HUD_MAP -> if (AirPlayPersistence.loadClusterMapEnabled(this)) {
+                    hudOpenChoice(card, reason = "setup guide")
                 }
             }
             if (card.childCount > before) card.addView(setupBadges(entry))

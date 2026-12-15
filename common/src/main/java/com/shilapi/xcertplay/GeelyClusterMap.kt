@@ -153,6 +153,8 @@ internal object GeelyClusterMap {
     /** HUD mode only: the window opens with the session and stays until SRC closes it or the session ends. */
     @Volatile private var hudAlways = false
     private var hudRouteSeen = false // main thread: the route that auto already acted on
+    private var hudAutoOpened = false // main thread: the open map was opened by the route or "Always", not by SRC
+    private var reopenHudAuto = false // main thread: [hudAutoOpened] of the map a reconnect closed
     private var hudRetryAt = 0L // main thread, elapsedRealtime before which the HUD window is not opened again
     private var context: Context? = null // main thread
     private var connected = false // main thread
@@ -246,8 +248,14 @@ internal object GeelyClusterMap {
         if (open == HudOpen.OFF) return
         hudAuto = open == HudOpen.ROUTE
         hudAlways = open == HudOpen.ALWAYS
-        // By SRC only now: a map the route or the session opened closes; one SRC opened stays.
-        if (open == HudOpen.BUTTON) main.post { if (hudRouteSeen) { hudRouteSeen = false; hideRequested() } }
+        main.post {
+            when {
+                // By SRC only now: a map the route or the session opened closes; one SRC opened stays.
+                open == HudOpen.BUTTON -> { hudRouteSeen = false; if (hudAutoOpened) hideRequested() }
+                // An automatic choice applies at once: a map SRC closed under the old choice opens by the new one's rule.
+                !wanted -> hudRouteSeen = false
+            }
+        }
     }
 
     /** The HUD map window and the size of its stream, in display 2 pixels. */
@@ -389,22 +397,41 @@ internal object GeelyClusterMap {
                 // ending closes it, and nothing in between fights a press of the key.
                 // A route without turns counts too: Yandex Navigator sends none, and its map still belongs on the HUD.
                 // "Always" treats the whole session as one route: it opens once, and SRC closes it until the next one.
-                val routeActive = connected && (hudAlways ||
-                    CarPlayGlance.hudSnapshot().maneuverType != null || CarPlayGlance.routeGuided())
+                val routeActive = hudRouteActive(connected, hudAlways,
+                    CarPlayGlance.hudSnapshot().maneuverType != null, CarPlayGlance.routeGuided())
                 val now = SystemClock.elapsedRealtime()
-                if (routeActive && !hudRouteSeen && now >= hudRetryAt) {
-                    wanted = true
-                    if (show()) hudRouteSeen = true else {
-                        wanted = false
-                        hudRetryAt = now + HUD_RETRY_MILLIS
+                when (hudStep(routeActive, hudRouteSeen, now >= hudRetryAt)) {
+                    HudStep.OPEN -> {
+                        wanted = true
+                        // A window SRC already opened stays SRC's: Off or "By button" must not close it later.
+                        val wasOpen = root != null
+                        if (show()) { hudRouteSeen = true; if (!wasOpen) hudAutoOpened = true } else {
+                            wanted = false
+                            hudRetryAt = now + HUD_RETRY_MILLIS
+                        }
                     }
-                } else if (!routeActive && hudRouteSeen) {
-                    hudRouteSeen = false
-                    if (wanted) hideRequested()
+                    HudStep.CLOSE -> {
+                        hudRouteSeen = false
+                        if (wanted) hideRequested()
+                    }
+                    HudStep.NONE -> Unit
                 }
             }
             main.postDelayed(this, HUD_TICK_MILLIS)
         }
+    }
+
+    internal enum class HudStep { OPEN, CLOSE, NONE }
+
+    /** Whether the automatic HUD map has a reason to be open: "Always" for the whole session, a route otherwise. */
+    internal fun hudRouteActive(connected: Boolean, always: Boolean, turn: Boolean, guided: Boolean): Boolean =
+        connected && (always || turn || guided)
+
+    /** One tick of the automatic HUD map, edge-triggered on [routeActive] against the route already acted on. */
+    internal fun hudStep(routeActive: Boolean, seen: Boolean, retryDue: Boolean): HudStep = when {
+        routeActive && !seen && retryDue -> HudStep.OPEN
+        !routeActive && seen -> HudStep.CLOSE
+        else -> HudStep.NONE
     }
 
     private fun setHudMode(intent: Intent) {
@@ -479,6 +506,8 @@ internal object GeelyClusterMap {
     }
 
     private fun showRequested() {
+        // SRC on a map the route opened only tells MConfig+ it is open (below): the map stays the route's.
+        if (root == null) hudAutoOpened = false
         val emulator = EmulatorCluster.active()
         // Without a session nothing latches the mode, so the emulator takes the saved one at each show.
         if (emulator && !connected && root == null) activeHud = context?.let { hudMode(it) } ?: false
@@ -508,6 +537,7 @@ internal object GeelyClusterMap {
     }
 
     private fun hideRequested() {
+        hudAutoOpened = false
         if (!wanted) return
         experimentEvent("hidden")
         wanted = false
@@ -579,10 +609,14 @@ internal object GeelyClusterMap {
         if (next) {
             activeHud = context?.let { hudMode(it) } ?: false
             mapEnabled = context?.let { AirPlayPersistence.loadClusterMapEnabled(it) } ?: false
+            // A restored backup writes these straight to the file: read them again, as the mode above.
+            context?.let { hudAuto = hudAuto(it); hudAlways = hudAlways(it) }
             return
         }
         val shown = wanted
         wanted = false
+        reopenHudAuto = shown && hudAutoOpened
+        hudAutoOpened = false
         reopenHudUntil = if (shown && activeHud) SystemClock.elapsedRealtime() + HUD_REOPEN_MILLIS else 0L
         close()
         if (shown && !activeHud) send(ACTION_END)
@@ -606,7 +640,10 @@ internal object GeelyClusterMap {
             return
         }
         wanted = true
-        if (show()) experimentDetail("HUD window opened again after the reconnect") else {
+        if (show()) {
+            hudAutoOpened = reopenHudAuto
+            experimentDetail("HUD window opened again after the reconnect")
+        } else {
             wanted = false
             control(false)
         }
@@ -657,14 +694,24 @@ internal object GeelyClusterMap {
     fun switchHudLive(on: Boolean): Boolean {
         if (!connected || !mapEnabled) return false
         if (activeHud == on) return true
-        val shown = wanted
-        if (shown) hideRequested()
+        // A map the route or the session opened belongs to the HUD: turning the HUD off closes it, SRC opens the cluster's.
+        val closed = wanted && hudAutoOpened && !on
+        val shown = wanted && !closed
+        if (wanted) hideRequested()
         activeHud = on
         reopenHudUntil = 0L
         hudRouteSeen = false
         Log.i(TAG, "HUD map mode ${if (on) "on" else "off"} during the session; the map window ${
-            if (shown) "moves now" else "opens there next"}, a stream of its shape comes with the next connection")
-        experimentDetail("HUD ${if (on) "on" else "off"} during the session" + if (shown) ", map window moved" else "")
+            when {
+                shown -> "moves now"
+                closed -> "the route or Always opened closes"
+                else -> "opens there next"
+            }}, a stream of its shape comes with the next connection")
+        experimentDetail("HUD ${if (on) "on" else "off"} during the session" + when {
+            shown -> ", map window moved"
+            closed -> ", automatic HUD map closed"
+            else -> ""
+        })
         if (shown) showRequested()
         return true
     }
@@ -775,6 +822,7 @@ internal object GeelyClusterMap {
         if (!added) {
             // The window is gone: say so, so SRC opens it again and MConfig+ does not wait for a HIDE.
             wanted = false
+            hudAutoOpened = false
             control(false)
             close()
         }

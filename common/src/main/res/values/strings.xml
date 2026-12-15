@@ -112,7 +112,7 @@
     <string name="android_9_compatibility">Android 9 compatibility</string>
     <string name="app_permissions">App permissions</string>
     <string name="settings_app_permissions_all_granted">DiPlay already has every permission it asks for.</string>
-    <string name="settings_app_permissions_missing">Not allowed yet: %1$s. Allow them in the car\'s Settings app, or give DiPlay ADB access and press "Check ADB access".</string>
+    <string name="settings_app_permissions_missing">Not allowed yet: %1$s. Allow them in the car\'s Settings app, or try again.</string>
     <string name="settings_app_permission_location">location</string>
     <string name="settings_app_permission_microphone">microphone</string>
     <string name="settings_app_permission_nearby">nearby devices</string>
@@ -845,8 +845,6 @@
     <string name="settings_hud_window_height">Height</string>
     <string name="settings_hud_window_pixels">%1$d px</string>
     <string name="settings_hud_window_reset">Reset the HUD window</string>
-    <string name="settings_hud_map_mode">Map on the HUD instead of the cluster</string>
-    <string name="settings_hud_map_mode_description">The SRC key (MConfig+ action 38) opens the CarPlay map on the windshield HUD, in a small window, instead of the full-width map on the instrument cluster. Off by default: the map opens on the cluster. Applies at the next connection.</string>
     <string name="settings_hud_map_open">HUD map</string>
     <string name="settings_hud_map_open_off">Off (map on the cluster)</string>
     <string name="settings_hud_map_open_button">By button</string>

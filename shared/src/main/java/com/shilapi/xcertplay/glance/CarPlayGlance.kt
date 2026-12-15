@@ -48,6 +48,9 @@ object CarPlayGlance {
      * state without its turns (2026-12-15), so the turn list alone missed its routes.
      */
     private val navigation = RouteGuidanceNavigationState()
+    /** When the last route state came, so a navigator that went away without ending its route stops counting. */
+    private var navigationAtNs = 0L
+    internal var nanoTime: () -> Long = System::nanoTime
     private var connected = false
     private var last = Snapshot()
 
@@ -88,6 +91,7 @@ object CarPlayGlance {
             when (frame.messageId) {
                 HudRouteState.ROUTE_GUIDANCE_UPDATE, HudRouteState.ROUTE_GUIDANCE_MANEUVER_UPDATE -> {
                     runCatching { navigation.accept(frame.messageId, frame.payload) }
+                    if (frame.messageId == HudRouteState.ROUTE_GUIDANCE_UPDATE) navigationAtNs = nanoTime()
                     runCatching { route.accept(frame.messageId, frame.payload) }
                     runCatching { hudRoute.accept(frame.messageId, frame.payload) }
                 }
@@ -133,7 +137,9 @@ object CarPlayGlance {
     }
 
     /** True while CarPlay is connected and the iPhone reports a route, even one it sends no turns for. */
-    fun routeGuided(): Boolean = synchronized(this) { connected && navigation.active }
+    fun routeGuided(): Boolean = synchronized(this) {
+        connected && navigation.active && nanoTime() - navigationAtNs < HUD_STALE_ROUTE_NS
+    }
 
     /** Like [snapshot], with the guidance kept for a windshield HUD (see [hudRoute]). */
     fun hudSnapshot(): Snapshot = synchronized(this) { snapshotLocked(hudRoute.currentApple()) }
