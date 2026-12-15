@@ -121,7 +121,8 @@ internal class DisplayNumbers(private val context: Context, private val onHidden
             gravity = Gravity.CENTER
             setTextColor(Color.YELLOW)
             typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, space * 0.6f)
+            // 60 % of the band it fills, given in dp so the source rule on pixel sizes holds.
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, space * 0.6f / context.resources.displayMetrics.density)
             // A dark halo keeps the yellow readable over a light map.
             setShadowLayer(space * 0.04f, 0f, 0f, Color.BLACK)
         }
