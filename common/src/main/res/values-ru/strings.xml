@@ -848,7 +848,7 @@
     <string name="auto_grant_incomplete">Настройка проверила не все запрошенные разрешения. Посмотрите состояние каждого ниже: включите ADB по сети и повторите или настройте вручную. Уже выданные разрешения сохраняются.</string>
     <string name="settings_early_start_title">Ранний запуск</string>
     <string name="settings_early_start_short">DiPlay запускается сразу после загрузки магнитолы</string>
-    <string name="settings_early_start_description">Приложение с доступом к уведомлениям Android запускает раньше, чем рассылает обычный сигнал о загрузке магнитолы, поэтому CarPlay готов быстрее. Дайте DiPlay доступ к уведомлениям: он их не читает, а только запускается. Работает вместе с настройкой «%1$s».</string>
+    <string name="settings_early_start_description">Приложение с доступом к уведомлениям Android запускает раньше, чем рассылает обычный сигнал о загрузке магнитолы, поэтому CarPlay готов быстрее. Дайте DiPlay доступ к уведомлениям. Уведомления он не читает: доступ нужен, чтобы запускаться раньше и видеть, какой плеер играет. Так DiPlay ставит CarPlay на паузу, когда на магнитоле включили музыку или радио. Работает вместе с настройкой «%1$s».</string>
     <string name="settings_early_start_open_access">Дать доступ к уведомлениям</string>
     <string name="settings_early_start_adb">На этой магнитоле нет экрана доступа к уведомлениям. Дайте его через ADB: adb shell cmd notification allow_listener %1$s</string>
     <string name="settings_early_start_listener_label">DiPlay: ранний запуск</string>
@@ -887,7 +887,7 @@
     <string name="settings_mfi_use_built_in">Использовать встроенный сертификат</string>
     <string name="settings_attention_title">Требует внимания</string>
     <string name="settings_attention_car_gps">GPS автомобиля в CarPlay включён, но у DiPlay нет доступа к местоположению.</string>
-    <string name="settings_attention_early_start">Ранний запуск включён, но у DiPlay нет доступа к уведомлениям: он откроется позже.</string>
+    <string name="settings_attention_early_start">Ранний запуск включён, но у DiPlay нет доступа к уведомлениям: он откроется позже и не поставит CarPlay на паузу, когда на магнитоле включат музыку.</string>
     <string name="settings_attention_boot_start">«Открывать после запуска автомобиля» включено, но у DiPlay нет разрешения открываться самому.</string>
     <string name="settings_attention_allow">Разрешить</string>
     <string name="settings_attention_map_overlay">Карте на приборке или HUD нужно разрешение «Поверх других приложений»: без него окно карты не откроется.</string>
