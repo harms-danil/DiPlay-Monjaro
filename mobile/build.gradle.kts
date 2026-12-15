@@ -56,6 +56,18 @@ android {
         targetSdk = 37
         versionCode = forkVersionParts[0]!! * 1_000_000 + forkVersionParts[1]!! * 10_000 + buildNumber
         versionName = "$forkVersion.$buildNumber"
+        // Head units are ARM; x86 only runs in a PC emulator. The car build leaves it out (an ARM Mac's emulator is ARM too).
+        if (carPackage) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    packaging {
+        resources {
+            // BouncyCastle data DiPlay never reads: post-quantum Picnic tables (1.2 MB) and the messages of the
+            // X.509 certificate path reviewer. DiPlay uses its ChaCha20, Ed25519, X25519, HKDF and ASN.1 classes.
+            excludes += listOf(
+                "org/bouncycastle/pqc/**",
+                "org/bouncycastle/x509/CertPathReviewerMessages*.properties",
+            )
+        }
     }
     defaultConfig.manifestPlaceholders["diplayUpdateRepo"] = updateRepo
     defaultConfig.manifestPlaceholders["diplayUpstreamBase"] = upstreamBase
@@ -82,6 +94,13 @@ android {
             // The car build replaces DiPlay in the car, so it keeps DiPlay's name; the test build installs beside it.
             manifestPlaceholders["diplayDebugLabel"] = if (carPackage) "DiPlay" else "DiPlay HUD Test"
             versionNameSuffix = if (carPackage) "-geely" else "-hud-test"
+            // The car build ships through R8: it drops the unused parts of the libraries (the APK goes from about
+            // 24 MB to 10). DiPlay's own code stays whole, see r8-rules.pro. Proven in the car on 2026-12-15.
+            // DIPLAY_R8=0 builds without it, to tell an R8 fault from a code fault.
+            if (carPackage && providers.environmentVariable("DIPLAY_R8").orNull != "0") {
+                isMinifyEnabled = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "r8-rules.pro")
+            }
         }
         release {
             optimization {

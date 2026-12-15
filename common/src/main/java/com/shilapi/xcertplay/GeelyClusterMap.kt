@@ -140,7 +140,7 @@ internal object GeelyClusterMap {
     @Volatile private var available: Boolean? = null
     @Volatile private var checkedAt = 0L
     @Volatile private var wanted = false
-    /** The mode of the current session, fixed when it connects: the stream was asked for in that mode. */
+    /** The mode of the current session, set when it connects; Settings may switch it during it ([switchHudLive]). */
     @Volatile private var activeHud = false
     // main thread: the "CarPlay map on instrument cluster" setting, latched per session. Off, the host
     // requests no cluster stream, so SRC and the HUD route must not open a black window or flip the DIM.
@@ -218,6 +218,19 @@ internal object GeelyClusterMap {
     }
 
     /** The HUD map window and the size of its stream, in display 2 pixels. */
+    /**
+     * The HUD window size the current stream was asked for at the connection; null without a HUD stream.
+     * Only a window of another size needs a reconnect: a move, or a size put back, does not.
+     */
+    @Volatile var hudStreamWindow: Pair<Int, Int>? = null
+
+    /** Whether the saved HUD window needs a stream of another size than the one this session has. */
+    fun hudSizeNeedsReconnect(context: Context): Boolean {
+        val stream = hudStreamWindow ?: return false
+        val rect = hudRect(context)
+        return stream != (rect.width to rect.height)
+    }
+
     fun hudRect(context: Context): HudRect {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val d = HUD_DEFAULT
@@ -556,9 +569,10 @@ internal object GeelyClusterMap {
     }
 
     /**
-     * Settings moved or resized the HUD window: an open one follows at once. The stream keeps the shape it was
-     * asked for at the connection, so the picture is fitted into the new window without stretching; a
-     * stream of the new shape, and so a sharper picture, comes with the next connection.
+     * Settings moved or resized the HUD window: an open one follows at once. The stream keeps the size it was
+     * asked for at the connection and is stretched to the new window, so a wider or taller window shows at once
+     * (2026-12-15: a fitted picture only grew black bars when one side changed). A stream of the new shape, and
+     * so an undistorted, sharper picture, comes with the next connection.
      */
     fun applyHudRect() {
         main.post {
@@ -577,12 +591,38 @@ internal object GeelyClusterMap {
         }
     }
 
-    /** Fits the stream into the HUD window, keeping the stream's shape. Main thread. */
-    private fun fitHudTexture(view: TextureView, width: Int, height: Int) {
-        // The shape the stream was asked for, set from the controller's own display config: Settings may have
-        // resized the window between that request and the connection (2026-12-14 review).
+    /**
+     * A stream asked for this window's mode fills it, stretched to the shape the window has now. One asked for
+     * the other mode (the HUD switched on or off during the session) is fitted whole, its shape kept, until the
+     * next connection asks for the right one. Main thread.
+     */
+    private fun fitTexture(view: TextureView, width: Int, height: Int) {
+        if (activeHud == (hudStreamWindow != null)) {
+            view.setTransform(null)
+            return
+        }
         val (scaleX, scaleY) = hudFitScale(width, height, (MapMirrors.streamAspect * 1000).toInt(), 1000)
         view.setTransform(Matrix().apply { setScale(scaleX, scaleY, width / 2f, height / 2f) })
+    }
+
+    /**
+     * Settings switched the HUD map on or off during a session: an open map moves between the cluster and the
+     * HUD at once, on the stream this session already has. False when that cannot be: no session, or no map
+     * stream in it (the map was off at the connection), so the change waits for the next connection. Main thread.
+     */
+    fun switchHudLive(on: Boolean): Boolean {
+        if (!connected || !mapEnabled) return false
+        if (activeHud == on) return true
+        val shown = wanted
+        if (shown) hideRequested()
+        activeHud = on
+        reopenHudUntil = 0L
+        hudRouteSeen = false
+        Log.i(TAG, "HUD map mode ${if (on) "on" else "off"} during the session; the map window ${
+            if (shown) "moves now" else "opens there next"}, a stream of its shape comes with the next connection")
+        experimentDetail("HUD ${if (on) "on" else "off"} during the session" + if (shown) ", map window moved" else "")
+        if (shown) showRequested()
+        return true
     }
 
     /** Opens the window and answers MConfig+; false when it could not be opened. */
@@ -609,7 +649,7 @@ internal object GeelyClusterMap {
             if (activeHud) {
                 val rect = hudRect(app)
                 texture.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
-                    fitHudTexture(view as TextureView, right - left, bottom - top)
+                    fitTexture(view as TextureView, right - left, bottom - top)
                 }
                 // During a call two lines cover the small map: the name, then the state or time.
                 hudCall = HudCallPlate(displayContext, rect.height).also { frame.addView(it,
@@ -623,6 +663,9 @@ internal object GeelyClusterMap {
                 experimentEvent("applied: window ${rect.width}x${rect.height}")
                 announceHud()
                 return@runCatching
+            }
+            texture.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
+                fitTexture(view as TextureView, right - left, bottom - top)
             }
             val cardView = ClusterTurnCardView(displayContext).apply { visibility = View.GONE }
             frame.addView(cardView,

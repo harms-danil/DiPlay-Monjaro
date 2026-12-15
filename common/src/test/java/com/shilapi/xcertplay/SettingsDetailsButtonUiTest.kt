@@ -81,19 +81,15 @@ class SettingsDetailsButtonUiTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
     }
 
-    /** Overview's quick settings: opening after the car starts replaces location reporting. A screenshot for review. */
-    @Test fun overviewQuickSettingsShowOpeningAfterTheCarStarts() {
+    /** Overview with the side menu: five tiles, the HUD the fifth (2026-12-15). A screenshot for review. */
+    @Test fun overviewTilesShowTheHudAndNotLocationReporting() {
         val screen = Robolectric.buildActivity(DiPlayActivity::class.java,
             Intent(context, DiPlayActivity::class.java).putExtra("page", "settings")).setup().get().also { activity = it }
         layoutRoot(screen)
         val titles = descendants(screen.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-        assertTrue(screen.getString(R.string.open_after_the_car_starts) in titles)
+        assertTrue(titles.toString(), screen.getString(R.string.overview_tile_hud) in titles)
         assertFalse(screen.getString(R.string.report_location_to_iphone) in titles)
-        val row = descendants(screen.window.decorView).filterIsInstance<TextView>()
-            .first { it.text == screen.getString(R.string.open_after_the_car_starts) }
-        row.requestRectangleOnScreen(Rect(0, 0, row.width, row.height + 200), true)
-        layoutRoot(screen)
-        capture(screen.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), "overview-quick-settings")
+        capture(screen.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), "overview-tiles")
     }
 
     /** The home-screen icon sits on the Display page, with one short line and its details behind "i". */

@@ -1450,6 +1450,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 // At most display 2's size, smaller than the 1760x720 main stream this decoder already takes.
                 return streamAt(hudStreamFactor(view.factor, rect.width, rect.height)).also {
                     MapMirrors.streamAspect = it.widthPixels.toDouble() / it.heightPixels
+                    GeelyClusterMap.hudStreamWindow = rect.width to rect.height
                     appendLog("HUD map (Geely): requesting ${it.widthPixels}x${it.heightPixels} for a ${rect.width}x${rect.height} window, " +
                         "content=${view.content} marker=${view.markerX},${view.markerY} edge=${view.edge}% safeArea=${it.safeArea}")
                     experimentLog(ExperimentKeys.HUD_MAP, "applied: stream ${it.widthPixels}x${it.heightPixels} " +
@@ -1471,6 +1472,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             val effective = if (requestedScale > 100 && !largerCanvasSupport(requested).supported) streamAt(100) else requested
             return effective.also {
                 MapMirrors.streamAspect = it.widthPixels.toDouble() / it.heightPixels
+                GeelyClusterMap.hudStreamWindow = null
                 appendLog("Cluster map (Geely): requesting ${it.widthPixels}x${it.heightPixels} safeArea=${it.safeArea} url=${it.initialUrl}")
             }
         }
@@ -4216,6 +4218,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             .setMessage(text)
             .setPositiveButton(getString(R.string.close), null)
             .show()
+            .also { styleDetailsDialog(it, appNight) }
     }
 
     private fun afterTextChanged(onChanged: (String) -> Unit): TextWatcher =
@@ -6834,7 +6837,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             activeLog.reset(
                 "DiPlay log started " +
                     "${SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())} " +
-                    "pid=${Process.myPid()} path=${logFile.absolutePath}",
+                    "${AppBuild.describe(this)} pid=${Process.myPid()} path=${logFile.absolutePath}",
             )
         }
         sessionLog = activeLog

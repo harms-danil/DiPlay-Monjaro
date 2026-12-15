@@ -997,4 +997,13 @@
     <string name="settings_display_check_adb_unreachable">Head-unit ADB is on but does not answer. Only the displays apps can see.</string>
     <string name="settings_display_check_adb_unread">Head-unit ADB answered, but its display list could not be read. Only the displays apps can see.</string>
     <string name="settings_display_check_adb_pairing_only">Head-unit ADB offers only wireless pairing, which DiPlay cannot use. Only the displays apps can see.</string>
+    <string name="overview_tile_on">On</string>
+    <string name="overview_tile_off">Off</string>
+    <string name="overview_tile_hud">HUD</string>
+    <string name="update_bar_title">A new version is out: %1$s</string>
+    <string name="update_bar_now">Update now</string>
+    <string name="update_bar_later">Later</string>
+    <string name="overview_update_current">Version %1$s</string>
+    <string name="overview_update_available">Version %1$s · %2$s is out</string>
+    <string name="overview_report_title">Report for the developer</string>
 </resources>

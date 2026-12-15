@@ -3,6 +3,8 @@ package com.shilapi.xcertplay
 import android.content.Context
 import org.robolectric.RuntimeEnvironment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +23,29 @@ class GeelyHudWindowSettingsTest {
         assertEquals(HudRect(1920 - 240, 600, 240, 120), GeelyClusterMap.saveHudRect(context, HudRect(1900, 600, 240, 120)))
         assertEquals(GeelyClusterMap.HUD_DEFAULT, GeelyClusterMap.resetHudRect(context))
         assertEquals(GeelyClusterMap.HUD_DEFAULT, GeelyClusterMap.hudRect(context))
+    }
+
+    @Test fun onlyAnotherSizeThanTheStreamsWaitsForAReconnect() {
+        try {
+            GeelyClusterMap.hudStreamWindow = null
+            GeelyClusterMap.saveHudRect(context, HudRect(100, 600, 240, 120))
+            assertFalse("no HUD stream, nothing to reconnect", GeelyClusterMap.hudSizeNeedsReconnect(context))
+            GeelyClusterMap.hudStreamWindow = 240 to 120
+            GeelyClusterMap.saveHudRect(context, HudRect(400, 500, 240, 120))
+            assertFalse("a move applies at once", GeelyClusterMap.hudSizeNeedsReconnect(context))
+            GeelyClusterMap.saveHudRect(context, HudRect(400, 500, 248, 120))
+            assertTrue(GeelyClusterMap.hudSizeNeedsReconnect(context))
+            GeelyClusterMap.saveHudRect(context, HudRect(400, 500, 240, 120))
+            assertFalse("the size put back", GeelyClusterMap.hudSizeNeedsReconnect(context))
+        } finally {
+            GeelyClusterMap.hudStreamWindow = null
+            GeelyClusterMap.resetHudRect(context)
+        }
+    }
+
+    @Test fun withoutASessionTheHudSwitchWaitsForTheNextConnection() {
+        assertFalse(GeelyClusterMap.switchHudLive(true))
+        assertFalse(GeelyClusterMap.switchHudLive(false))
     }
 
     @Test fun aWindowSetInOtherStepsShowsTheClosestStep() {

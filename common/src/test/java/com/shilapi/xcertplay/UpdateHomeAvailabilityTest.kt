@@ -47,6 +47,36 @@ class UpdateHomeAvailabilityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun theUpdateBarOffersNowOrLaterAndLaterHidesItForThatRelease() {
+        val release = release()
+        UpdateAvailability.save(application, release)
+        val controller = Robolectric.buildActivity(DiPlayActivity::class.java).setup()
+        val activity = controller.get()
+        fun bar() = descendants(activity.window.decorView).singleOrNull { it.tag == "update_bar" }
+        val title = activity.getString(R.string.update_bar_title, release.tagName.removePrefix("v"))
+        assertTrue(descendants(bar()!!).filterIsInstance<TextView>().any { it.text == title })
+
+        descendants(bar()!!).filterIsInstance<TextView>()
+            .single { it.text == activity.getString(R.string.update_bar_later) }.performClick()
+        assertEquals(null, bar())
+        assertTrue(UpdateAvailability.postponed(application, release.tagName))
+        // The home page's own "update available" stays: the way to it after "Later".
+        assertTrue(descendants(activity.window.decorView).filterIsInstance<TextView>().any {
+            it.text == activity.getString(R.string.update_available_home)
+        })
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun updateNowOnTheBarOpensTheDownloadFlow() {
+        UpdateAvailability.save(application, release())
+        val controller = Robolectric.buildActivity(DiPlayActivity::class.java).setup()
+        val activity = controller.get()
+        descendants(activity.window.decorView).filterIsInstance<TextView>()
+            .first { it.text == activity.getString(R.string.update_bar_now) }.performClick()
+        assertEquals(SettingsCategory.ABOUT, ReflectionHelpers.getField<SettingsCategory>(activity, "settingsCategory"))
+        controller.pause().stop().destroy()
+    }
+
     @Config(sdk = [29], qualifiers = "en-w400dp-h900dp-port")
     @Test fun cachedUpdateKeepsAnArmLengthTargetInCompactHome() {
         val release = release()

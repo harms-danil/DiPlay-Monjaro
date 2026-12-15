@@ -951,4 +951,13 @@
     <string name="settings_display_check_adb_unreachable">ADB головного устройства включён, но не отвечает. Видны только дисплеи, которые видят приложения.</string>
     <string name="settings_display_check_adb_unread">ADB ответил, но список дисплеев прочитать не удалось. Видны только дисплеи, которые видят приложения.</string>
     <string name="settings_display_check_adb_pairing_only">ADB головного устройства предлагает только беспроводное сопряжение, а им DiPlay пользоваться не умеет. Видны только дисплеи, которые видят приложения.</string>
+    <string name="overview_tile_on">Вкл</string>
+    <string name="overview_tile_off">Выкл</string>
+    <string name="overview_tile_hud">HUD</string>
+    <string name="update_bar_title">Вышла новая версия: %1$s</string>
+    <string name="update_bar_now">Обновить сейчас</string>
+    <string name="update_bar_later">Отложить</string>
+    <string name="overview_update_current">Версия %1$s</string>
+    <string name="overview_update_available">Версия %1$s · вышла %2$s</string>
+    <string name="overview_report_title">Отчёт для разработчика</string>
 </resources>

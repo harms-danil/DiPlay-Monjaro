@@ -16,6 +16,7 @@ internal object UpdateAvailability {
     private const val LAST_RESULT_MILLIS = "last_result_millis"
     private const val LAST_INSTALL = "last_install"
     private const val LAST_INSTALL_MILLIS = "last_install_millis"
+    private const val POSTPONED_TAG = "postponed_tag"
 
     /** The background check runs every hour; a little less here, so a run that comes early is not skipped. */
     internal const val CHECK_INTERVAL_MILLIS = 55L * 60 * 1000
@@ -29,6 +30,14 @@ internal object UpdateAvailability {
     fun saveBackgroundChecksEnabled(context: Context, enabled: Boolean) {
         preferences(context).edit().putBoolean(BACKGROUND_CHECKS, enabled).apply()
     }
+
+    /** "Later" on the update bar: that release is not offered by the bar again; a newer one is. */
+    fun postpone(context: Context, tagName: String) {
+        preferences(context).edit().putString(POSTPONED_TAG, tagName).apply()
+    }
+
+    fun postponed(context: Context, tagName: String): Boolean =
+        preferences(context).getString(POSTPONED_TAG, null) == tagName
 
     fun available(context: Context, installedVersion: String): UpdateRelease? {
         val values = preferences(context)

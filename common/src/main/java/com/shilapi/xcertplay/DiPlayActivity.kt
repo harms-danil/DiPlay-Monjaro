@@ -623,6 +623,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         pausedForAdbSwitchChange = false
         if (initialLaunch) {
             initialLaunch = false
+            checkForUpdateOnLaunch()
             startCarHotspotOnLaunch()
             if (setupError == null && !CarPlayBackgroundSession.hasSession() &&
                 DiPlayPreferences.autoConnect(this) && requestedPage(intent) == null && page != "setup") {
@@ -782,6 +783,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 compact -> 8
                 else -> 24
             }))
+            if (page == "settings" || page == "home") updateBar()?.let {
+                content.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+            }
             if (page == "settings") content.addView(reconnectBar(), LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(SETTINGS_BLOCK_GAP_DP)
             })
@@ -1025,7 +1029,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 marginEnd = searchGap
             })
         }
+        addView(languageButton(), LinearLayout.LayoutParams(controlHeight, controlHeight).apply { marginEnd = searchGap })
         addView(appearanceButton(), LinearLayout.LayoutParams(controlHeight, controlHeight))
+    }
+
+    /** The app language, beside the day and night button: one tap from any settings page (2026-12-15 request). */
+    private fun languageButton(): ImageButton = iconButton(
+        icon = R.drawable.ic_dp_language,
+        description = "${getString(R.string.language_app_language)} · ${AppLocale.displayName(this, AppLocale.preference(this))}",
+    ) { AppLocale.showPicker(this) }.apply {
+        tag = LANGUAGE_BUTTON_TAG
     }
 
     private fun appearanceButton(): ImageButton = iconButton(
@@ -1215,6 +1228,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         setPadding(dp(32), dp(24), dp(32), 0)
         addView(header)
         addView(space(24))
+        updateBar()?.let { addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) }) }
         addView(reconnectBar(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
         val split = row().apply { gravity = Gravity.TOP }
         // The rail scrolls on its own only when the window is too short for every destination.
@@ -1231,7 +1245,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         addView(split, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
-    // Language is on Overview only: one more row would not fit the height of a Monjaro window.
+    // Language is the header's button: one more row would not fit the height of a Monjaro window.
     private fun settingsRail(): LinearLayout = column().apply {
         background = rounded(SURFACE, BORDER)
         setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -1356,7 +1370,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
+    /** Overview as a strip of state and tiles when the side menu is shown: one screen, no scrolling (2026-12-15). */
+    private var overviewTiles = false
+
     private fun settingsOverview(content: LinearLayout) {
+        overviewTiles = isExpandedSettingsLayout
+        if (overviewTiles) {
+            settingsOverviewTiles(content)
+            return
+        }
         settingsPageTitle(content, getString(R.string.settings_overview), getString(R.string.settings_overview_subtitle))
         val readiness = card().apply {
             setPadding(dp(20), dp(16), dp(20), dp(16))
@@ -1402,9 +1424,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             // The side menu lists every category; links here would only repeat it.
             content.addView(settingsSectionHeading(R.string.settings_quick_settings).apply { setPadding(0, dp(10), 0, dp(8)) })
             content.addView(quickSettingsCard(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-            // The only category the side menu leaves out (it would not fit the Monjaro window's height).
-            content.addView(settingsSummaryCard(SettingsCategory.LANGUAGE, getString(R.string.settings_language_summary)),
-                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
         } else {
             content.addView(settingsSectionHeading(R.string.settings_your_setup))
             destinations.forEach { item ->
@@ -1612,7 +1631,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (links == renderedPhoneLinks) return
         renderedPhoneLinks = links
         card.removeAllViews()
-        fun line(text: String, icon: Int, on: Boolean) = card.addView(label(text, 16, if (on) READY else MUTED).apply {
+        fun line(text: String, icon: Int, on: Boolean) = card.addView(label(text, if (overviewTiles) 14 else 16,
+            if (on) READY else MUTED).apply {
             val size = dp(20)
             compoundDrawablePadding = dp(SETTINGS_NOTE_GAP_DP)
             setCompoundDrawablesRelative(getDrawable(icon)?.mutate()?.apply {
@@ -1685,6 +1705,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             state == SettingsReadiness.CONNECTED -> READY
             else -> TEXT
         }
+        if (overviewTiles) {
+            readinessStrip(card, state, title, detail, tint)
+            return
+        }
         card.addView(label(title, 22, tint, true))
         if (state == SettingsReadiness.CONNECTED) {
             sessionSummaryView = label("", 16, TEXT).apply {
@@ -1711,6 +1735,256 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             // USB starts when the cable goes in: no button to press.
             SettingsReadiness.READY_USB -> Unit
         }
+    }
+
+    /** The readiness card as one line: state and detail on the start side, its action on the end side. */
+    private fun readinessStrip(card: LinearLayout, state: SettingsReadiness, title: String, detail: String, tint: Int) {
+        val texts = column()
+        texts.addView(label(title, 16, tint, true))
+        if (state == SettingsReadiness.CONNECTED) {
+            sessionSummaryView = label("", 13, TEXT).apply { tag = OVERVIEW_SESSION_SUMMARY_TAG }.also(texts::addView)
+            refreshSessionSummary()
+        }
+        texts.addView(label(detail, 13, MUTED).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        val action: Pair<Int, () -> Unit>? = when (state) {
+            SettingsReadiness.CHOOSE_IPHONE -> R.string.settings_choose_iphone_action to { choosePhone() }
+            SettingsReadiness.SETUP_ERROR, SettingsReadiness.HOTSPOT_SETUP ->
+                R.string.open_connection_setup to { openConnectionSetupFromSettings() }
+            SettingsReadiness.READY_WIRELESS -> R.string.connect_phone to { connect(true, reason = "settings status") }
+            SettingsReadiness.CONNECTED, SettingsReadiness.CONNECTING -> R.string.open_carplay to { openProjection() }
+            SettingsReadiness.READY_USB -> null
+        }
+        card.addView(row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            action?.let { (text, run) ->
+                addView(button(getString(text), true) { run() }.apply {
+                    setPadding(dp(SETTINGS_BLOCK_GAP_DP * 2), 0, dp(SETTINGS_BLOCK_GAP_DP * 2), 0)
+                }, LinearLayout.LayoutParams(-2, dp(SETTINGS_ACTION_ROW_HEIGHT_DP)).apply { marginStart = dp(16) })
+            }
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /**
+     * Overview with the side menu: the state in one strip, five tiles for what a driver changes between trips,
+     * the setup guide as a wide tile and the experiments as a strip. It fits the Monjaro window without scrolling.
+     */
+    private fun settingsOverviewTiles(content: LinearLayout) {
+        val gap = dp(12)
+        val status = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        val readiness = card().apply { setPadding(dp(20), dp(10), dp(16), dp(10)) }
+        readinessCard = readiness
+        renderedReadiness = null
+        val links = card().apply { setPadding(dp(20), dp(8), dp(20), dp(8)); gravity = Gravity.CENTER_VERTICAL }
+        phoneLinksCard = links
+        renderedPhoneLinks = null
+        status.addView(readiness, LinearLayout.LayoutParams(0, -1, 2f))
+        status.addView(links, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = gap })
+        refreshReadiness()
+        refreshPhoneLinks()
+        content.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+        val attention = card().apply { setPadding(dp(20), dp(10), dp(20), dp(10)) }
+        attentionCard = attention
+        renderedAttention = null
+        refreshAttention()
+        content.addView(attention, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+
+        val tiles = row()
+        fun add(tile: View) = tiles.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
+            if (tiles.childCount > 0) marginStart = gap
+        })
+        val on = getString(R.string.overview_tile_on)
+        val off = getString(R.string.overview_tile_off)
+        add(overviewSwitchTile(R.drawable.ic_dp_automation, getString(R.string.connect_when_diplay_opens),
+            DiPlayPreferences.autoConnect(this), on, off) { DiPlayPreferences.saveAutoConnect(this, it) })
+        // The same switch, persistence and ADB request as on the Connection page; refreshed with the other ADB switches.
+        add(overviewSwitchTile(R.drawable.ic_dp_car, getString(R.string.open_after_the_car_starts),
+            AirPlayPersistence.loadAutoStartOnBoot(this), on, off, created = { switch ->
+                switch.isEnabled = !adbSwitchChangePending
+                adbSwitches[R.string.open_after_the_car_starts] = switch to { AirPlayPersistence.loadAutoStartOnBoot(this) }
+            }) { enabled ->
+            if (updatingAdbSwitches || adbSwitchChangePending) return@overviewSwitchTile
+            val needsAdb = CarHotspotSettings.enabled(this) &&
+                AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL
+            if (enabled && needsAdb) requestAdbSwitchChange(listOf(CarHotspotSetup.Permission.BOOT_LAUNCH)) {
+                AirPlayPersistence.saveAutoStartOnBoot(this, true)
+            } else AirPlayPersistence.saveAutoStartOnBoot(this, enabled)
+        })
+        add(overviewSwitchTile(R.drawable.ic_dp_display, getString(R.string.full_screen),
+            AirPlayPersistence.loadHideTopBar(this) && AirPlayPersistence.loadHideBottomBar(this), on, off) { enabled ->
+            AirPlayPersistence.saveHideTopBar(this, enabled)
+            AirPlayPersistence.saveHideBottomBar(this, enabled)
+            applyFullscreenMode()
+        })
+        val modes = DefaultConnectionMode.entries
+        val modeNames = listOf(getString(R.string.default_connection_last_used),
+            getString(R.string.default_connection_wireless), getString(R.string.default_connection_usb))
+        add(overviewTile(R.drawable.ic_dp_connection, getString(R.string.default_connection_mode),
+            modeNames[modes.indexOf(DiPlayPreferences.defaultConnectionMode(this))]) { value ->
+            var pending = modes.indexOf(DiPlayPreferences.defaultConnectionMode(this))
+            appDialogBuilder().setTitle(getString(R.string.default_connection_mode))
+                .setSingleChoiceItems(modeNames.toTypedArray(), pending) { _, index -> pending = index }
+                .setPositiveButton(getString(R.string.save)) { _, _ ->
+                    DiPlayPreferences.saveDefaultConnectionMode(this, modes[pending])
+                    value(modeNames[pending])
+                }.setNegativeButton(getString(R.string.cancel), null).show()
+                .also { styleDetailsDialog(it, appNight) }
+        })
+        fun attenuation() = getString(R.string.settings_navigation_attenuation_value,
+            AirPlayPersistence.loadNavigationAudioAttenuationDb(this))
+        add(overviewTile(R.drawable.ic_dp_audio, getString(R.string.settings_navigation_attenuation), attenuation()) { value ->
+            val panel = column().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+            navigationAttenuationSlider(panel)
+            appDialogBuilder().setView(panel).setPositiveButton(getString(R.string.close), null)
+                .setOnDismissListener { value(attenuation()) }.show()
+                .also { styleDetailsDialog(it, appNight) }
+        })
+        // The HUD shows the dashboard map's window: on means both, and turning it on turns that map on too.
+        add(overviewSwitchTile(R.drawable.ic_dp_dashboard, getString(R.string.overview_tile_hud),
+            AirPlayPersistence.loadClusterMapEnabled(this) && GeelyClusterMap.hudMode(this), on, off) { enabled ->
+            logSettingChange(ExperimentKeys.HUD_MAP, enabled)
+            GeelyClusterMap.saveHudMode(this, enabled)
+            // Without a map stream in this session (the map was off) the HUD waits for the next connection.
+            if (enabled && !AirPlayPersistence.loadClusterMapEnabled(this)) saveClusterMap(true, reason = "HUD tile")
+            else if (!GeelyClusterMap.switchHudLive(enabled)) markReconnectNeeded()
+        })
+        content.addView(tiles, LinearLayout.LayoutParams(-1, dp(OVERVIEW_TILE_HEIGHT_DP)).apply { bottomMargin = gap })
+
+        content.addView(setupGuideTile(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+        content.addView(experimentsOnCard(Experiments.enabled(this, carMake()).size),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+        // After a trip: is there a newer DiPlay, and the report for the developer.
+        content.addView(row().apply {
+            addView(updateStrip(), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(actionStrip(R.drawable.ic_dp_diagnostics, getString(R.string.overview_report_title),
+                getString(R.string.save)) { saveReportToDownloads() },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = gap })
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** A strip like the state's: an icon and a line on the start side, one button on the end side. */
+    private fun actionStrip(icon: Int, text: String, action: String?, onClick: () -> Unit): LinearLayout = card().apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(20), dp(8), dp(12), dp(8))
+        minimumHeight = dp(SETTINGS_ACTION_ROW_HEIGHT_DP + 16)
+        addView(ImageView(this@DiPlayActivity).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(ACCENT)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
+        addView(label(text, 14, TEXT, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        action?.let {
+            addView(button(it, false) { onClick() }.apply { setPadding(dp(20), 0, dp(20), 0) },
+                LinearLayout.LayoutParams(-2, dp(SETTINGS_ACTION_ROW_HEIGHT_DP)).apply { marginStart = dp(12) })
+        }
+    }
+
+    /** The installed version and what the last check found; the button checks, or opens the newer release. */
+    private fun updateStrip(): LinearLayout {
+        val current = GeelyUpdates.shownVersion(version())
+        val release = availableUpdate
+        return when {
+            release != null -> actionStrip(R.drawable.ic_dp_about,
+                getString(R.string.overview_update_available, current, release.tagName.removePrefix("v")),
+                getString(R.string.update_bar_now)) { openAvailableUpdate(release) }
+            updateStage == UpdateStage.CHECKING -> actionStrip(R.drawable.ic_dp_about,
+                getString(R.string.overview_update_current, current) + " · " + getString(R.string.update_checking), null) {}
+            else -> actionStrip(R.drawable.ic_dp_about,
+                getString(R.string.overview_update_current, current) + (updateMessage?.let { " · $it" } ?: ""),
+                getString(R.string.update_check)) { checkForUpdates() }
+        }
+    }
+
+    /** A tile: icon, a title of up to two lines and, at the bottom, its value and an optional [end] control. */
+    private fun overviewTileFrame(icon: Int, title: String, value: String, end: View?): Pair<LinearLayout, TextView> {
+        searchIndexSink?.add(title)
+        val valueView = label(value, 12, MUTED).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val tile = card().apply {
+            setPadding(dp(16), dp(14), dp(14), dp(12))
+            isClickable = true
+            isFocusable = true
+            foreground = android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(RIPPLE), null, null),
+                focusRing((layoutCornerRadius() * 1.35f / resources.displayMetrics.density).roundToInt())))
+            addView(ImageView(this@DiPlayActivity).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(ACCENT)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(1, 0, 1f))
+            addView(label(title, 14, TEXT, true).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(32)
+                addView(valueView, LinearLayout.LayoutParams(0, -2, 1f))
+                end?.let { addView(it, LinearLayout.LayoutParams(-2, -2)) }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+        return tile to valueView
+    }
+
+    /** A tile that opens a choice; [click] gets a setter for the value it shows, chevron kept. */
+    private fun overviewTile(icon: Int, title: String, value: String, click: ((String) -> Unit) -> Unit): LinearLayout {
+        val (tile, valueView) = overviewTileFrame(icon, title, "$value ›", null)
+        tile.contentDescription = title
+        tile.setOnClickListener { click { valueView.text = "$it ›" } }
+        return tile
+    }
+
+    /** A tile with a switch: a tap anywhere on it flips the switch, which saves as the full control does. */
+    private fun overviewSwitchTile(icon: Int, title: String, checked: Boolean, on: String, off: String,
+                                   created: (Switch) -> Unit = {}, save: (Boolean) -> Unit): LinearLayout {
+        val theme = SettingsTheme.card(palette)
+        val switch = Switch(this).apply {
+            isChecked = checked
+            contentDescription = title
+            SettingsWidgets.applyLargeSwitchStyle(this, theme.accent, theme.textSecondary, theme.accentTrack, theme.trackOff)
+        }
+        val (tile, valueView) = overviewTileFrame(icon, title, if (checked) on else off, switch)
+        switch.setOnCheckedChangeListener { _, value ->
+            valueView.text = if (value) on else off
+            save(value)
+        }
+        tile.setOnClickListener { if (switch.isEnabled) switch.toggle() }
+        created(switch)
+        return tile
+    }
+
+    /** The setup guide as a wide tile, larger than the others: the way back when something no longer works. */
+    private fun setupGuideTile(): LinearLayout = row().apply {
+        searchIndexSink?.add(getString(R.string.setup_guide))
+        background = rounded(RAIL_SELECTED, RAIL_SELECTED_BORDER)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(20), dp(14), dp(16), dp(14))
+        contentDescription = getString(R.string.setup_guide)
+        isClickable = true
+        setOnClickListener { openSetupGuide(fromSettings = true) }
+        addView(ImageView(this@DiPlayActivity).apply {
+            setImageResource(R.drawable.ic_dp_controls)
+            imageTintList = ColorStateList.valueOf(ACCENT)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(16) })
+        addView(column().apply {
+            addView(label(getString(R.string.setup_guide), 16, TEXT, true))
+            addView(label(getString(if (carMake() == CarMake.GEELY) R.string.setup_guide_description_geely
+                else R.string.setup_guide_description), 12, MUTED).apply { setPadding(0, dp(2), 0, 0) })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(button(getString(R.string.open), true) { openSetupGuide(fromSettings = true) }.apply {
+            setPadding(dp(SETTINGS_BLOCK_GAP_DP * 2), 0, dp(SETTINGS_BLOCK_GAP_DP * 2), 0)
+        }, LinearLayout.LayoutParams(-2, dp(SETTINGS_ACTION_ROW_HEIGHT_DP)).apply { marginStart = dp(16) })
     }
 
     private fun quickSettingsCard(): LinearLayout = card().also(::buildQuickSettings).also(::normalizeSpacing)
@@ -1807,7 +2081,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** Overview's note that [count] experiments are on; a tap opens their page. */
     private fun experimentsOnCard(count: Int): LinearLayout = card().apply {
-        val text = getString(R.string.settings_overview_experiments_on, count)
+        val text = if (count > 0) getString(R.string.settings_overview_experiments_on, count)
+            else getString(R.string.settings_experiments)
         setPadding(dp(24), dp(10), dp(24), dp(10))
         isClickable = true
         isFocusable = true
@@ -2991,7 +3266,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 GeelyClusterMap.hudMode(this), details = getString(R.string.settings_hud_map_mode_description)) {
                 logSettingChange(ExperimentKeys.HUD_MAP, it)
                 GeelyClusterMap.saveHudMode(this, it)
-                markReconnectNeeded()
+                if (!GeelyClusterMap.switchHudLive(it)) markReconnectNeeded()
                 render()
             }
             if (GeelyClusterMap.hudMode(this)) {
@@ -3536,6 +3811,48 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         page = "settings"
         settingsCategory = SettingsCategory.ABOUT
         render()
+    }
+
+    /**
+     * Each time DiPlay opens, as the background checks allow: a newer release shows the update bar on the home
+     * page and in Settings, unless "Later" was pressed for it (2026-12-15 request). Nothing downloads by itself.
+     */
+    private fun checkForUpdateOnLaunch() {
+        if (!GeelyUpdates.active || !UpdateAvailability.backgroundChecksEnabled(this)) return
+        Thread({
+            val outcome = runCatching { latestRelease() }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val release = outcome.getOrElse {
+                    Log.i("DiPlay-Update", "update check on opening failed", it)
+                    return@runOnUiThread
+                }
+                UpdateAvailability.recordAttempt(this, System.currentTimeMillis())
+                availableUpdate = release?.let { UpdateAvailability.save(this, it) }
+                if (release == null) UpdateAvailability.clear(this)
+                if (page == "home" || page == "settings") render()
+            }
+        }, "diplay-update-on-open").start()
+    }
+
+    /** "A new version is out": update now or later; later hides the bar until a newer release. Null without one. */
+    private fun updateBar(): View? {
+        val release = availableUpdate ?: return null
+        if (UpdateAvailability.postponed(this, release.tagName)) return null
+        return row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(RAIL_SELECTED, RAIL_SELECTED_BORDER)
+            setPadding(dp(20), dp(10), dp(12), dp(10))
+            tag = UPDATE_BAR_TAG
+            addView(label(getString(R.string.update_bar_title, release.tagName.removePrefix("v")), 16, TEXT, true),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            addView(button(getString(R.string.update_bar_later), false) {
+                UpdateAvailability.postpone(this@DiPlayActivity, release.tagName)
+                render()
+            }.apply { setPadding(dp(24), 0, dp(24), 0) }, LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
+            addView(button(getString(R.string.update_bar_now), true) { openAvailableUpdate(release) }
+                .apply { setPadding(dp(24), 0, dp(24), 0) }, LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
+        }
     }
 
     private fun scheduleBackgroundUpdateChecks() {
@@ -4606,7 +4923,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     details = getString(R.string.settings_hud_map_mode_description)) {
                     logSettingChange(ExperimentKeys.HUD_MAP, it, reason = "setup guide")
                     GeelyClusterMap.saveHudMode(this, it)
-                    markReconnectNeeded()
+                    if (!GeelyClusterMap.switchHudLive(it)) markReconnectNeeded()
                 }
             }
             if (card.childCount > before) card.addView(setupBadges(entry))
@@ -5632,7 +5949,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     /**
      * The HUD map window on display 2 (1920×1080): where it is and how large, in the steps the HUD shows.
      * An open window follows at once. The stream is sized from the window at the connection, so a new size
-     * fits the old picture until then and asks for a reconnect; a move does not.
+     * stretches the old picture until then and asks for a reconnect, only while it differs from that size.
      */
     private fun hudWindowControls(card: LinearLayout) {
         val rect = GeelyClusterMap.hudRect(this)
@@ -5646,7 +5963,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     GeelyClusterMap.saveHudRect(this, update(GeelyClusterMap.hudRect(this), value))
                     GeelyClusterMap.applyHudRect()
                 }
-                if (resizes) row.onCommit = { markReconnectNeeded() }
+                if (resizes) row.onCommit = { markReconnectIfHudResized() }
             })
         slider(R.string.settings_hud_window_x, HUD_POSITION_STEPS_X, rect.x, resizes = false) { r, v -> r.copy(x = v) }
         slider(R.string.settings_hud_window_y, HUD_POSITION_STEPS_Y, rect.y, resizes = false) { r, v -> r.copy(y = v) }
@@ -5655,7 +5972,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         card.addView(button(getString(R.string.settings_hud_window_reset), false) {
             GeelyClusterMap.resetHudRect(this)
             GeelyClusterMap.applyHudRect()
-            markReconnectNeeded()
+            markReconnectIfHudResized()
             render()
         }, matchButton(SETTINGS_NOTE_GAP_DP, 54))
     }
@@ -5724,6 +6041,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     // Saved without dropping CarPlay; the reconnect bar lets the driver choose when.
+    /** Only a HUD window of another size than this session's stream waits for a reconnect; a move applies now. */
+    private fun markReconnectIfHudResized() {
+        if (GeelyClusterMap.hudSizeNeedsReconnect(this)) markReconnectNeeded()
+    }
+
     private fun markReconnectNeeded() {
         CarPlayBackgroundSession.snapshot()?.controller?.let(PendingReconnect::mark)
         refreshReconnectBar()
@@ -6556,6 +6878,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         appendLine(LastConnectionProblem.report(appContext))
         appendLine("Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
         appendLine("Head unit: ${Build.MANUFACTURER} ${Build.MODEL}")
+        appendLine("Build: ${AppBuild.describe(appContext)}")
         appendLine("Connection: ${if (AirPlayPersistence.loadWirelessEnabled(appContext)) "wireless" else "USB"}")
         AirPlayPersistence.loadUsbChargingCurrent(appContext).let {
             appendLine("USB charging offer: ${it.key} (${it.milliAmps} mA)")
@@ -6946,10 +7269,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         render()
     }
 
-    private fun showDetails(title: String?, text: String) {
-        appDialogBuilder().apply { title?.let(::setTitle) }.setMessage(text)
-            .setPositiveButton(getString(R.string.close), null).show()
-    }
+    private fun showDetails(title: String?, text: String) = showDetailsDialog(title, text)
 
     /** A note cut to one line; [details] opens from its "i" button, as on a switch row. */
     private fun detailedNote(short: String, details: String, size: Int): LinearLayout = LinearLayout(this).apply {
@@ -7499,6 +7819,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val REPORT_HEAD_MAX_CHARS = 20_000
         private const val APPEARANCE_POLL_MILLIS = 2_000L
         private const val APPEARANCE_BUTTON_TAG = "app_appearance_button"
+        private const val LANGUAGE_BUTTON_TAG = "app_language_button"
+        private const val OVERVIEW_TILE_HEIGHT_DP = 150
+        private const val UPDATE_BAR_TAG = "update_bar"
         private const val SETTINGS_SEARCH_BUTTON_TAG = "settings_search_button"
         private const val SETTINGS_HEADER_COMPACT_GAP_DP = 8
         private const val SETTINGS_HEADER_GAP_DP = 12

@@ -59,17 +59,11 @@ class HudFitScaleTest {
         assertEquals(1f to 1f, hudFitScale(192, 96, 768, 384))
     }
 
-    @Test fun aWiderWindowKeepsTheStreamShapeWithBlackAtTheSides() {
-        // 192x96 at the connection, then 248x96 in Settings: the map is not stretched.
-        val (x, y) = hudFitScale(248, 96, 768, 384)
-        assertEquals(192f / 248f, x, 0.001f)
-        assertEquals(1f, y, 0.001f)
-    }
-
-    @Test fun aTallerWindowKeepsTheStreamShapeWithBlackAboveAndBelow() {
-        val (x, y) = hudFitScale(192, 192, 768, 384)
+    @Test fun theClusterStreamInTheHudWindowKeepsItsShapeWithBlackAboveAndBelow() {
+        // The HUD switched on during a session: the 1920x720 cluster stream in a 192x96 window.
+        val (x, y) = hudFitScale(192, 96, 1920, 720)
         assertEquals(1f, x, 0.001f)
-        assertEquals(0.5f, y, 0.001f)
+        assertEquals((192f / 96f) / (1920f / 720f), y, 0.001f)
     }
 
     @Test fun anEmptySizeLeavesThePictureAsItIs() {

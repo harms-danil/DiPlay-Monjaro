@@ -957,18 +957,20 @@ class AdaptiveSettingsUiTest {
     }
 
     // Overview says how many experiments are on, only when some are, and its row opens their page.
-    @Test fun overviewCountsTheExperimentsThatAreOnAndOpensTheirPage() = verifyOverviewExperimentsRow()
+    @Test fun overviewCountsTheExperimentsThatAreOnAndOpensTheirPage() = verifyOverviewExperimentsRow(expanded = false)
 
     @Test
     @Config(qualifiers = "en-w1000dp-h700dp")
-    fun expandedOverviewCountsTheExperimentsThatAreOn() = verifyOverviewExperimentsRow()
+    fun expandedOverviewCountsTheExperimentsThatAreOn() = verifyOverviewExperimentsRow(expanded = true)
 
-    private fun verifyOverviewExperimentsRow() {
+    private fun verifyOverviewExperimentsRow(expanded: Boolean) {
         fun row(screen: DiPlayActivity) =
             descendants(screen.window.decorView).singleOrNull { it.tag == DiPlayActivity.OVERVIEW_EXPERIMENTS_ON_TAG }
         val none = openSettings()
         assertEquals(emptyList<Experiment>(), Experiments.enabled(none, CarMake.current(none)))
-        assertNull(row(none))
+        // The tiles keep the experiments' strip at the bottom; with none on it only names the page.
+        if (expanded) assertEquals(none.getString(R.string.settings_experiments), row(none)!!.contentDescription)
+        else assertNull(row(none))
         none.finish()
 
         AirPlayPersistence.saveCallEchoCancellation(context, true)
@@ -1379,7 +1381,7 @@ class AdaptiveSettingsUiTest {
                 descendants(it).filterIsInstance<ImageView>().count() == 1
         }
 
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_quick_settings) && isInside(it, categoryScroll) })
+        assertTrue(texts(screen).any { it.text == screen.getString(R.string.connect_when_diplay_opens) && isInside(it, categoryScroll) })
         assertFalse(isInside(railDestination, categoryScroll))
     }
 
@@ -1454,30 +1456,33 @@ class AdaptiveSettingsUiTest {
     private fun verifyLanguageAndAboutDestinations(expanded: Boolean) {
         val screen = openSettings()
         val categoryScroll = ReflectionHelpers.getField<ScrollView>(screen, "rootScroll")
-        val languageDestination = descendants(categoryScroll).single {
-            it.contentDescription == screen.getString(R.string.settings_open_category,
-                screen.getString(R.string.language_section_title))
+        // The header has the language button on every layout, beside day and night.
+        val header = descendants(screen.window.decorView).single { it.tag == "app_language_button" }
+        assertTrue(header.contentDescription.toString().startsWith(screen.getString(R.string.language_app_language)))
+        fun open(title: Int) {
+            descendants(screen.window.decorView).first {
+                it.contentDescription == screen.getString(R.string.settings_open_category, screen.getString(title))
+            }.performClick()
         }
-        assertTrue(isInside(languageDestination, categoryScroll))
-        // With the side menu, Overview links only to Language: the menu lists the rest.
-        if (!expanded) run {
+        if (expanded) {
+            // The side menu lists the rest; Overview no longer repeats Language below quick settings.
+            assertFalse(descendants(categoryScroll).any {
+                it.contentDescription == screen.getString(R.string.settings_open_category,
+                    screen.getString(R.string.language_section_title))
+            })
+        } else {
             val titles = descendants(categoryScroll).mapNotNull { it.contentDescription?.toString() }.toList()
             val vehicle = screen.getString(R.string.settings_open_category, screen.getString(R.string.settings_vehicle))
             val language = screen.getString(R.string.settings_open_category, screen.getString(R.string.language_section_title))
             val about = screen.getString(R.string.settings_open_category, screen.getString(R.string.about))
             assertEquals(titles.indexOf(vehicle) + 1, titles.indexOf(language))
             assertEquals(titles.indexOf(language) + 1, titles.indexOf(about))
+            assertFalse(texts(screen).any { it.text == screen.getString(R.string.language_app_language) })
+            open(R.string.language_section_title)
+            assertEquals(SettingsCategory.LANGUAGE, ReflectionHelpers.getField<SettingsCategory>(screen, "settingsCategory"))
+            assertTrue(texts(screen).any { it.text == screen.getString(R.string.language_hint) })
+            assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_language_summary) })
         }
-        fun open(title: Int) {
-            descendants(screen.window.decorView).first {
-                it.contentDescription == screen.getString(R.string.settings_open_category, screen.getString(title))
-            }.performClick()
-        }
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.language_app_language) })
-        open(R.string.language_section_title)
-        assertEquals(SettingsCategory.LANGUAGE, ReflectionHelpers.getField<SettingsCategory>(screen, "settingsCategory"))
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.language_hint) })
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_language_summary) })
         ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSettingsCategory",
             ReflectionHelpers.ClassParameter(SettingsCategory::class.java, SettingsCategory.OVERVIEW))
         open(R.string.about)

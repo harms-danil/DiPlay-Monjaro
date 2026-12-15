@@ -65,7 +65,8 @@ class OverviewPhoneLinksTest {
     @Test fun theSideMenuReplacesTheCategoryLinks() {
         val screen = open()
         val shown = texts(screen)
-        assertTrue(shown.toString(), screen.getString(R.string.settings_quick_settings) in shown)
+        // With the side menu Overview is tiles: the quick settings are there, without their heading.
+        assertTrue(shown.toString(), screen.getString(R.string.connect_when_diplay_opens) in shown)
         assertFalse(shown.toString(), screen.getString(R.string.settings_your_setup) in shown)
     }
 
