@@ -1,6 +1,8 @@
 package com.shilapi.xcertplay
 
 import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.view.WindowManager
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
@@ -21,6 +23,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowDisplayManager
+import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /** The display check lives on the Display page and shows each Monjaro screen after one press. */
 @RunWith(RobolectricTestRunner::class)
@@ -107,6 +113,42 @@ class DisplayCheckSettingsTest {
         waitFor(screen) { texts(screen).any { it.text.toString() == screen.getString(R.string.settings_display_check_run) && it.isEnabled } }
 
         assertEquals(1, calls.get())
+    }
+
+    @Test fun theCheckPutsNumbersOnTheDisplaysAndSaysWhereToLookForTheHud() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
+        CarMake.save(context, CarMake.GEELY)
+        val screen = openDisplaySettings()
+        screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS) }
+        var asked: DisplayCheck.Result? = null
+        screen.showDisplayNumbers = { result -> asked = result; listOf(2) }
+
+        texts(screen).single { it.text.toString() == screen.getString(R.string.settings_display_check_run) }.performClick()
+        waitFor(screen) { texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_numbers_shown, "2", 10)) } }
+
+        assertEquals(DisplayCheck.Adb.READ, asked?.adb)
+        assertTrue(texts(screen).any { it.text.contains(screen.getString(R.string.settings_display_check_numbers_hud, 2, 720)) })
+    }
+
+    @Test fun closingTheScreenTakesTheNumbersOffTheDisplays() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val id = ShadowDisplayManager.addDisplay("w1920dp-h720dp")
+        val controller = Robolectric.buildActivity(
+            DiPlayActivity::class.java,
+            Intent(context, DiPlayActivity::class.java).putExtra("page", "settings"),
+        ).setup()
+        val screen = controller.get()
+        val display = context.getSystemService(DisplayManager::class.java).getDisplay(id)
+        val windows = Shadow.extract<ShadowWindowManagerImpl>(
+            GeelyClusterMap.windowContext(context, display).getSystemService(WindowManager::class.java))
+        val before = windows.views.size
+
+        assertEquals(listOf(id), screen.showDisplayNumbers(DisplayCheck.Result(
+            listOf(DisplayCheck.Screen(id, "HDMI", 1920, 720, 160, visibleToApps = true)), DisplayCheck.Adb.OFF, geely = false)))
+        assertEquals(before + 1, windows.views.size)
+        controller.pause().stop().destroy()
+
+        assertEquals(before, windows.views.size)
     }
 
     private fun openDisplaySettings(): DiPlayActivity {

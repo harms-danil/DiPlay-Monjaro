@@ -158,6 +158,34 @@ class DisplayCheckTest {
         assertTrue(lines[7], "id=- 728x190" in lines[7] && "role=hud" in lines[7])
     }
 
+    @Test fun aRealMonjaroKx11GetsTheCentreAndTheClusterAndNoMadeUpRoles() {
+        // What 1.4.2 logged in a Monjaro KX11 (Android 9, head-unit ADB read) on 2026-12-15.
+        fun hdmi(id: Int, dpi: Int, hz: Float, height: Int = 720) =
+            DisplayCheck.Screen(id, "Экран HDMI", 1920, height, dpi, hz, "ON", "HDMI", visibleToApps = true)
+        val screens = listOf(
+            DisplayCheck.Screen(0, "Встроенный экран", 1920, 720, 160, 60f, "ON", "BUILT_IN", visibleToApps = true),
+            hdmi(1, 213, 60f),
+            hdmi(2, 320, 30f, height = 1080),
+            hdmi(3, 160, 60f),
+        )
+        val result = DisplayCheck.Result(screens, DisplayCheck.Adb.READ, geely = true)
+
+        assertEquals(listOf(0), result.withRole(DisplayCheck.Role.CENTER).map { it.id })
+        assertEquals(listOf(DisplayCheck.CLUSTER_DISPLAY_ID), result.withRole(DisplayCheck.Role.CLUSTER).map { it.id })
+        // The cluster has room for the HUD DiPlay draws below row 720.
+        assertTrue(result.withRole(DisplayCheck.Role.CLUSTER).single().height > DisplayCheck.HUD_TOP_ON_CLUSTER)
+        // Every extra display is called "HDMI", so nothing can be named the passenger screen or the HUD.
+        assertTrue(result.withRole(DisplayCheck.Role.PASSENGER).isEmpty())
+        assertTrue(result.withRole(DisplayCheck.Role.HUD).isEmpty())
+        assertEquals(listOf(
+            "Display check: adb=read make=geely displays=4",
+            "Display check 1/4: id=0 1920x720 160dpi 60Hz ON BUILT_IN apps role=center \"Встроенный экран\"",
+            "Display check 2/4: id=1 1920x720 213dpi 60Hz ON HDMI apps role=other",
+            "Display check 3/4: id=2 1920x1080 320dpi 30Hz ON HDMI apps role=cluster",
+            "Display check 4/4: id=3 1920x720 160dpi 60Hz ON HDMI apps role=other",
+        ), DisplayCheck.logLines(result))
+    }
+
     private companion object {
         /** `dumpsys display` from an Android 11 emulator with a second display, shortened. */
         val ANDROID_11 = """

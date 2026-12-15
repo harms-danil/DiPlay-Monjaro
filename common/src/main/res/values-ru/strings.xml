@@ -960,4 +960,6 @@
     <string name="overview_update_current">Версия %1$s</string>
     <string name="overview_update_available">Версия %1$s · вышла %2$s</string>
     <string name="overview_report_title">Отчёт для разработчика</string>
+    <string name="settings_display_check_numbers_shown">%2$d секунд каждый дополнительный дисплей показывает свой номер поверх картинки (дисплеи %1$s).</string>
+    <string name="settings_display_check_numbers_hud">Верх дисплея %1$d приборка показывает только в режиме карты (карта DiPlay на приборке или панель вроде mSpeed). Ниже строки %2$d написано «HUD %1$d»: если это видно в HUD, его картинка берётся оттуда.</string>
 </resources>
