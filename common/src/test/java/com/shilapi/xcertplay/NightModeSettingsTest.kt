@@ -217,8 +217,8 @@ class NightModeSettingsTest {
             assertEquals(activity.getString(id), expected, button(id).isShown)
         }
         assertEquals(expected, label(R.string.carplay_night_ambient_hint).isShown)
-        val nightHint = "${activity.getString(R.string.carplay_night_hint)} ${activity.getString(R.string.carplay_night_time_note)}"
-        assertTrue(nightHint, views(page).filterIsInstance<TextView>().single { it.text == nightHint }.isShown)
+        // 1.5.0: one short line under the mode; the full hint is behind its "i".
+        assertTrue(activity.getString(R.string.carplay_night_short), label(R.string.carplay_night_short).isShown)
         assertTrue(activity.getString(R.string.picture_adjustments), label(R.string.picture_adjustments).isShown)
     }
 

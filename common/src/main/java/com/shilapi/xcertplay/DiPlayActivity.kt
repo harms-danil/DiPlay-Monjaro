@@ -129,11 +129,11 @@ internal enum class SettingsSection {
     LAUNCHER_BUBBLE,
     DISPLAY_CHECK,
     PERMISSIONS_AND_HELP,
+    CONNECTION_REPAIR,
     LANGUAGE,
     EXPERIMENTS_CONNECTION,
     EXPERIMENTS_DISPLAY,
     EXPERIMENTS_AUDIO,
-    EXPERIMENTS_DASHBOARD,
     EXPERIMENTS_WHEEL,
 }
 
@@ -146,10 +146,12 @@ internal object SettingsInformationArchitecture {
             SettingsSection.CONNECTION_SETUP,
             SettingsSection.AUTOMATIC_CONNECTION,
             SettingsSection.WIRELESS_CONNECTION,
+            SettingsSection.CAR_BLUETOOTH,
             SettingsSection.USB_CONNECTION,
             SettingsSection.MFI_CERTIFICATE,
             SettingsSection.SYSTEM_HOTSPOT,
             SettingsSection.HEAD_UNIT_ADB,
+            SettingsSection.CONNECTION_REPAIR,
             SettingsSection.PERMISSIONS_AND_HELP,
         ),
         SettingsCategory.DISPLAY to setOf(
@@ -164,14 +166,12 @@ internal object SettingsInformationArchitecture {
             SettingsSection.CARPLAY_CONTROLS,
             SettingsSection.WHEEL_KEYS,
             SettingsSection.CAR_BUTTON,
-            SettingsSection.CAR_BLUETOOTH,
         ),
         SettingsCategory.DIAGNOSTICS to setOf(SettingsSection.DIAGNOSTICS),
         SettingsCategory.EXPERIMENTS to setOf(
             SettingsSection.EXPERIMENTS_CONNECTION,
             SettingsSection.EXPERIMENTS_DISPLAY,
             SettingsSection.EXPERIMENTS_AUDIO,
-            SettingsSection.EXPERIMENTS_DASHBOARD,
             SettingsSection.EXPERIMENTS_WHEEL,
         ),
     )
@@ -181,7 +181,6 @@ internal object SettingsInformationArchitecture {
         ExperimentGroup.CONNECTION to SettingsSection.EXPERIMENTS_CONNECTION,
         ExperimentGroup.DISPLAY to SettingsSection.EXPERIMENTS_DISPLAY,
         ExperimentGroup.AUDIO to SettingsSection.EXPERIMENTS_AUDIO,
-        ExperimentGroup.DASHBOARD to SettingsSection.EXPERIMENTS_DASHBOARD,
         ExperimentGroup.WHEEL to SettingsSection.EXPERIMENTS_WHEEL,
     )
 
@@ -296,6 +295,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var carButtonCard: LinearLayout? = null
     private var headUnitAdbAccess: LocalAdb.Access? = null
     private var wifiSingleChannelCheck: com.shilapi.xcertplay.network.WifiSingleChannel.Check? = null
+    /** The open "One Wi-Fi channel" dialog's content, rebuilt as a check or change finishes. */
+    private var wifiSingleChannelDialogBody: LinearLayout? = null
     /** Shared by every DiPlay window: see [WifiSingleChannelDefault.busy]. */
     private val wifiSingleChannelBusy: Boolean get() = WifiSingleChannelDefault.busy.get()
     private var headUnitAdbChecking = false
@@ -439,6 +440,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             android.util.Log.e("DiPlaySetup", "CarPlay authentication could not be loaded", it)
             getString(R.string.setup_error_auth)
         }
+        RetiredSettings.apply(this)
         pendingCarHotspotSetup = savedInstanceState?.getBoolean("pending_car_hotspot") ?: false
         settingsCategory = savedInstanceState?.getString("settings_category")
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
@@ -1620,14 +1622,22 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         card.visibility = if (card.childCount == 0) View.GONE else View.VISIBLE
     }
 
-    /** One line: a short state on the start side, the action for it as a compact button on the end side. */
+    /**
+     * One line: a short state on the start side, the action for it as a compact button on the end side.
+     * [title]: a bold name above [text], as a switch row has, for a row that is a setting of its own.
+     */
     private fun inlineActionRow(card: LinearLayout, text: String, color: Int, action: String,
-                                searchTitle: String? = null, onClick: () -> Unit) {
+                                searchTitle: String? = null, title: String? = null, onClick: () -> Unit) {
         searchTitle?.let { searchIndexSink?.add(it) }
+        title?.let { searchIndexSink?.add(it) }
         card.addView(row().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, dp(SETTINGS_NOTE_GAP_DP))
-            addView(label(text, 15, color), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(SETTINGS_BLOCK_GAP_DP) })
+            val textView = if (title == null) label(text, 15, color) else column().apply {
+                addView(label(title, 16, TEXT, true))
+                addView(label(text, 13, color).apply { setPadding(0, dp(4), 0, 0) })
+            }
+            addView(textView, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(SETTINGS_BLOCK_GAP_DP) })
             addView(button(action, false) { onClick() }.apply {
                 setPadding(dp(SETTINGS_BLOCK_GAP_DP), 0, dp(SETTINGS_BLOCK_GAP_DP), 0)
                 searchTitle?.let { contentDescription = it }
@@ -2032,6 +2042,22 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         ), connectionModes.indexOf(DiPlayPreferences.defaultConnectionMode(this)), nextConnection = false) {
             DiPlayPreferences.saveDefaultConnectionMode(this, connectionModes[it])
         }
+    }
+
+    /** The hints' volume as a row button: its slider opens in a dialog, as from the Overview tile. */
+    private fun navigationAttenuationButton(parent: LinearLayout) {
+        val title = getString(R.string.settings_navigation_attenuation)
+        fun summary() = getString(R.string.contrib_audio_home_choice_summary, title,
+            getString(R.string.settings_navigation_attenuation_value, AirPlayPersistence.loadNavigationAudioAttenuationDb(this)))
+        val control = button(summary(), false) {}
+        control.setOnClickListener {
+            val panel = column().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+            navigationAttenuationSlider(panel)
+            appDialogBuilder().setView(panel).setPositiveButton(getString(R.string.close), null)
+                .setOnDismissListener { control.text = summary() }.show()
+                .also { styleDetailsDialog(it, appNight) }
+        }
+        parent.addView(control, matchButton(0, 60))
     }
 
     /** How far music drops under guidance; applies to a running session at once. Audio page and quick settings. */
@@ -2505,9 +2531,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             exportButton = button(if (exportInProgress) getString(R.string.saving_report) else getString(R.string.save_diagnostic_report), false) {
                 saveReportToDownloads()
             }.apply { isEnabled = !exportInProgress }
-            card.addView(exportButton, matchButton(10, 60))
-            card.addView(button(getString(R.string.choose_save_location), false) { chooseReportDestination() }, matchButton(10, 60))
-            card.addView(button(getString(R.string.settings_report_on_phone), false) { openBackup(SettingsCategory.DIAGNOSTICS) }, matchButton(10, 60))
+            val reportButtons = listOf(exportButton!!,
+                button(getString(R.string.choose_save_location), false) { chooseReportDestination() },
+                button(getString(R.string.settings_report_on_phone), false) { openBackup(SettingsCategory.DIAGNOSTICS) })
+            // One row on a wide screen, so the page fits the head unit without scrolling (2026-12-15).
+            if (isExpandedSettingsLayout) card.addView(row().apply {
+                reportButtons.forEachIndexed { index, it ->
+                    addView(it, LinearLayout.LayoutParams(0, dp(60), 1f).apply { if (index > 0) marginStart = dp(CONTROL_GAP_DP) })
+                }
+            }, matchButton(10, 60))
+            else reportButtons.forEach { card.addView(it, matchButton(10, 60)) }
             val destination = getString(R.string.reports_save_to_downloads_diplay)
             card.addView(label(destination + getString(R.string.nothing_is_sent_automatically_protocol_payloads_and_creden), 14, MUTED).apply { setPadding(0, dp(12), 0, 0) })
             toggle(card, getString(R.string.settings_fps_counter), getString(R.string.settings_fps_counter_short),
@@ -2515,8 +2548,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 details = getString(R.string.settings_fps_counter_description)) { AirPlayPersistence.saveFpsCounter(this, it) }
             detailedLogControls(card)
         }
-        filteredSection(content, SettingsSection.AUTOMATIC_CONNECTION,
-            getString(R.string.automatic_connection), R.drawable.ic_dp_automation) { card ->
+        // Folded groups like wireless and USB (2026-12-15); the group header carries each card's title.
+        connectionGroup(content, ConnectionGroup.AUTOMATIC) { group ->
+        filteredSection(group, SettingsSection.AUTOMATIC_CONNECTION, "", null) { card ->
             // How to connect first, then the two switches for when.
             defaultConnectionModeChoice(card)
             toggle(card, getString(R.string.connect_when_diplay_opens), getString(R.string.settings_auto_connect_short),
@@ -2525,6 +2559,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
             openAfterCarStartsToggle(card, withEarlyStart = true)
             earlyStartControls(card)
+        }
+        }
+        connectionGroup(content, ConnectionGroup.REPAIR) { group ->
+            filteredSection(group, SettingsSection.CONNECTION_REPAIR, "", null, ::connectionRepairControls)
         }
         // Under the setup card and automatic connection: wireless first and open, USB folded.
         connectionGroup(content, ConnectionGroup.WIRELESS) { group ->
@@ -2550,6 +2588,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     searchTitle = getString(R.string.choose_iphone)) { choosePhone() }
                 if (withHotspot) systemHotspotSection(card)
             }
+            // In Connection since 1.5.0: it decides which link the iPhone's calls take while CarPlay runs.
+            filteredSection(group, SettingsSection.CAR_BLUETOOTH,
+                getString(R.string.settings_car_bluetooth), R.drawable.ic_dp_car, ::bluetoothSuspendControls)
         }
         connectionGroup(content, ConnectionGroup.USB) { group ->
             filteredSection(group, SettingsSection.USB_CONNECTION,
@@ -2609,8 +2650,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         filteredSection(content, SettingsSection.DISPLAY_AND_PERFORMANCE,
             getString(R.string.display_and_performance), R.drawable.ic_dp_display) { card ->
             val appearances = AppAppearance.entries
+            val nightModes = CarPlayNightMode.entries
+            val nightMode = AirPlayPersistence.loadCarPlayNightMode(this)
+            val ambientControls = column().apply {
+                visibility = if (nightMode == CarPlayNightMode.AMBIENT) View.VISIBLE else View.GONE
+            }
+            val scheduleControls = column().apply {
+                visibility = if (nightMode == CarPlayNightMode.SCHEDULE) View.VISIBLE else View.GONE
+            }
+            // DiPlay's look and CarPlay's day/night: one row on a wide screen (2026-12-15), their notes under it.
+            sideBySide(card, { column ->
             choice(
-                card,
+                column,
                 getString(R.string.settings_app_appearance),
                 listOf(
                     getString(R.string.settings_app_appearance_dark),
@@ -2624,18 +2675,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 rememberLaunchAppearance()
                 handler.post { checkForAppearanceChange() }
             }
-            card.addView(detailedNote(getString(R.string.settings_app_appearance_short),
+            column.addView(detailedNote(getString(R.string.settings_app_appearance_short),
                 getString(R.string.settings_app_appearance_description), 14))
-            val nightModes = CarPlayNightMode.entries
-            val nightMode = AirPlayPersistence.loadCarPlayNightMode(this)
-            val ambientControls = column().apply {
-                visibility = if (nightMode == CarPlayNightMode.AMBIENT) View.VISIBLE else View.GONE
-            }
-            val scheduleControls = column().apply {
-                visibility = if (nightMode == CarPlayNightMode.SCHEDULE) View.VISIBLE else View.GONE
-            }
+            }, { column ->
             choice(
-                card,
+                column,
                 getString(R.string.carplay_night_mode),
                 nightModeLabels(),
                 nightModes.indexOf(nightMode),
@@ -2647,9 +2691,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 handler.post(::checkForAppearanceChange)
             }
             val sentenceSeparator = if (resources.configuration.locales[0].language == "zh") "" else " "
-            card.addView(label(getString(R.string.carplay_night_hint) + sentenceSeparator +
-                getString(R.string.carplay_night_time_note), 14, MUTED).apply {
+            // One line under the row, the rest behind "i" (2026-12-15): it was three lines under a half-width button.
+            column.addView(detailedNote(getString(R.string.carplay_night_short), getString(R.string.carplay_night_hint) +
+                sentenceSeparator + getString(R.string.carplay_night_time_note), 14).apply {
                 setPadding(0, 0, 0, dp(18))
+            })
             })
             ambientControls.addView(label(getString(R.string.carplay_night_ambient_hint), 14, MUTED).apply {
                 setPadding(0, 0, 0, dp(18))
@@ -2669,15 +2715,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 OwnScreenStart.start(this, CarPlayScreen.intent(this)
                     .putExtra("picture_controls", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             }, matchButton(0, 56).apply { bottomMargin = dp(24) })
-            carPlaySizeControl(card)
-            resolutionSettingControl(
-                card, R.string.resolution, R.string.custom_resolution_hint,
-                CarPlayDisplayScale.MIN_PERCENT..CarPlayDisplayScale.MAX_PERCENT, 100,
-                R.string.custom_resolution_summary,
-                { AirPlayPersistence.loadDisplayScalePercent(this) }, nextConnection = true,
-                save = { AirPlayPersistence.saveDisplayScalePercent(this, it) },
-            )
-            frameRateControl(card)
+            // Size, resolution and frame rate: one row on a wide screen (2026-12-15), one note under all three. The
+            // iPhone takes all three only when a session starts; the reconnect bar offers to apply them at once.
+            sideBySide(card, ::carPlaySizeControl, { column ->
+                resolutionSettingControl(
+                    column, R.string.resolution, R.string.custom_resolution_hint,
+                    CarPlayDisplayScale.MIN_PERCENT..CarPlayDisplayScale.MAX_PERCENT, 100,
+                    R.string.custom_resolution_summary,
+                    { AirPlayPersistence.loadDisplayScalePercent(this) }, nextConnection = true,
+                    save = { AirPlayPersistence.saveDisplayScalePercent(this, it) },
+                )
+            }, { column ->
+                frameRateControl(column)
+                column.addView(detailedNote(getString(R.string.settings_picture_note),
+                    getString(R.string.settings_picture_note_details), 14))
+            }, joined = 3)
             // Safe at its default: on for ECARX head units, where the Monjaro decoded HEVC faster, off elsewhere.
             toggle(card, getString(R.string.efficient_video), getString(R.string.settings_hevc_short), AirPlayPersistence.loadHevcEnabled(this),
                 details = getString(R.string.settings_hevc_details)) {
@@ -2744,19 +2796,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         filteredSection(content, SettingsSection.CAR_BUTTON,
             getString(R.string.car_button_in_carplay), R.drawable.ic_dp_car) { card -> carButtonCard = card; carButtonControls(card) }
-        filteredSection(content, SettingsSection.CAR_BLUETOOTH,
-            getString(R.string.settings_car_bluetooth), R.drawable.ic_dp_car, ::bluetoothSuspendControls)
         filteredSection(content, SettingsSection.AUDIO_ROUTING,
             getString(R.string.audio_routing), R.drawable.ic_dp_audio) { card ->
-            mediaChannelControl(card)
-            navigationChannelControl(card)
-            navigationAttenuationSlider(card)
-            card.addView(detailedNote(getString(R.string.settings_navigation_attenuation_short),
-                getString(R.string.settings_navigation_attenuation_description), 14).apply {
-                setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0)
-            })
-            musicBufferChoice(card, wireless = true)
-            musicBufferChoice(card, wireless = false)
+            // The two streams and the hints' volume: one row on a wide screen (2026-12-15), notes under it.
+            sideBySide(card, ::mediaChannelControl, ::navigationChannelControl, { column: LinearLayout ->
+                if (isExpandedSettingsLayout) navigationAttenuationButton(column) else navigationAttenuationSlider(column)
+                column.addView(detailedNote(getString(R.string.settings_navigation_attenuation_short),
+                    getString(R.string.settings_navigation_attenuation_description), 14).apply {
+                    setPadding(0, if (isExpandedSettingsLayout) 0 else dp(SETTINGS_BLOCK_GAP_DP), 0, 0)
+                })
+            }, joined = 2) // The streams' note is about both streams: under both buttons.
+            // One row on a wide screen (2026-12-15).
+            sideBySide(card, { column -> musicBufferChoice(column, wireless = true) },
+                { column -> musicBufferChoice(column, wireless = false) })
             // On by default on a Geely head unit, off elsewhere (AirPlayPersistence); out of Experiments in 1.4.0.
             toggle(card, getString(R.string.main_buffered_audio), getString(R.string.settings_buffered_music_short),
                 AirPlayPersistence.loadMainBufferedAudio(this),
@@ -2839,8 +2891,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         filteredSection(content, SettingsSection.DISPLAY_CHECK,
             getString(R.string.settings_display_check), R.drawable.ic_dp_display) { card -> displayCheckControls(card) }
         experimentGroupSections(content)
-        filteredSection(content, SettingsSection.PERMISSIONS_AND_HELP,
-            getString(R.string.permissions_and_connection_help), R.drawable.ic_dp_permissions) { card ->
+        // Folded like the wireless and USB groups (2026-12-15): the group header carries the title.
+        connectionGroup(content, ConnectionGroup.HELP) { group ->
+        filteredSection(group, SettingsSection.PERMISSIONS_AND_HELP,
+            "", null) { card ->
             // One card with ADB: both are about what DiPlay may do on the head unit. One (i) explains all four buttons.
             val withAdb = settingsSectionFilter?.contains(SettingsSection.HEAD_UNIT_ADB) != false &&
                 SettingsSection.HEAD_UNIT_ADB !in SettingsInformationArchitecture.hiddenFor(carMake())
@@ -2860,6 +2914,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
             buttonGrid(card, actions, columns = if (isExpandedSettingsLayout) 2 else 1)
             if (withAdb) headUnitAdbFollowUp(card)
+        }
         }
         languageSettings(content)
     }
@@ -2958,7 +3013,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 ExperimentGroup.CONNECTION -> R.string.connection to R.drawable.ic_dp_connection
                 ExperimentGroup.DISPLAY -> R.string.settings_display to R.drawable.ic_dp_display
                 ExperimentGroup.AUDIO -> R.string.audio to R.drawable.ic_dp_audio
-                ExperimentGroup.DASHBOARD -> R.string.settings_experiments_group_dashboard to R.drawable.ic_dp_dashboard
                 ExperimentGroup.WHEEL -> R.string.settings_experiments_group_wheel to R.drawable.ic_dp_controls
             }
             filteredSection(content, SettingsInformationArchitecture.experimentSections.getValue(group), getString(title), icon) { card ->
@@ -2966,7 +3020,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     ExperimentGroup.CONNECTION -> connectionExperiments(card)
                     ExperimentGroup.DISPLAY -> displayExperiments(card)
                     ExperimentGroup.AUDIO -> audioExperiments(card)
-                    ExperimentGroup.DASHBOARD -> dashboardExperiments(card)
                     ExperimentGroup.WHEEL -> wheelExperiments(card)
                 }
             }
@@ -3024,17 +3077,44 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
             }
         }
-        if (!experimentHidden(ExperimentKeys.WIFI_SINGLE_CHANNEL)) {
-            experimentHeading(card, ExperimentKeys.WIFI_SINGLE_CHANNEL)
-            wifiSingleChannelControls(card)
-        }
-        // The button carries the title; a heading would repeat it.
-        searchIndexSink?.add(getString(R.string.boot_start_repair))
-        card.addView(detailedNote(getString(R.string.settings_boot_start_repair_short),
-            getString(R.string.boot_start_repair_desc), 14).apply {
-            setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, dp(6))
-        })
-        card.addView(button(getString(R.string.boot_start_repair), false) { repairBootStart() }, matchButton(6, 56))
+    }
+
+    /**
+     * Out of Experiments in 1.5.0: one Wi-Fi channel and the boot auto-start repair, two buttons in one row
+     * (the owner's choice, 2026-12-15). Each opens its own dialog; both are rare fixes, not everyday settings.
+     */
+    private fun connectionRepairControls(card: LinearLayout) {
+        val buttons = row().apply { layoutParams = matchButton(SETTINGS_NOTE_GAP_DP, SETTINGS_ACTION_ROW_HEIGHT_DP) }
+        buttons.addView(button(getString(R.string.settings_wifi_single_channel_button), false) { showWifiSingleChannelDialog() },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        buttons.addView(button(getString(R.string.settings_boot_start_repair_button), false) { showBootStartRepairDialog() },
+            LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(CONTROL_GAP_DP) })
+        card.addView(buttons)
+    }
+
+    private fun showBootStartRepairDialog() {
+        appDialogBuilder().setTitle(getString(R.string.boot_start_repair))
+            .setMessage(getString(R.string.settings_boot_start_repair_short) + "\n\n" + getString(R.string.boot_start_repair_desc))
+            .setPositiveButton(getString(R.string.settings_boot_start_repair_run)) { _, _ -> repairBootStart() }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show().also { styleDetailsDialog(it, palette == DiPlayPalette.DARK) }
+    }
+
+    private fun showWifiSingleChannelDialog() {
+        val body = column().apply { setPadding(dp(24), dp(8), dp(24), 0) }
+        wifiSingleChannelDialogBody = body
+        refreshWifiSingleChannelDialog()
+        appDialogBuilder().setTitle(getString(R.string.settings_wifi_single_channel_title))
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton(getString(R.string.close), null)
+            .setOnDismissListener { if (wifiSingleChannelDialogBody === body) wifiSingleChannelDialogBody = null }
+            .show().also { styleDetailsDialog(it, palette == DiPlayPalette.DARK) }
+    }
+
+    private fun refreshWifiSingleChannelDialog() {
+        val body = wifiSingleChannelDialogBody ?: return
+        body.removeAllViews()
+        wifiSingleChannelControls(body)
     }
 
     /**
@@ -3244,18 +3324,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         })
     }
 
-    /** The experiments that build on the dashboard map, so the page shows them only while it is on. */
-    private fun dashboardExperiments(card: LinearLayout) {
-        if (!AirPlayPersistence.loadClusterMapEnabled(this)) return
-        clusterMusicControls(card)
-        experimentToggle(card, ExperimentKeys.CALL_CARD, getString(R.string.settings_call_card_short),
-            details = getString(R.string.settings_call_card_description)) { CallCardSettings.setEnabled(this, it) }
-    }
-
     /**
      * Navigation → the CarPlay map on the dashboard (a second map for a centre-screen card where there is no
      * cluster display) and on the Geely HUD, with their own settings. Out of Experiments in 1.4.0; the two
-     * experiments that build on the map stay on that page ([dashboardExperiments]).
+     * music and call cards that built on it left in 1.5.0: the car shows both itself.
      */
     private fun dashboardMapSettings(card: LinearLayout) {
         // Only the Geely cluster, whose stream is the whole panel.
@@ -3428,8 +3500,26 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun about(content: LinearLayout) {
         settingsPageTitle(content, getString(R.string.about_diplay), getString(R.string.carplay_at_home_in_your_car))
-        section(content, getString(R.string.about_version, GeelyUpdates.shownVersion(version()))) { card ->
-            card.addView(label(getString(R.string.an_independent_carplay_receiver_for_android_head_units_wir), 17, TEXT))
+        // Wide screen: two columns, version and updates beside backup and open source, so the page fits the head
+        // unit without scrolling (2026-12-15). A narrow screen keeps one column.
+        val wide = isExpandedSettingsLayout
+        val left: LinearLayout
+        val right: LinearLayout
+        if (wide) {
+            left = column()
+            right = column()
+            content.addView(row().apply {
+                gravity = Gravity.TOP
+                addView(left, LinearLayout.LayoutParams(0, -1, 1f))
+                addView(right, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(SETTINGS_BLOCK_GAP_DP) })
+            })
+        } else {
+            left = content
+            right = content
+        }
+        section(left, getString(R.string.about_version, GeelyUpdates.shownVersion(version()))) { card ->
+            card.addView(label(getString(R.string.an_independent_carplay_receiver_for_android_head_units_wir),
+                if (wide) 15 else 17, TEXT))
             GeelyUpdates.upstreamBase?.let { base ->
                 card.addView(label(getString(R.string.about_based_on, base), 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
             }
@@ -3445,13 +3535,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 UpdateAvailability.backgroundChecksEnabled(this),
                 details = getString(R.string.settings_background_update_checks_description)) { UpdateAvailability.saveBackgroundChecksEnabled(this, it) }
         }
-        section(content, getString(R.string.backup_title)) { card ->
+        section(right, getString(R.string.backup_title)) { card ->
             card.addView(button(getString(R.string.backup_open), false) { openBackup() }, matchButton(0, 60))
             card.addView(detailedNote(getString(R.string.settings_backup_open_short),
                 getString(R.string.backup_open_description), 14).apply { setPadding(0, dp(10), 0, 0) })
         }
-        section(content, getString(R.string.made_possible_by_open_source)) { card ->
-            card.addView(label(getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay), 16, MUTED))
+        section(right, getString(R.string.made_possible_by_open_source)) { card ->
+            card.addView(label(getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay),
+                if (wide) 14 else 16, MUTED))
+        }
+        // Both columns end on one line: the version card and the last right card take the height left over.
+        if (wide) listOf(left.getChildAt(0), right.getChildAt(right.childCount - 1)).forEach { card ->
+            (card.layoutParams as LinearLayout.LayoutParams).apply { height = 0; weight = 1f; bottomMargin = 0 }
         }
     }
 
@@ -4105,7 +4200,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 })
             } else {
                 inlineActionRow(card, getString(R.string.settings_write_settings_missing_short), MUTED,
-                    getString(R.string.settings_write_settings_allow)) { openWriteSettingsAccess() }
+                    getString(R.string.settings_write_settings_allow),
+                    title = getString(R.string.settings_write_settings_title)) { openWriteSettingsAccess() }
             }
             // For a car that also joins the iPhone's hotspot for its own internet; both need the next connection.
             // On by default on a Geely/ECARX head unit, as CarPlayController.startHotspotCompanions reads them.
@@ -4247,7 +4343,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun applyWifiSingleChannelDefault() {
         // Only validated on the Monjaro: another make with the same Wi-Fi chip keeps its driver configuration.
         if (carMake() != CarMake.GEELY || !WifiSingleChannelDefault.pending(this) ||
-            experimentHidden(ExperimentKeys.WIFI_SINGLE_CHANNEL) || !WifiSingleChannelDefault.applies()) return
+            !WifiSingleChannelDefault.applies()) return
         if (!WifiSingleChannelDefault.busy.compareAndSet(false, true)) return
         val app = applicationContext
         Thread({
@@ -4260,6 +4356,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 val outcome = before.getOrNull() ?: return@runOnUiThread
                 wifiSingleChannelCheck = outcome.check
                 if (isFinishing || isDestroyed) return@runOnUiThread
+                refreshWifiSingleChannelDialog() // An open dialog leaves "working" for the result.
                 // No render here: it would drop the focus of a search the driver is typing. The next render shows it.
                 if (outcome.enabled) toast(getString(R.string.settings_wifi_single_channel_default_applied))
             }
@@ -4281,6 +4378,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     ) {
         if (!WifiSingleChannelDefault.busy.compareAndSet(false, true)) return
         render()
+        refreshWifiSingleChannelDialog()
         val app = applicationContext
         Thread({
             val key = ExperimentKeys.WIFI_SINGLE_CHANNEL
@@ -4302,6 +4400,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 if (result != null) wifiSingleChannelCheck = result
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (page == "settings") render()
+                refreshWifiSingleChannelDialog()
             }
         }, "diplay-wifi-single-channel").start()
     }
@@ -4516,7 +4615,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val app = applicationContext
         adbSwitchChangePending = true
         updateAdbSwitches()
-        if (page == "settings" && settingsCategory == SettingsCategory.VEHICLE) render()
+        if (page == "settings" && settingsCategory == SettingsCategory.CONNECTION) render()
         Thread({
             var access = LocalAdb.Access.UNREACHABLE
             val ready = runCatching {
@@ -4538,7 +4637,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 updateAdbSwitches()
                 toast(getString(message))
                 // Re-enable the vehicle controls disabled while this authorization was outstanding.
-                if (page == "settings" && settingsCategory == SettingsCategory.VEHICLE) render()
+                if (page == "settings" && settingsCategory == SettingsCategory.CONNECTION) render()
             }
         }, "diplay-adb-switch").start()
     }
@@ -5447,35 +5546,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         step == 0 -> getString(R.string.marker_centre_default)
         step < 0 -> "$negative ${-step * CarPlayClusterDisplay.MARKER_STEP_PERCENT} %"
         else -> "$positive ${step * CarPlayClusterDisplay.MARKER_STEP_PERCENT} %"
-    }
-
-    private fun clusterMusicControls(card: LinearLayout) {
-        experimentToggle(card, ExperimentKeys.CLUSTER_MUSIC, getString(R.string.settings_cluster_music_short),
-            ClusterMusicSettings.enabled(this), details = getString(R.string.settings_cluster_music_description)) {
-            ClusterMusicSettings.saveEnabled(this, it)
-            render()
-        }
-        if (!ClusterMusicSettings.enabled(this)) return
-        choice(card, getString(R.string.settings_cluster_music_mode), listOf(
-            getString(R.string.settings_cluster_music_temporary), getString(R.string.settings_cluster_music_permanent)),
-            if (ClusterMusicSettings.permanent(this)) 1 else 0, nextConnection = false) {
-            ClusterMusicSettings.savePermanent(this, it == 1)
-        }
-        listOf(
-            Triple("x", R.string.settings_cluster_music_horizontal, ClusterMusicSettings.x(this)),
-            Triple("y", R.string.settings_cluster_music_vertical, ClusterMusicSettings.y(this)),
-            Triple("size", R.string.settings_cluster_music_size, ClusterMusicSettings.size(this)),
-        ).forEach { (key, title, value) ->
-            card.addView(overlaySliderRow(getString(title),
-                (if (key == "size") 50..300 else 5..95).toList(), value) { "$it%" }.also {
-                it.onSave = { percent -> ClusterMusicSettings.save(this, key, percent) }
-                val head = it.getChildAt(0) as LinearLayout
-                val value = head.getChildAt(head.childCount - 1)
-                value.layoutParams = (value.layoutParams as LinearLayout.LayoutParams).apply {
-                    marginStart = dp(SETTINGS_BLOCK_GAP_DP)
-                }
-            })
-        }
     }
 
     /** A 1%-step slider row for overlay placement; every step saves, so the card moves live. */
@@ -6450,6 +6520,70 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         normalizeSpacing(card)
     }
 
+    /**
+     * Choice rows that each build a button (and maybe a note) side by side on the expanded layout: one column each,
+     * its note right under its button with one gap for all (2026-12-15). A narrow screen keeps them one under another.
+     * [joined]: the first blocks that share one column, their notes under all their buttons.
+     */
+    private fun sideBySide(card: LinearLayout, vararg builds: (LinearLayout) -> Unit, joined: Int = 1) {
+        if (!isExpandedSettingsLayout) {
+            builds.forEach { it(card) }
+            return
+        }
+        // Half the gap on each side of every button, so a joined column of N is exactly N plain columns wide.
+        val half = dp(CONTROL_GAP_DP) / 2
+        fun halves() = LinearLayout.LayoutParams(-1, -2).apply { marginStart = half; marginEnd = half }
+        val columns = row().apply { gravity = Gravity.TOP }
+        var shared: LinearLayout? = null
+        var hasNotes = false
+        var sharedButtons: LinearLayout? = null
+        builds.forEachIndexed { index, build ->
+            val scratch = column()
+            build(scratch)
+            val views = (0 until scratch.childCount).map { scratch.getChildAt(it) }.filter { it.tag != SPACER }
+            scratch.removeAllViews()
+            val target: LinearLayout
+            if (joined > 1 && index < joined) {
+                if (shared == null) {
+                    sharedButtons = row()
+                    shared = column().apply { addView(sharedButtons, LinearLayout.LayoutParams(-1, dp(60))) }
+                    columns.addView(shared, LinearLayout.LayoutParams(0, -2, joined.toFloat()))
+                }
+                sharedButtons!!.addView(views.first(), LinearLayout.LayoutParams(0, dp(60), 1f).apply {
+                    marginStart = half; marginEnd = half
+                })
+                target = shared!!
+            } else {
+                columns.addView(scratch, LinearLayout.LayoutParams(0, -2, 1f))
+                scratch.addView(views.first(), LinearLayout.LayoutParams(-1, dp(60)).apply {
+                    marginStart = half; marginEnd = half
+                })
+                target = scratch
+            }
+            views.drop(1).forEach { note ->
+                // Nearer its own button than the next control, so it reads as that button's note (2026-12-15).
+                note.setPadding(note.paddingLeft, dp(NOTE_AIR_DP), note.paddingRight, dp(NOTE_AIR_DP))
+                hasNotes = true
+                // A note with an "i" button: the button is taller than one text line and pushed the text down. Let it
+                // overhang the line instead, so every note sits the same gap under its button.
+                if (note is LinearLayout && note.childCount == 2) {
+                    val text = note.getChildAt(0)
+                    text.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                    (note.getChildAt(1).layoutParams as LinearLayout.LayoutParams).apply {
+                        val overhang = -((height - text.measuredHeight) / 2).coerceAtLeast(0)
+                        topMargin = overhang
+                        bottomMargin = overhang
+                    }
+                }
+                target.addView(note, halves())
+            }
+        }
+        card.addView(columns, LinearLayout.LayoutParams(-1, -2).apply {
+            // A note carries its own air below; a row of buttons alone keeps the usual block gap.
+            marginStart = -half; marginEnd = -half; bottomMargin = if (hasNotes) 0 else dp(SETTINGS_BLOCK_GAP_DP)
+        })
+    }
+
     private fun carPlaySizeControl(parent: LinearLayout) {
         val title = getString(R.string.carplay_size)
         fun summary(): String {
@@ -6477,9 +6611,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }.setNegativeButton(getString(R.string.cancel), null).show()
         }
         parent.addView(button, matchButton(0, 60)); parent.addView(space(12))
-        parent.addView(label(getString(R.string.changes_the_size_of_carplay_icons_and_text_applying_a_size), 14, MUTED).apply {
-            setPadding(0, 0, 0, dp(18))
-        })
     }
 
     // The CarPlay menu's slider also saves the steps between 30 and 60 fps. Such a rate is listed as it is, so the
@@ -6920,6 +7051,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         appendLine("Video settings: directVideoOutput=${AirPlayPersistence.loadDirectVideoOutput(appContext)} " +
             "lowLatencyDecoder=${AirPlayPersistence.loadLowLatencyDecoder(appContext)}")
         appendLine("Audio settings: bufferedMusic=${AirPlayPersistence.loadMainBufferedAudio(appContext)}")
+        // Out of Experiments in 1.5.0: the last result of each repair, as the Experiments block printed it.
+        appendLine("Connection repair: wifiSingleChannel=${ExperimentLog.lastAction(appContext, ExperimentKeys.WIFI_SINGLE_CHANNEL) ?: "none"} " +
+            "bootRepair=${ExperimentLog.lastAction(appContext, ExperimentKeys.BOOT_REPAIR) ?: "none"}")
         appendLine("Dashboard map settings: clusterMap=${AirPlayPersistence.loadClusterMapEnabled(appContext)} " +
             "hudMap=${GeelyClusterMap.hudMode(appContext)}")
         appendLine("CarPlay size: ${AirPlayPersistence.loadWidthPhysicalMm(appContext).let { mm -> "${com.shilapi.xcertplay.airplay.CarPlaySize.exact(mm)?.label ?: "Custom"}, $mm mm" }}")
@@ -7144,9 +7278,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
+    /** An empty [title]: no heading, for a card whose group header already names it. */
     private fun section(parent: LinearLayout, title: String, icon: Int? = null, build: (LinearLayout) -> Unit) {
-        searchIndexSink?.add(title)
         val card = card()
+        if (title.isNotEmpty()) sectionHeading(card, title, icon)
+        build(card)
+        if (page == "settings") normalizeSpacing(card)
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+    }
+
+    private fun sectionHeading(card: LinearLayout, title: String, icon: Int?) {
+        searchIndexSink?.add(title)
         val heading = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(16)) }
         if (icon != null) heading.addView(ImageView(this).apply {
             setImageResource(icon); imageTintList = ColorStateList.valueOf(ACCENT)
@@ -7156,9 +7298,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             centreGlyphs = icon != null && usesChineseGlyphAlignment(resources.configuration.locales[0].language, title)),
             LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(heading)
-        build(card)
-        if (page == "settings") normalizeSpacing(card)
-        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
     }
     private fun audioFocusControls(parent: LinearLayout) {
         val enabled = AirPlayPersistence.loadAudioFocusEnabled(this)
@@ -7186,14 +7325,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
 
-    /** The two folding groups of the Connection page; wireless starts open, USB folded. */
+    /** The folding groups of the Connection page; automatic and wireless start open, the rest folded. */
     private enum class ConnectionGroup(val title: Int, val summary: Int, val icon: Int) {
+        AUTOMATIC(R.string.automatic_connection, R.string.settings_connection_group_automatic_summary,
+            R.drawable.ic_dp_automation),
+        REPAIR(R.string.settings_connection_repair, R.string.settings_connection_repair_note, R.drawable.ic_dp_controls),
         WIRELESS(R.string.settings_connection_group_wireless, R.string.settings_connection_group_wireless_summary,
             R.drawable.ic_dp_connection),
         USB(R.string.settings_connection_group_usb, R.string.settings_connection_group_usb_summary, R.drawable.ic_dp_usb),
+        HELP(R.string.permissions_and_connection_help, R.string.settings_connection_group_help_summary,
+            R.drawable.ic_dp_permissions),
     }
 
-    private val expandedConnectionGroups = mutableSetOf(ConnectionGroup.WIRELESS)
+    private val expandedConnectionGroups = mutableSetOf(ConnectionGroup.AUTOMATIC, ConnectionGroup.WIRELESS)
 
     /**
      * A folding group of cards: a header row with a chevron, and the cards [build] adds under it. The header
@@ -7204,6 +7348,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val body = column().apply { tag = group }
         build(body)
         if (body.childCount == 0) return
+        // Open, the group is one card and each of its cards a pale blue plate inside it (variant П2, 2026-12-15).
+        val parts = (0 until body.childCount).map { body.getChildAt(it) }
+        parts.forEachIndexed { index, part ->
+            part.background = rounded(RAIL_SELECTED, RAIL_SELECTED_BORDER)
+            (part.layoutParams as? LinearLayout.LayoutParams)?.let {
+                it.topMargin = if (index > 0) dp(CONTROL_GAP_DP) else 0
+                it.bottomMargin = 0
+            }
+        }
+        val frame = column()
         val title = getString(group.title)
         searchIndexSink?.add(title)
         var expanded = group in expandedConnectionGroups
@@ -7216,7 +7370,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(CONTROL_HEIGHT_DP)
             setPadding(dp(SETTINGS_CARD_PADDING_DP), 0, dp(SETTINGS_CARD_PADDING_DP), 0)
-            background = rounded(SURFACE, BORDER)
             isClickable = true
             isFocusable = true
             contentDescription = title
@@ -7234,6 +7387,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         header.addView(chevron, LinearLayout.LayoutParams(dp(24), dp(24)))
         fun show() {
             body.visibility = if (expanded) View.VISIBLE else View.GONE
+            frame.background = if (expanded) rounded(SURFACE, BORDER) else null
+            header.background = if (expanded) null else rounded(SURFACE, BORDER)
             chevron.rotation = if (expanded) 90f else 0f
             androidx.core.view.ViewCompat.setStateDescription(header,
                 getString(if (expanded) R.string.settings_group_expanded else R.string.settings_group_collapsed))
@@ -7244,8 +7399,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             show()
         }
         show()
-        parent.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-        parent.addView(body)
+        frame.addView(header, LinearLayout.LayoutParams(-1, -2))
+        val inset = dp(CONTROL_GAP_DP)
+        frame.addView(body, LinearLayout.LayoutParams(-1, -2).apply {
+            marginStart = inset; marginEnd = inset; bottomMargin = inset
+        })
+        parent.addView(frame, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
     }
 
     /** The CH341 bridge that carries an MFi chip, as [CarPlayHostActivity] opens it. */
@@ -7867,6 +8026,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val NOTE_LINE_GAP_DP = 4
         private const val NOTE_ATTACH_GAP_DP = 6
         private const val SETTINGS_BLOCK_GAP_DP = 16
+        /** Above and below a note under a row of buttons. */
+        private const val NOTE_AIR_DP = 16
         /** HUD map window steps on display 2: fine enough for the windshield, coarse enough for a finger. */
         private val HUD_POSITION_STEPS_X = (0..1920 step 8).toList()
         private val HUD_POSITION_STEPS_Y = (0..1080 step 6).toList()

@@ -27,13 +27,13 @@ Ask which goal the driver has when they look for the setting. Use the first row 
 
 | Category | Put a setting here when it controls… | Examples |
 | --- | --- | --- |
-| Connection | how the iPhone connects and how DiPlay starts | connection setup, connect on open, start with the car and its early start, USB permissions, car hotspot automation, iPhone choice, MFi certificate (CH341), Android permissions |
+| Connection | how the iPhone connects and how DiPlay starts | connection setup, connect on open, start with the car, its early start and its repair, one Wi-Fi channel, car Bluetooth pause, USB permissions, car hotspot automation, iPhone choice, MFi certificate (CH341), Android permissions |
 | Display | how CarPlay and DiPlay look on the head-unit screen | day/night mode, picture, size, resolution, frame rate, dock, system bars, multi-window resolution, split screen, video while parked, HEVC video, direct video output, low-latency decoding, app icon on the home screen |
 | Audio | what the driver hears | media and navigation streams, music buffer, buffered music, audio focus, other iPhone sound as music |
 | Navigation | location and turn-by-turn guidance | location to iPhone, turn hints, dashboard map and HUD map (with their sizes, positions and centre-screen card) |
-| Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, joystick and map zoom), car button, car Bluetooth pause, gestures that conflict with the head unit |
+| Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, joystick and map zoom), car button, gestures that conflict with the head unit |
 | Diagnostics | troubleshooting evidence | diagnostic reports |
-| Experiments | every feature under test, and only those | music and call card on the cluster, car hotspot import, wheel navigation volume, MTK decoder tuning |
+| Experiments | every feature under test, and only those | car hotspot import, wheel navigation volume, MTK decoder tuning |
 | Overview | nothing new | see "Overview" below |
 
 There is no "Advanced" page: a rarely changed or firmware-specific setting that is not experimental goes to the category of its goal, with its risk in the "i" details.
@@ -63,6 +63,8 @@ A title carries the suffix if and only if the setting is on the Experiments page
 To promote a feature out of Experiments: remove the suffix in both languages, remove it from `Experiments.all`, and move its control to the category that fits.
 Its run-time lines keep their `exp <key>:` name, so old and new reports search alike; a switch writes a plain `Setting <key>: off → on` line instead of `ExperimentLog.toggled`, and the diagnostic report prints its value among the regular settings.
 Promoted in 1.4.0: the dashboard and HUD maps (Navigation), direct video output and low-latency decoding (Display), buffered music (Audio).
+Promoted in 1.5.0: one Wi-Fi channel and the boot auto-start repair (Connection).
+Removed in 1.5.0: the music and call cards on the cluster (the car's own skin and HUD show both); `RetiredSettings` turns them off once.
 `ExperimentsTest` and `AdaptiveSettingsUiTest.experimentalTitlesLiveOnlyOnTheExperimentsPage` fail when the suffix and the page disagree.
 The diagnostic report lists every experiment, on or off, with the time of its last change.
 

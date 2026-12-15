@@ -27,7 +27,6 @@
     <string name="settings_center_map_follows_dashboard_short">Карточка на главном экране повторяет карту приборки.</string>
     <string name="settings_cluster_map_short">Карта iPhone на приборной панели. Включается со следующего подключения.</string>
     <string name="settings_cluster_map_virtual_short">Вторая карта iPhone для карточки на центральном экране. Включается со следующего подключения.</string>
-    <string name="settings_cluster_music_short">Обложка песни поверх карты на приборке.</string>
     <string name="settings_direct_video_output_short">Картинка CarPlay в обход окна DiPlay, задержка меньше. Со следующего подключения.</string>
     <string name="settings_disable_media_key_audio_focus_short">Если кнопки громкости перестали работать. Со следующего подключения.</string>
     <string name="settings_ecarx_video_while_parked_short">Видео с iPhone на экране машины, пока включён P (iOS 27). Со следующего подключения.</string>

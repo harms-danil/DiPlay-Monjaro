@@ -10,7 +10,6 @@
     <string name="settings_experiments_turn_off_all">Выключить все</string>
     <string name="settings_experiments_turn_off_all_title">Выключить все эксперименты?</string>
     <string name="settings_experiments_turn_off_all_message">Будут выключены:\n%1$s\n\nИзменения, которым нужно новое подключение, применятся при переподключении CarPlay.</string>
-    <string name="settings_experiments_group_dashboard">Приборная панель</string>
     <string name="settings_experiments_group_wheel">Руль</string>
     <string name="settings_open_experiments">Открыть «Эксперименты»</string>
 </resources>

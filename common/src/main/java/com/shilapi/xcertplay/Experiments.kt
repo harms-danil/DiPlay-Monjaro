@@ -15,7 +15,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /** The groups of the Experiments page, in page order. */
-internal enum class ExperimentGroup { CONNECTION, DISPLAY, AUDIO, DASHBOARD, WHEEL }
+internal enum class ExperimentGroup { CONNECTION, DISPLAY, AUDIO, WHEEL }
 
 /**
  * An experimental feature. The Experiments page, its "Enabled" count, "Turn off all" and the diagnostic
@@ -48,8 +48,6 @@ internal object Experiments {
         return mtkDecoders.getOrPut(mime) { runCatching { MtkDecoderTuning.selectedDecoderName(mime) != null }.getOrDefault(false) }
     }
 
-    private fun clusterMap(context: Context) = AirPlayPersistence.loadClusterMapEnabled(context)
-
     private fun carHotspot(context: Context) =
         AirPlayPersistence.loadWirelessHotspotMode(context) == com.shilapi.xcertplay.orchestration.WirelessHotspotMode.MANUAL
 
@@ -63,9 +61,6 @@ internal object Experiments {
         switch(Key.HOTSPOT_IMPORT, R.string.settings_car_hotspot_config_title, ExperimentGroup.CONNECTION,
             CarHotspotSettings::configWrite, CarHotspotSettings::setConfigWrite,
             available = { carHotspot(it) && com.shilapi.xcertplay.network.CarHotspotConfigWrite.supported() }),
-        Experiment(Key.WIFI_SINGLE_CHANNEL, R.string.settings_wifi_single_channel_title, ExperimentGroup.CONNECTION,
-            state = null),
-        Experiment(Key.BOOT_REPAIR, R.string.boot_start_repair, ExperimentGroup.CONNECTION, state = null),
 
         switch(Key.SCREEN_GESTURES, R.string.settings_screen_gestures_title, ExperimentGroup.DISPLAY,
             ScreenGestureSettings::enabled, ScreenGestureSettings::setEnabled),
@@ -89,13 +84,6 @@ internal object Experiments {
             CarOutputSettings::phoneAudioRouteApps, CarOutputSettings::setPhoneAudioRouteApps),
         switch(Key.MEDIA_KEY_FOCUS_OFF, R.string.settings_disable_media_key_audio_focus, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadDisableMediaKeyAudioFocus, AirPlayPersistence::saveDisableMediaKeyAudioFocus),
-
-        // The dashboard map and the HUD map are settings since 1.4.0 (Navigation → Dashboard map); these two
-        // build on that map, so they are shown only while it is on.
-        switch(Key.CLUSTER_MUSIC, R.string.settings_cluster_music, ExperimentGroup.DASHBOARD,
-            ClusterMusicSettings::enabled, ClusterMusicSettings::saveEnabled, available = ::clusterMap),
-        switch(Key.CALL_CARD, R.string.settings_call_card_title, ExperimentGroup.DASHBOARD,
-            CallCardSettings::enabled, CallCardSettings::setEnabled, available = ::clusterMap),
 
         switch(Key.MCONFIG_COMMANDS, R.string.settings_mconfig_commands_title, ExperimentGroup.WHEEL,
             MConfigCommands::enabled, MConfigCommands::setEnabled),

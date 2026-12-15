@@ -663,8 +663,8 @@ class AdaptiveSettingsUiTest {
 
         assertEquals(SettingsCategory.DISPLAY, categoryOf(R.string.split_screen_areas))
         assertEquals(SettingsCategory.AUDIO, categoryOf(R.string.contrib_audio_home_toggle_audio_focus))
-        assertEquals(SettingsCategory.VEHICLE, categoryOf(R.string.bt_suspend_during_carplay))
-        assertEquals(SettingsCategory.VEHICLE, categoryOf(R.string.settings_car_bluetooth))
+        assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.bt_suspend_during_carplay))
+        assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.settings_car_bluetooth))
     }
 
     @Test fun aRowBeforeAButtonKeepsTheGap() {
@@ -831,14 +831,19 @@ class AdaptiveSettingsUiTest {
         // Experiments live on their own page and nowhere else.
         listOf(R.string.call_echo_cancellation,
             R.string.call_voice_filter, R.string.settings_disable_media_key_audio_focus, R.string.settings_navigation_wheel_volume,
-            R.string.settings_external_controller, R.string.boot_start_repair).forEach {
+            R.string.settings_external_controller).forEach {
             assertTrue(text(it), text(it) in experiments)
             listOf(display, audio, vehicle, navigation, connection).forEach { page -> assertFalse(text(it), text(it) in page) }
         }
+        // Out of Experiments in 1.5.0: both are buttons of Connection's repair card.
+        assertTrue(connection.toString(), text(R.string.settings_boot_start_repair_button) in connection)
+        assertTrue(connection.toString(), text(R.string.settings_wifi_single_channel_button) in connection)
+        assertFalse(text(R.string.boot_start_repair) in experiments)
+        assertFalse(text(R.string.settings_wifi_single_channel_title) in experiments)
         // Rarely changed but not experimental: on the page of the driver's goal, and only there. The video
         // settings, buffered music and the dashboard map left Experiments in 1.4.0.
         mapOf(R.string.split_screen_areas to display, R.string.contrib_audio_home_toggle_audio_focus to audio,
-            R.string.bt_suspend_during_carplay to vehicle,
+            R.string.bt_suspend_during_carplay to connection,
             R.string.settings_direct_video_output to display, R.string.settings_low_latency_decoder to display,
             R.string.main_buffered_audio to audio, R.string.carplay_map_on_instrument_cluster to navigation,
         ).forEach { (id, home) ->
@@ -887,15 +892,15 @@ class AdaptiveSettingsUiTest {
             assertTrue(navigation.toString(), mapRow >= 0 && navigation.indexOf(hud) in mapRow + 1..mapRow + 4)
             assertTrue(navigation.indexOf(screen.getString(R.string.settings_dashboard_map_card)) in 0 until mapRow)
             assertFalse(auto in navigation)
-            assertFalse("Cluster music stays an experiment", music in navigation)
+            assertFalse(music in navigation)
             SettingsCategory.entries.filter { it != SettingsCategory.NAVIGATION }.forEach {
                 val texts = page(it)
                 assertFalse(it.name, hud in texts)
                 assertFalse(it.name, map in texts)
             }
             assertFalse(Experiments.all.any { it.key == ExperimentKeys.HUD_MAP || it.key == ExperimentKeys.CLUSTER_MAP })
-            // The experiments that build on the map stay on their page while it is on.
-            assertTrue(music in page(SettingsCategory.EXPERIMENTS))
+            // The music and call cards left in 1.5.0 (the car shows both): on no page, map on or off.
+            SettingsCategory.entries.forEach { assertFalse(it.name, music in page(it)) }
 
             ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.NAVIGATION)
             ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
@@ -908,7 +913,7 @@ class AdaptiveSettingsUiTest {
             val log = java.io.File(context.filesDir, "logs/diplay.log").readText()
             assertTrue(log, log.contains("Setting hud_map: off → on"))
 
-            // Without the dashboard map the HUD has no window to take, and the map's experiments go too.
+            // Without the dashboard map the HUD has no window to take.
             AirPlayPersistence.saveClusterMapEnabled(context, false)
             assertFalse(hud in page(SettingsCategory.NAVIGATION))
             assertTrue(map in page(SettingsCategory.NAVIGATION))

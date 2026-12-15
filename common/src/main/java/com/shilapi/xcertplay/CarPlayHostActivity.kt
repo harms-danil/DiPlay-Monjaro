@@ -868,6 +868,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             CarPlayBackgroundSession.connectionStarted()
             AirPlayPersistence.saveWirelessEnabled(this, false)
         }
+        RetiredSettings.apply(this)
         if (runCatching { DiPlayBootstrap.ensure(this, AirPlayPersistence.loadMfiTarget(this)) }.isFailure) {
             OwnScreenStart.start(this, Intent(this, DiPlayActivity::class.java), ::appendLog)
             finish(); return

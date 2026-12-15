@@ -10,7 +10,6 @@
     <string name="settings_experiments_turn_off_all">Turn off all</string>
     <string name="settings_experiments_turn_off_all_title">Turn off all experiments?</string>
     <string name="settings_experiments_turn_off_all_message">These will be turned off:\n%1$s\n\nChanges that need a new connection apply when CarPlay reconnects.</string>
-    <string name="settings_experiments_group_dashboard">Dashboard</string>
     <string name="settings_experiments_group_wheel">Steering wheel</string>
     <string name="settings_open_experiments">Open Experiments</string>
 </resources>

@@ -60,7 +60,8 @@ object SettingsBackupCodec {
     // The driver's choices only. "ignore_off_report" records what one car's firmware reports, so it stays out.
     private val CAR_HOTSPOT_KEYS = setOf("auto_enable", "config_write")
     private val FILES = mapOf(
-        "xcertplay_airplay" to Policy.Allow(AIRPLAY_KEYS, AIRPLAY_PREFIXES),
+        // The music card left in 1.5.0 with no switch to turn it off: an old backup must not bring it back.
+        "xcertplay_airplay" to Policy.Allow(AIRPLAY_KEYS, AIRPLAY_PREFIXES, excludedPrefixes = listOf("cluster_music_")),
         "diplay" to Policy.Allow(DIPLAY_KEYS),
         // These readers call getInt and getBoolean, which throw on any other stored type. A key that is not stored yet
         // has no type to compare with, so the type is declared here.
@@ -79,8 +80,10 @@ object SettingsBackupCodec {
             val keys: Set<String>,
             val prefixes: List<String> = emptyList(),
             val types: Map<String, KeyType> = emptyMap(),
+            val excludedPrefixes: List<String> = emptyList(),
         ) : Policy {
-            override fun includes(key: String) = key in keys || prefixes.any(key::startsWith)
+            override fun includes(key: String) =
+                (key in keys || prefixes.any(key::startsWith)) && excludedPrefixes.none(key::startsWith)
             override fun typeOf(key: String) = types[key]
         }
     }

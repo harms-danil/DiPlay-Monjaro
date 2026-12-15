@@ -20,4 +20,5 @@
     <string name="carplay_night_hint">Сохраните и вернитесь в CarPlay.</string>
     <string name="carplay_night_ambient_hint">Используются порог и задержка ниже. Без датчика света используются настройки Android.</string>
     <string name="carplay_night_time_note">DiPlay передаёт iPhone только день или ночь, а выбор «Оформления» внутри CarPlay не меняет. Если там «Автоматически», iPhone решает по своему времени: днём списки и меню могут быть светлыми даже при «Всегда ночной», а ночью тёмными при «Всегда дневной». Если там «Всегда тёмное», CarPlay будет тёмным при любом выборе здесь.</string>
+    <string name="carplay_night_short">DiPlay передаёт iPhone только день или ночь.</string>
 </resources>

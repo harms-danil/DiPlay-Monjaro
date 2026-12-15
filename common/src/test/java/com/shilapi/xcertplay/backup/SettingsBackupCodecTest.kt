@@ -30,6 +30,25 @@ class SettingsBackupCodecTest {
     }
 
     @Test
+    fun theRetiredMusicCardNeitherLeavesNorComesBackWithABackup() {
+        prefs("xcertplay_airplay").edit().putBoolean("cluster_music_enabled", true)
+            .putBoolean("cluster_map_enabled", true).apply()
+        val airplay = JSONObject(String(SettingsBackupCodec.export(context, "1.5.0")))
+            .getJSONObject("settings").getJSONObject("xcertplay_airplay")
+        assertFalse(airplay.has("cluster_music_enabled"))
+        assertTrue(airplay.getBoolean("cluster_map_enabled"))
+
+        prefs("xcertplay_airplay").edit().putBoolean("cluster_music_enabled", false).apply()
+        val old = """
+            {"format": "diplay-settings", "version": 1, "settings": {
+              "xcertplay_airplay": {"cluster_music_enabled": true}
+            }}
+        """.trimIndent()
+        SettingsBackupCodec.import(context, old.toByteArray())
+        assertFalse(prefs("xcertplay_airplay").getBoolean("cluster_music_enabled", false))
+    }
+
+    @Test
     fun exportOmitsSensitiveAndNavigationKeys() {
         prefs("xcertplay_airplay").edit()
             .putInt("display_fps", 60)

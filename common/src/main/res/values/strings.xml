@@ -144,7 +144,6 @@
     <string name="carplay_session_ended_reconnecting">CarPlay session ended; reconnecting</string>
     <string name="carplay_settings">CarPlay settings</string>
     <string name="carplay_size">CarPlay size</string>
-    <string name="changes_the_size_of_carplay_icons_and_text_applying_a_size">Changes the size of CarPlay icons and text. A new size applies at the next connection.</string>
     <string name="channel_0_auto">Channel (0 = auto)</string>
     <string name="channel_is_not_valid_for_the_selected_band">Channel is not valid for the selected band</string>
     <string name="channel_must_be_0_or_1_196">Channel must be 0 or 1-196</string>
@@ -260,7 +259,7 @@
     <string name="on_your_iphone_open_settings_bluetooth_and_pair_with_the_c">On your iPhone, open Settings → Bluetooth and pair with the car. Then return to DiPlay and choose Connect phone.</string>
     <string name="open">Open</string>
     <string name="open_after_the_car_starts">Open after the car starts</string>
-    <string name="boot_start_repair">Boot auto-start · ADB repair (experimental)</string>
+    <string name="boot_start_repair">Boot auto-start · ADB repair</string>
     <string name="boot_start_repair_desc">Some firmwares block third-party boot receivers. This asks the head unit, over its own ADB link, to exempt DiPlay from background limits so the boot broadcast can reach it. One-time; re-run after a firmware update.</string>
     <string name="boot_start_repair_result">Boot auto-start repair:%1$s</string>
     <string name="boot_start_repair_running">Applying boot auto-start exemptions…</string>
@@ -371,7 +370,7 @@
     <string name="settings_display_summary">Appearance, full screen, resolution and frame rate</string>
     <string name="settings_audio_summary">Speaker routing and music buffering</string>
     <string name="settings_navigation_summary">The car’s GPS in CarPlay, the map on the dashboard and HUD, and supported guidance</string>
-    <string name="settings_vehicle_summary">Driving side, wheel keys, car button, car Bluetooth and CarPlay gestures</string>
+    <string name="settings_vehicle_summary">Driving side, wheel keys, car button and CarPlay gestures</string>
     <string name="settings_reconnect_pending">Applies at the next connection.</string>
     <string name="settings_reconnect_now">Reconnect now</string>
     <string name="settings_wheel_keys">Wheel keys</string>
@@ -760,14 +759,7 @@
     <string name="bluetooth_connections_not_real">This head unit’s Android Bluetooth reports a connection, but nothing reaches the iPhone: even a connection to a service that does not exist succeeds. Bluetooth here is handled by the maker’s own module, which apps cannot use, so wireless CarPlay cannot work on this head unit. Try a USB connection.</string>
     <string name="bluetooth_cannot_open_connections">This head unit’s Android Bluetooth cannot open connections for apps: its firmware leaves out the part that apps connect through. Calls and music over the car’s own Bluetooth are not affected, but wireless CarPlay cannot work on this head unit. Try a USB connection.</string>
     <string name="bluetooth_will_not_stay_on_hint">If Bluetooth will not stay on there, this head unit keeps Bluetooth for its own calls and music, and apps cannot use it. Wireless CarPlay cannot work in that case: use a USB cable.</string>
-    <string name="settings_cluster_music">Music on cluster (experimental)</string>
-    <string name="settings_cluster_music_description">Show a square album cover over the cluster map. Choose temporary (8 seconds) or permanent artwork; the title and artist always appear over the cover for 8 seconds when the song changes. Position and size apply immediately. Requires cluster projection and iPhone metadata.</string>
-    <string name="settings_cluster_music_mode">Album cover visibility</string>
-    <string name="settings_cluster_music_temporary">Temporary · 8 seconds</string>
-    <string name="settings_cluster_music_permanent">Permanent</string>
-    <string name="settings_cluster_music_horizontal">Music card · horizontal position</string>
-    <string name="settings_cluster_music_vertical">Music card · vertical position</string>
-    <string name="settings_cluster_music_size">Music card · size</string>
+    <string name="settings_cluster_music">Music on cluster</string>
     <string name="settings_cluster_music_unknown">Unknown artist</string>
     <string name="connection_help_reset_wifi">An old Wi-Fi Direct group may block this connection. Select Reset CarPlay Wi-Fi below, then connect again.</string>
     <string name="connection_help_bluetooth_unusable">This head unit cannot send Bluetooth data to the iPhone. Wireless CarPlay cannot work here. Use a USB data cable.</string>
@@ -873,7 +865,7 @@
     <string name="settings_hotspot_rejoin_wifi_description">Brings the car\'s Wi-Fi back to the iPhone after the hotspot starts. From the next connection.</string>
     <string name="settings_hotspot_rejoin_wifi_details">If starting the car hotspot turns off the car\'s Wi-Fi, DiPlay turns it back on and waits for it to join its saved network, the iPhone\'s hotspot. Then it pauses the Wi-Fi search so the music does not stutter.</string>
     <string name="settings_more_details">More details</string>
-    <string name="settings_wifi_single_channel_title">One Wi-Fi channel for the car hotspot (experimental)</string>
+    <string name="settings_wifi_single_channel_title">One Wi-Fi channel for the car hotspot</string>
     <string name="settings_wifi_single_channel_description">When the car hotspot and the car\'s own Wi-Fi use different channels, the single radio switches between them and CarPlay sound stutters. This sets the Qualcomm Wi-Fi driver to move the hotspot onto the Wi-Fi channel. It changes one value in two head unit system files, keeps the originals and needs ADB access, root and a restart of the head unit. Restore the original before a head unit firmware update. On a Geely, DiPlay makes this change once by itself. After “Restore original” it no longer does; turn it on again with “Use one channel”.</string>
     <string name="settings_wifi_single_channel_check">Check</string>
     <string name="settings_wifi_single_channel_enable">Use one channel</string>
@@ -909,9 +901,6 @@
     <string name="settings_voice_key_siri_title">Siri from the voice key (experimental)</string>
     <string name="settings_voice_key_siri_short">The steering wheel\'s voice key opens Siri</string>
     <string name="settings_voice_key_siri_description">On ECARX head units (Geely Monjaro) the voice key on the steering wheel reaches apps as a broadcast that the car\'s own CarPlay turns into Siri. DiPlay listens for it during a CarPlay session. The car\'s voice assistant may answer the same press. Each press goes to the session log, so a diagnostic report shows whether the key reaches DiPlay.</string>
-    <string name="settings_call_card_title">Call on the cluster and HUD (experimental)</string>
-    <string name="settings_call_card_short">The iPhone\'s call over DiPlay\'s cluster map</string>
-    <string name="settings_call_card_description">While a call rings, dials or lasts, the card over DiPlay\'s map on the instrument cluster shows who it is and the call\'s time instead of the next turn; on the small HUD map, two lines cover the map. Seen only where DiPlay shows the CarPlay map.</string>
     <string name="settings_call_card_incoming">Incoming</string>
     <string name="settings_call_card_calling">Calling…</string>
     <string name="settings_call_card_unknown">Unknown</string>
@@ -957,7 +946,7 @@
     <string name="settings_phone_none">No iPhone chosen</string>
     <string name="settings_phone_choose">Choose</string>
     <string name="settings_phone_change">Change</string>
-    <string name="settings_write_settings_missing_short">No “Modify system settings” access: DiPlay cannot turn the hotspot on.</string>
+    <string name="settings_write_settings_missing_short">Not allowed yet: DiPlay cannot turn the hotspot on.</string>
     <string name="settings_permissions_adb_short">Permissions for the iPhone link, Siri and calls. With ADB, DiPlay grants them itself.</string>
     <string name="settings_wireless_help_common">1. Pair the iPhone with the car’s Bluetooth and choose it in DiPlay.\n2. On the iPhone, keep Bluetooth and Wi-Fi on and allow CarPlay for this car: Settings → General → CarPlay.\n3. Close any other phone-projection app on the head unit.</string>
     <string name="settings_wireless_help_car_hotspot">Mode: car hotspot. The hotspot must be on (DiPlay turns it on itself when allowed), and its name and password must be saved in DiPlay: Connection setup → Read from the car. The iPhone joins it by itself; do not enter the password on the iPhone.</string>
@@ -1008,4 +997,14 @@
     <string name="overview_report_title">Report for the developer</string>
     <string name="settings_display_check_numbers_shown">For %2$d seconds each extra display shows its number over its picture (displays %1$s).</string>
     <string name="settings_display_check_numbers_hud">The cluster shows the top of display %1$d only in map mode (DiPlay\'s cluster map or a dashboard such as mSpeed). Below row %2$d it says HUD %1$d: if the HUD shows that, its picture comes from there.</string>
+    <string name="settings_connection_repair">Repair</string>
+    <string name="settings_connection_repair_note">If Wi-Fi drops or DiPlay stops starting with the car.</string>
+    <string name="settings_wifi_single_channel_button">One Wi-Fi channel</string>
+    <string name="settings_boot_start_repair_button">Boot auto-start repair</string>
+    <string name="settings_boot_start_repair_run">Repair</string>
+    <string name="settings_write_settings_title">Modify system settings access</string>
+    <string name="settings_connection_group_help_summary">App permissions, Bluetooth, ADB and help</string>
+    <string name="settings_connection_group_automatic_summary">When and how DiPlay connects and starts</string>
+    <string name="settings_picture_note">Size of icons and text, sharpness and smoothness of the CarPlay picture. From the next connection.</string>
+    <string name="settings_picture_note_details">The iPhone takes the size, resolution and frame rate only when it connects. If CarPlay is already open, a “Reconnect now” button appears after a change: CarPlay reconnects in a few seconds.</string>
 </resources>

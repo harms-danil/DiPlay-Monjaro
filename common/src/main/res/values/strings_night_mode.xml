@@ -20,4 +20,5 @@
     <string name="carplay_night_hint">Save and return to CarPlay to apply.</string>
     <string name="carplay_night_ambient_hint">Uses the threshold and delay below. Without a light sensor, it follows Android.</string>
     <string name="carplay_night_time_note">DiPlay only tells the iPhone day or night; it cannot change Appearance inside CarPlay settings. With Automatic there, the iPhone decides by its own time: lists and menus may be light by day even with Always night, and dark at night with Always day. With Always Dark there, CarPlay stays dark whatever you pick here.</string>
+    <string name="carplay_night_short">DiPlay only tells the iPhone day or night.</string>
 </resources>

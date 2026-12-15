@@ -108,53 +108,6 @@ class ClusterMusicTest {
         assertEquals(300, ClusterMusicSettings.size(context))
     }
 
-    @Test fun rendersRealSettingsCompactFullAndRtlWithLargeFontsAndClusterCard() {
-        for ((locale, width) in listOf("ru" to 600, "ru" to 1280, "ar" to 600)) {
-            RuntimeEnvironment.setQualifiers("$locale-w${width}dp-h960dp")
-            val old = Configuration(context.resources.configuration)
-            context.resources.updateConfiguration(Configuration(old).apply { fontScale = 1.5f }, context.resources.displayMetrics)
-            ClusterMusicSettings.saveEnabled(context, true)
-            val controller = Robolectric.buildActivity(DiPlayActivity::class.java,
-                Intent(context, DiPlayActivity::class.java).putExtra("page", "settings")).setup()
-            val activity = controller.get()
-            activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
-            val card = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.rgb(20, 27, 38))
-                layoutDirection = if (locale == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            }
-            ReflectionHelpers.callInstanceMethod<Unit>(activity, "clusterMusicControls",
-                ReflectionHelpers.ClassParameter(LinearLayout::class.java, card))
-            val px = (width * context.resources.displayMetrics.density).toInt()
-            card.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
-            for (i in 0 until card.childCount) assertTrue(card.getChildAt(i).height > 0)
-            write(card, "$locale-$width-settings")
-            controller.pause().stop().destroy()
-            context.resources.updateConfiguration(old, context.resources.displayMetrics)
-        }
-        RuntimeEnvironment.setQualifiers("ru")
-        ClusterMusicSettings.savePermanent(context, true)
-        val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
-        val card = ClusterMusicView(controller.get())
-        controller.get().setContentView(card)
-        val art = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(92, 70, 164)) }
-        ClusterMusicState.publish(CarPlayNowPlaying(title = "Тестовая песня", artist = "Тестовый исполнитель"), art); idle()
-        card.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
-        card.layout(0, 0, 1280, 480)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
-        write(card, "cluster-1280x480")
-        ClusterMusicSettings.save(context, "size", 300); idle()
-        write(card, "cluster-1280x480-size-300")
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
-        assertEquals(View.VISIBLE, card.visibility)
-        assertFalse(ReflectionHelpers.getField<Boolean>(card, "captionVisible"))
-        write(card, "cluster-1280x480-cover-only")
-        controller.pause().stop().destroy()
-    }
-
     @Test fun defaultSquareIsThirtyPercentOfTheClusterHeightAndFitsNarrowProjection() {
         assertEquals(144f, ClusterMusicView.tileSide(1280, 480, 100), 0.01f)
         assertTrue(ClusterMusicView.tileSide(60, 200, 150) <= 60f)

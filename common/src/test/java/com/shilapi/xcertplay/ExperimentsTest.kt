@@ -127,12 +127,14 @@ class ExperimentsTest {
     @Test fun theReportListsEveryExperimentWithItsStateAndLastChange() {
         AirPlayPersistence.saveSpeechWithout8And16Khz(context, true)
         ExperimentLog.toggled(context, ExperimentKeys.SPEECH_WITHOUT_LOW_RATES, true, nowMillis = 0L)
-        ExperimentLog.action(context, ExperimentKeys.WIFI_SINGLE_CHANNEL, "check → OFF", nowMillis = 0L)
+        ExperimentLog.action(context, ExperimentKeys.ECHO_CANCELLATION, "check → OFF", nowMillis = 0L)
         val report = Experiments.report(context, CarMake.GEELY, nowMillis = 120_000L)
         assertEquals(Experiments.all.size + 1, report.size)
+        // Out of Experiments in 1.5.0: no report line of their own any more.
+        assertFalse(report.toString(), report.any { it.startsWith("wifi_single_channel:") || it.startsWith("boot_repair:") ||
+            it.startsWith("cluster_music:") || it.startsWith("call_card:") })
         assertTrue(report.first(), report.first().startsWith("enabled "))
         assertTrue(report.toString(), report.any { it.startsWith("speech_without_low_rates: on, changed ") && it.endsWith("(2 min ago)") })
-        assertTrue(report.toString(), report.any { it.startsWith("wifi_single_channel: action, last check → OFF at ") })
         assertTrue(report.toString(), report.any { it == "screen_gestures: off, never changed" })
         assertEquals("exp active: " + Experiments.enabled(context, CarMake.GEELY).joinToString(", ") { it.key },
             ExperimentLog.activeLine(context, CarMake.GEELY))
