@@ -3669,7 +3669,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val created = SettingsBackupServer(
                 page = backupPageHtml(),
                 export = { SettingsBackupCodec.export(this, version()) },
-                import = { SettingsBackupCodec.import(this, it) },
+                import = { document ->
+                    // Interface size and language take effect when the screen is made: remake it once the page closes.
+                    fun screenLook() = InterfaceSize.preference(this) to AppLocale.preference(this)
+                    val before = screenLook()
+                    SettingsBackupCodec.import(this, document).also {
+                        if (screenLook() != before) recreateAfterBackup = true
+                        // The wheel keys' service keeps its timers and modes until told: the joystick and zoom follow now.
+                        WheelKeyService.settingsChanged()
+                    }
+                },
                 report = { diagnosticReportText(applicationContext).toByteArray(Charsets.UTF_8) },
                 codePage = assets.open("settings-code.html").use { it.readBytes() },
                 headUnitCode = if (HeadUnitServiceProbe.codeAvailable(applicationContext)) {
@@ -3763,7 +3772,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         backupServer = null
         backupEndpoint = null
         backupSummary = null
+        if (recreateAfterBackup) {
+            recreateAfterBackup = false
+            window.decorView.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
     }
+
+    /** A restored backup changed the interface size or language (set on the server's thread). */
+    @Volatile private var recreateAfterBackup = false
 
     private fun backupPageHtml(): ByteArray = assets.open("settings-backup.html").use { it.readBytes() }
 
