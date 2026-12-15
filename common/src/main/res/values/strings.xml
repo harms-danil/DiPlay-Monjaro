@@ -997,4 +997,6 @@
     <string name="settings_display_check_adb_unreachable">Head-unit ADB is on but does not answer. Only the displays apps can see.</string>
     <string name="settings_display_check_adb_unread">Head-unit ADB answered, but its display list could not be read. Only the displays apps can see.</string>
     <string name="settings_display_check_adb_pairing_only">Head-unit ADB offers only wireless pairing, which DiPlay cannot use. Only the displays apps can see.</string>
+    <string name="settings_display_check_numbers_shown">For %2$d seconds each extra display shows its number over its picture (displays %1$s).</string>
+    <string name="settings_display_check_numbers_hud">The cluster shows the top of display %1$d only in map mode (DiPlay\'s cluster map or a dashboard such as mSpeed). Below row %2$d it says HUD %1$d: if the HUD shows that, its picture comes from there.</string>
 </resources>

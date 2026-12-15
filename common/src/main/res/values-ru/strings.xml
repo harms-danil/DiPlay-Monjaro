@@ -951,4 +951,6 @@
     <string name="settings_display_check_adb_unreachable">ADB головного устройства включён, но не отвечает. Видны только дисплеи, которые видят приложения.</string>
     <string name="settings_display_check_adb_unread">ADB ответил, но список дисплеев прочитать не удалось. Видны только дисплеи, которые видят приложения.</string>
     <string name="settings_display_check_adb_pairing_only">ADB головного устройства предлагает только беспроводное сопряжение, а им DiPlay пользоваться не умеет. Видны только дисплеи, которые видят приложения.</string>
+    <string name="settings_display_check_numbers_shown">%2$d секунд каждый дополнительный дисплей показывает свой номер поверх картинки (дисплеи %1$s).</string>
+    <string name="settings_display_check_numbers_hud">Верх дисплея %1$d приборка показывает только в режиме карты (карта DiPlay на приборке или панель вроде mSpeed). Ниже строки %2$d написано «HUD %1$d»: если это видно в HUD, его картинка берётся оттуда.</string>
 </resources>

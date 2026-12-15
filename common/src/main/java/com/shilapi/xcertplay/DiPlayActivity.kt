@@ -302,6 +302,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var headUnitAdbAsking = false
     private var displayCheckRunning = false
     private var displayCheckResult: DisplayCheck.Result? = null
+    private var displayNumbers: DisplayNumbers? = null
+    private var displayNumbersShown: List<Int> = emptyList()
+    /** Puts each extra display's number on it for a few seconds; returns the displays that got one. */
+    internal var showDisplayNumbers: (DisplayCheck.Result) -> List<Int> = { result ->
+        (displayNumbers ?: DisplayNumbers(this) {
+            // The numbers are gone: the card stops saying they are up.
+            displayNumbersShown = emptyList()
+            if (!isFinishing && !isDestroyed && page == "settings") render()
+        }.also { displayNumbers = it }).show(result)
+    }
     /** `dumpsys display` over head-unit ADB, which is on. Never asks for approval. */
     internal var displayCheckDump: (Context) -> DisplayCheck.Dump = { context ->
         LocalAdb(AdbKeys.load(context)).use { adb ->
@@ -643,6 +653,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     override fun onDestroy() {
         settingsSearchPopup?.dismiss()
+        displayNumbers?.dismiss()
         appearanceObserverRemoval?.invoke()
         appearanceObserverRemoval = null
         handler.removeCallbacks(appearancePoll)
@@ -4062,6 +4073,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     displayCheckRunning = false
                     if (result != null) displayCheckResult = result
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    displayNumbersShown = result?.let { done ->
+                        runCatching { showDisplayNumbers(done) }
+                            .onFailure { Log.w("DiPlay-Display", "display numbers failed", it) }
+                            .getOrDefault(emptyList())
+                    }.orEmpty()
+                    if (result != null) {
+                        val line = "Display check numbers: shown on " +
+                            displayNumbersShown.joinToString(",").ifEmpty { "none" }
+                        Log.i("DiPlay-Display", line)
+                        SessionLogLines.append(app, line)
+                    }
                     if (page == "settings") render()
                 }
             }
@@ -4100,6 +4122,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             DisplayCheck.Adb.NO_OUTPUT, DisplayCheck.Adb.UNREAD -> R.string.settings_display_check_adb_unread
         })
         if (result.screens.isEmpty()) return source + "\n" + getString(R.string.settings_display_check_none)
+        val numbers = if (displayNumbersShown.isEmpty()) "" else "\n" + getString(
+            R.string.settings_display_check_numbers_shown, displayNumbersShown.joinToString(", "),
+            (DisplayNumbers.SHOW_MILLIS / 1000).toInt()) +
+            result.screens.filter { it.id in displayNumbersShown }.mapNotNull { DisplayNumbers.target(it, result.geely) }
+                .firstOrNull { it.hudTop != null }
+                ?.let { "\n" + getString(R.string.settings_display_check_numbers_hud, it.id, it.hudTop!!) }.orEmpty()
         val rows = result.screens.joinToString("\n") { screen ->
             listOfNotNull(
                 displayCheckScreen(screen),
@@ -4111,7 +4139,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 screen.flags.takeIf { it.isNotEmpty() }?.joinToString(" ") { it.removePrefix("FLAG_") },
             ).joinToString(", ")
         }
-        return source + "\n\n" + getString(R.string.settings_display_check_all) + ":\n" + rows
+        return source + numbers + "\n\n" + getString(R.string.settings_display_check_all) + ":\n" + rows
     }
 
     private fun displayCheckScreen(screen: DisplayCheck.Screen): String = getString(R.string.settings_display_check_screen,
