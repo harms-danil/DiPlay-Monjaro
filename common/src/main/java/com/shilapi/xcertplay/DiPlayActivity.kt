@@ -1494,8 +1494,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         CH341_MISSING(R.string.settings_attention_ch341, R.string.settings_attention_use_built_in),
         CAR_GPS_NO_LOCATION(R.string.settings_attention_car_gps, R.string.settings_attention_allow),
         EARLY_START_NO_ACCESS(R.string.settings_attention_early_start, R.string.settings_early_start_open_access),
+        MEDIA_PAUSE_NO_ACCESS(R.string.settings_attention_media_pause, R.string.settings_early_start_open_access),
         BOOT_START_NO_PERMISSION(R.string.settings_attention_boot_start, R.string.settings_attention_allow),
-        MAP_NO_OVERLAY(R.string.settings_attention_map_overlay, R.string.settings_attention_allow),
+        MAP_NO_OVERLAY(R.string.settings_attention_map_overlay, R.string.settings_attention_allow);
+
+        /** Fixed by Android's notification access screen, or by the ADB command where it has none. */
+        val needsNotificationAccess get() = this == EARLY_START_NO_ACCESS || this == MEDIA_PAUSE_NO_ACCESS
     }
 
     /** Whether a map window DiPlay opens over other apps (cluster, HUD, centre card) is on. */
@@ -1516,6 +1520,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 add(Attention.CAR_GPS_NO_LOCATION)
             if (AirPlayPersistence.loadAutoStartOnBoot(this@DiPlayActivity) && EarlyStart.enabled(this@DiPlayActivity) &&
                 !EarlyStart.hasAccess(this@DiPlayActivity)) add(Attention.EARLY_START_NO_ACCESS)
+            // With audio focus on, CarPlay pauses when the head unit's music starts, which needs the same access
+            // (the other players' sessions). The early start line above already says so.
+            else if (AirPlayPersistence.loadAudioFocusEnabled(this@DiPlayActivity) &&
+                !EarlyStart.hasAccess(this@DiPlayActivity)) add(Attention.MEDIA_PAUSE_NO_ACCESS)
             // The same condition under which the switch itself asks for this permission.
             if (AirPlayPersistence.loadAutoStartOnBoot(this@DiPlayActivity) && CarHotspotSettings.enabled(this@DiPlayActivity) &&
                 AirPlayPersistence.loadWirelessHotspotMode(this@DiPlayActivity) == WirelessHotspotMode.MANUAL &&
@@ -1529,7 +1537,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** Without a notification-access screen the early start fix opens Connection, and says so. */
     private fun actionText(item: Attention) =
-        if (item == Attention.EARLY_START_NO_ACCESS && notificationAccessIntent().resolveActivity(packageManager) == null)
+        if (item.needsNotificationAccess && notificationAccessIntent().resolveActivity(packageManager) == null)
             R.string.settings_attention_open_connection else item.action
 
     private fun fix(item: Attention) = when (item) {
@@ -1539,7 +1547,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             Manifest.permission.ACCESS_COARSE_LOCATION,
         ))
         // Without that screen the Connection page shows the ADB command instead.
-        Attention.EARLY_START_NO_ACCESS ->
+        Attention.EARLY_START_NO_ACCESS, Attention.MEDIA_PAUSE_NO_ACCESS ->
             if (notificationAccessIntent().resolveActivity(packageManager) != null) openNotificationAccess()
             else openSettingsCategory(SettingsCategory.CONNECTION)
         Attention.BOOT_START_NO_PERMISSION, Attention.MAP_NO_OVERLAY -> grantOverlayPermission()
@@ -2904,6 +2912,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             card.addView(detailedNote(getString(if (withAdb) R.string.settings_permissions_adb_short
                 else R.string.settings_permissions_short), details, 16))
             if (withAdb) headUnitAdbStatus(card)
+            notificationAccessStatus(card)
             val actions = buildList<Pair<String, () -> Unit>> {
                 add(getString(R.string.app_permissions) to {
                     openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -3144,6 +3153,30 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+    /**
+     * Whether DiPlay has notification access, and what it is for: early start, and seeing which player plays so
+     * CarPlay pauses when the head unit's music starts. Shown to everyone, early start on or off. Without it, the
+     * way to give it: Android's screen, or the ADB command where the head unit has none.
+     */
+    private fun notificationAccessStatus(card: LinearLayout) {
+        val granted = EarlyStart.hasAccess(this)
+        card.addView(label(getString(if (granted) R.string.settings_notification_access_on
+            else R.string.settings_notification_access_off), 14, if (granted) MUTED else WARNING).apply {
+            setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
+        })
+        if (granted) return
+        if (notificationAccessIntent().resolveActivity(packageManager) != null) {
+            card.addView(button(getString(R.string.settings_early_start_open_access), false) { openNotificationAccess() },
+                matchButton(6, 56))
+        } else {
+            card.addView(label(getString(R.string.settings_early_start_adb, EarlyStart.listener(this).flattenToString()),
+                14, MUTED).apply {
+                setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
+                setTextIsSelectable(true)
+            })
+        }
+    }
 
     private fun openNotificationAccess() {
         runCatching { startActivity(notificationAccessIntent()) }

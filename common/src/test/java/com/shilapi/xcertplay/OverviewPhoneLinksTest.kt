@@ -104,6 +104,36 @@ class OverviewPhoneLinksTest {
         assertFalse(screen.getString(R.string.settings_attention_title) in texts(screen))
     }
 
+    // CarPlay pauses for the head unit's music only with notification access (the other players' sessions).
+    @Test fun audioFocusWithoutNotificationAccessNeedsAttention() {
+        AirPlayPersistence.saveAudioFocusEnabled(context, true)
+        val screen = open()
+        assertTrue(texts(screen).toString(), screen.getString(R.string.settings_attention_media_pause) in texts(screen))
+        // Robolectric has no notification access screen: the button opens Connection, which shows the ADB command.
+        assertTrue(screen.getString(R.string.settings_attention_open_connection) in texts(screen))
+    }
+
+    @Test fun earlyStartWithoutAccessSaysItOnce() {
+        AirPlayPersistence.saveAudioFocusEnabled(context, true)
+        AirPlayPersistence.saveAutoStartOnBoot(context, true)
+        EarlyStart.setEnabled(context, true)
+        val screen = open()
+        assertTrue(texts(screen).toString(), screen.getString(R.string.settings_attention_early_start) in texts(screen))
+        assertFalse(screen.getString(R.string.settings_attention_media_pause) in texts(screen))
+    }
+
+    @Test fun withNotificationAccessNothingIsAsked() {
+        AirPlayPersistence.saveAudioFocusEnabled(context, true)
+        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners",
+            EarlyStart.listener(context).flattenToString())
+        try {
+            val screen = open()
+            assertFalse(texts(screen).toString(), screen.getString(R.string.settings_attention_media_pause) in texts(screen))
+        } finally {
+            android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "")
+        }
+    }
+
     @Test fun theLastConnectionProblemOffersAReport() {
         context.getSharedPreferences("diplay_last_problem", 0).edit()
             .putString("problem", "usb:none").putLong("at", System.currentTimeMillis()).commit()

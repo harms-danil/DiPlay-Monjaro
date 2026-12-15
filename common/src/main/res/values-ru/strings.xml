@@ -851,7 +851,9 @@
     <string name="settings_early_start_description">Приложение с доступом к уведомлениям Android запускает раньше, чем рассылает обычный сигнал о загрузке магнитолы, поэтому CarPlay готов быстрее. Дайте DiPlay доступ к уведомлениям. Уведомления он не читает: доступ нужен, чтобы запускаться раньше и видеть, какой плеер играет. Так DiPlay ставит CarPlay на паузу, когда на магнитоле включили музыку или радио. Работает вместе с настройкой «%1$s».</string>
     <string name="settings_early_start_open_access">Дать доступ к уведомлениям</string>
     <string name="settings_early_start_adb">На этой магнитоле нет экрана доступа к уведомлениям. Дайте его через ADB: adb shell cmd notification allow_listener %1$s</string>
-    <string name="settings_early_start_listener_label">DiPlay: ранний запуск</string>
+    <string name="settings_early_start_listener_label">DiPlay: ранний запуск и пауза CarPlay</string>
+    <string name="settings_notification_access_on">Доступ к уведомлениям есть: DiPlay может запускаться раньше и ставит CarPlay на паузу, когда на магнитоле включили музыку. Уведомления он не читает.</string>
+    <string name="settings_notification_access_off">Доступа к уведомлениям нет: DiPlay не видит, какой плеер играет, поэтому не ставит CarPlay на паузу, когда на магнитоле включили музыку, и не запускается раньше. Уведомления он не читает.</string>
     <string name="settings_voice_key_siri_title">Siri с кнопки голоса (экспериментально)</string>
     <string name="settings_voice_key_siri_short">Кнопка голоса на руле вызывает Siri</string>
     <string name="settings_voice_key_siri_description">На магнитолах ECARX (Geely Monjaro) кнопка голоса на руле доходит до приложений сигналом, по которому штатный CarPlay вызывает Siri. DiPlay слушает этот сигнал во время сеанса CarPlay. Штатный голосовой помощник может тоже откликнуться на нажатие. Каждое нажатие пишется в журнал сеанса, поэтому отчёт диагностики покажет, доходит ли кнопка до DiPlay.</string>
@@ -887,6 +889,7 @@
     <string name="settings_mfi_use_built_in">Использовать встроенный сертификат</string>
     <string name="settings_attention_title">Требует внимания</string>
     <string name="settings_attention_car_gps">GPS автомобиля в CarPlay включён, но у DiPlay нет доступа к местоположению.</string>
+    <string name="settings_attention_media_pause">У DiPlay нет доступа к уведомлениям: CarPlay не встанет на паузу, когда на магнитоле включат музыку.</string>
     <string name="settings_attention_early_start">Ранний запуск включён, но у DiPlay нет доступа к уведомлениям: он откроется позже и не поставит CarPlay на паузу, когда на магнитоле включат музыку.</string>
     <string name="settings_attention_boot_start">«Открывать после запуска автомобиля» включено, но у DiPlay нет разрешения открываться самому.</string>
     <string name="settings_attention_allow">Разрешить</string>

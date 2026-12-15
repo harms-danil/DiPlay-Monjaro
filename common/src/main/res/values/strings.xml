@@ -897,7 +897,9 @@
     <string name="settings_early_start_description">Android starts an app with notification access sooner than it sends the usual signal that the head unit has booted, so CarPlay is ready earlier. Give DiPlay notification access. It does not read notifications: it needs the access to start sooner and to see which player plays. That is how DiPlay pauses CarPlay when music or the radio starts on the head unit. Works together with \"%1$s\".</string>
     <string name="settings_early_start_open_access">Allow notification access</string>
     <string name="settings_early_start_adb">This head unit has no screen for notification access. Give it over ADB: adb shell cmd notification allow_listener %1$s</string>
-    <string name="settings_early_start_listener_label">DiPlay early start</string>
+    <string name="settings_early_start_listener_label">DiPlay early start and CarPlay pause</string>
+    <string name="settings_notification_access_on">Notification access is on: DiPlay can start sooner and pauses CarPlay when music starts on the head unit. It does not read notifications.</string>
+    <string name="settings_notification_access_off">No notification access: DiPlay cannot see which player plays, so it does not pause CarPlay when music starts on the head unit, and it does not start sooner. It does not read notifications.</string>
     <string name="settings_voice_key_siri_title">Siri from the voice key (experimental)</string>
     <string name="settings_voice_key_siri_short">The steering wheel\'s voice key opens Siri</string>
     <string name="settings_voice_key_siri_description">On ECARX head units (Geely Monjaro) the voice key on the steering wheel reaches apps as a broadcast that the car\'s own CarPlay turns into Siri. DiPlay listens for it during a CarPlay session. The car\'s voice assistant may answer the same press. Each press goes to the session log, so a diagnostic report shows whether the key reaches DiPlay.</string>
@@ -933,6 +935,7 @@
     <string name="settings_mfi_use_built_in">Use the built-in certificate</string>
     <string name="settings_attention_title">Needs attention</string>
     <string name="settings_attention_car_gps">Car GPS in CarPlay is on, but DiPlay has no access to location.</string>
+    <string name="settings_attention_media_pause">DiPlay has no notification access: CarPlay does not pause when music starts on the head unit.</string>
     <string name="settings_attention_early_start">Early start is on, but DiPlay has no notification access: it starts later and does not pause CarPlay when music starts on the head unit.</string>
     <string name="settings_attention_boot_start">Open after the car starts is on, but DiPlay has no permission to open itself.</string>
     <string name="settings_attention_allow">Allow</string>
