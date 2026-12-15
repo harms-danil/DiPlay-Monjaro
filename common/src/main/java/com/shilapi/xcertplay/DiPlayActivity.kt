@@ -2613,7 +2613,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
             // In Connection since 1.5.0: it decides which link the iPhone's calls take while CarPlay runs.
             filteredSection(group, SettingsSection.CAR_BLUETOOTH,
-                getString(R.string.settings_car_bluetooth), R.drawable.ic_dp_car, ::bluetoothSuspendControls)
+                getString(R.string.settings_car_bluetooth), R.drawable.ic_dp_car, ::carBluetoothControls)
         }
         connectionGroup(content, ConnectionGroup.USB) { group ->
             filteredSection(group, SettingsSection.USB_CONNECTION,
@@ -3677,6 +3677,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         if (screenLook() != before) recreateAfterBackup = true
                         // The wheel keys' service keeps its timers and modes until told: the joystick and zoom follow now.
                         WheelKeyService.settingsChanged()
+                        // A running CarPlay session turns the car's music and calls profiles off or back as restored.
+                        GeelyBluetoothMusic.settingChanged()
                     }
                 },
                 report = { diagnosticReportText(applicationContext).toByteArray(Charsets.UTF_8) },
@@ -6112,20 +6114,51 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
-    // Generic local ADB (svc bluetooth), so it works on any head unit whose ADB DiPlay may use; pairing never changes.
-    // A running session follows at once: on pauses Bluetooth after the delay, off turns it back on.
-    private fun bluetoothSuspendControls(card: LinearLayout) {
-        toggle(card, getString(R.string.bt_suspend_during_carplay), getString(R.string.settings_bt_suspend_during_carplay_short),
-            AirPlayPersistence.loadBtSuspendDuringCarplay(this), enabled = !adbSwitchChangePending,
-            details = getString(R.string.bt_suspend_during_carplay_description)) {
-            logSettingChange("bt_suspend_during_carplay", it)
-            AirPlayPersistence.saveBtSuspendDuringCarplay(this, it)
-            // On asks for the ADB approval now, while the driver is in Settings, and pauses once DiPlay has it.
-            // Without it the setting stays on and the next connection tries again, as the bar says.
-            if (it) requestAdbSwitchChange(emptyList(), refused = ::markReconnectNeeded) { bluetoothSuspendSettingChanged() }
-            else bluetoothSuspendSettingChanged()
+    /**
+     * One choice since 1.6.4, so the ways can be tried one after the other: the music profile only (Geely, no
+     * ADB, calls stay on the car), the whole Bluetooth over generic local ADB (svc bluetooth; calls in CarPlay
+     * only), nothing touched and the car's pause undone, or the music and calls profiles both off (as wireless
+     * CarPlay's disableBluetooth asks). Pairing never changes. A running session follows at once.
+     */
+    private fun carBluetoothControls(card: LinearLayout) {
+        val modes = CarBluetoothMode.values().toList()
+        val current = AirPlayPersistence.loadCarBluetoothMode(this)
+        val title = getString(R.string.car_bluetooth_mode)
+        // "Mode" alone finds nothing: the options are what a search names (pause, music).
+        searchIndexSink?.add(title)
+        modes.forEach { searchIndexSink?.add(getString(carBluetoothModeLabel(it))) }
+        choice(card, title, modes.map { getString(carBluetoothModeLabel(it)) }, modes.indexOf(current),
+            nextConnection = false, enabled = !adbSwitchChangePending) { index ->
+            val was = AirPlayPersistence.loadCarBluetoothMode(this)
+            val next = modes[index]
+            SessionLogLines.append(applicationContext,
+                "Setting car_bluetooth_mode: ${was.name.lowercase()} → ${next.name.lowercase()}")
+            AirPlayPersistence.saveCarBluetoothMode(this, next)
+            GeelyBluetoothMusic.settingChanged()
+            // The pause asks for the ADB approval now, while the driver is in Settings, and pauses once DiPlay has
+            // it. Without it the setting stays and the next connection tries again, as the bar says.
+            if (next == CarBluetoothMode.SUSPEND) {
+                requestAdbSwitchChange(emptyList(), refused = ::markReconnectNeeded) { bluetoothSuspendSettingChanged() }
+            } else if (was == CarBluetoothMode.SUSPEND) {
+                bluetoothSuspendSettingChanged()
+            }
+            render()
         }
-        if (AirPlayPersistence.loadBtSuspendDuringCarplay(this)) {
+        val (short, details) = when (current) {
+            CarBluetoothMode.UNTOUCHED ->
+                R.string.car_bluetooth_mode_untouched_short to R.string.car_bluetooth_mode_untouched_description
+            CarBluetoothMode.MUSIC_OFF ->
+                R.string.car_bluetooth_mode_music_off_short to R.string.car_bluetooth_mode_music_off_description
+            CarBluetoothMode.SUSPEND ->
+                R.string.settings_bt_suspend_during_carplay_short to R.string.bt_suspend_during_carplay_description
+            CarBluetoothMode.UNDO_PAUSE ->
+                R.string.car_bluetooth_mode_undo_pause_short to R.string.car_bluetooth_mode_undo_pause_description
+            CarBluetoothMode.CALLS_OFF ->
+                R.string.car_bluetooth_mode_calls_off_short to R.string.car_bluetooth_mode_calls_off_description
+        }
+        card.addView(detailedNote(getString(short), getString(details), 14))
+        card.addView(space(12))
+        if (current == CarBluetoothMode.SUSPEND) {
             val delays = listOf(5, 10, 15, 30)
             // Waited once, when the session starts or the pause is turned on; nothing to redo in a running one.
             choice(card, getString(R.string.bt_suspend_delay), delays.map { getString(R.string.bt_suspend_delay_option, it) },
@@ -6133,6 +6166,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 AirPlayPersistence.saveBtSuspendDelaySeconds(this, delays[it])
             }
         }
+    }
+
+    private fun carBluetoothModeLabel(mode: CarBluetoothMode) = when (mode) {
+        CarBluetoothMode.UNTOUCHED -> R.string.car_bluetooth_mode_untouched
+        CarBluetoothMode.MUSIC_OFF -> R.string.car_bluetooth_mode_music_off
+        CarBluetoothMode.SUSPEND -> R.string.car_bluetooth_mode_suspend
+        CarBluetoothMode.UNDO_PAUSE -> R.string.car_bluetooth_mode_undo_pause
+        CarBluetoothMode.CALLS_OFF -> R.string.car_bluetooth_mode_calls_off
     }
 
     private fun bluetoothSuspendSettingChanged() {

@@ -23,6 +23,8 @@ class SettingsBackupFilesTest {
         "diplay_wifi_scan_pause" to "the car's Wi-Fi state",
         "diplay_wireless" to "the car's network state",
         "diplay_bt_suspend" to "the car's Bluetooth state",
+        "diplay_car_music_priority" to "the iPhone's address and the car's Bluetooth state",
+        "diplay_car_calls_priority" to "the iPhone's address and the car's Bluetooth state",
         "diplay_exit" to "the last exit",
         "wheel_key_restore" to "the accessibility service's restore attempts",
         "carplay_wifi_p2p" to "the car's Wi-Fi Direct state",

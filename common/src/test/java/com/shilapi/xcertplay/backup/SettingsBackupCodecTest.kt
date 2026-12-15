@@ -293,6 +293,27 @@ class SettingsBackupCodecTest {
         assertFalse(restored.contains("dim_held"))
     }
 
+    // The car's Bluetooth mode travels as text; DiPlay's record of the priorities it turned off never does.
+    @Test
+    fun theCarBluetoothModeTravelsButNotTheRecordOfThePriorities() {
+        listOf("xcertplay_airplay", "diplay_car_music_priority").forEach { prefs(it).edit().clear().commit() }
+        prefs("xcertplay_airplay").edit().putString("car_bluetooth_mode", "music_and_calls_off").commit()
+        prefs("diplay_car_music_priority").edit().putInt("previous_44:A7:F4:3D:E9:17", 100).commit()
+        val export = SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8)
+        val settings = JSONObject(export).getJSONObject("settings")
+        assertEquals("music_and_calls_off", settings.getJSONObject("xcertplay_airplay").getString("car_bluetooth_mode"))
+        assertFalse(settings.has("diplay_car_music_priority"))
+        assertFalse(export.contains("44:A7"))
+
+        prefs("xcertplay_airplay").edit().clear().commit()
+        SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {
+            "xcertplay_airplay": {"car_bluetooth_mode": true}}}""".toByteArray())
+        assertFalse(prefs("xcertplay_airplay").contains("car_bluetooth_mode"))
+        SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {
+            "xcertplay_airplay": {"car_bluetooth_mode": "undo_pause"}}}""".toByteArray())
+        assertEquals("undo_pause", prefs("xcertplay_airplay").getString("car_bluetooth_mode", null))
+    }
+
     // 2026-12-15: the driver's other choices travel too, typed, so a wrong value cannot make a reader throw.
     @Test
     fun theDriversOtherChoicesTravelTyped() {

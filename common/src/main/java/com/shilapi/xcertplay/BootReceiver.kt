@@ -13,6 +13,8 @@ class BootReceiver : BroadcastReceiver() {
         DetailedLog.init(context)
         // Starts the watcher for other apps' calls when that setting is on, even without opening DiPlay.
         PhoneAudioRoute.attach(context)
+        // The car's Bluetooth music for the CarPlay iPhone, if a session cut short by the power left it off.
+        GeelyBluetoothMusic.restoreAtBoot(context)
         val launchEnabled = AirPlayPersistence.loadAutoStartOnBoot(context)
         StartupDiagnosticSnapshot.received(context, launchEnabled)
         if (!launchEnabled) return

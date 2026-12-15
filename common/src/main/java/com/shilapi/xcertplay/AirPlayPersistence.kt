@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import com.shilapi.xcertplay.airplay.AirPlayDisplaySettings
 import com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis
+import com.shilapi.xcertplay.media.CarPauseUndo
 import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import com.shilapi.xcertplay.airplay.ClusterTurnCardOverlay
@@ -530,13 +531,23 @@ object AirPlayPersistence {
             .apply()
     }
 
-    fun loadBtSuspendDuringCarplay(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_BT_SUSPEND_DURING_CARPLAY, false)
+    /**
+     * One choice in Settings since 1.6.4. The whole Bluetooth pause keeps its switch from 1.4, which the controller
+     * reads and which wins, so a car that had it on keeps it; every other car starts with the music profile off.
+     */
+    fun loadCarBluetoothMode(context: Context): CarBluetoothMode {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_BT_SUSPEND_DURING_CARPLAY, false)) return CarBluetoothMode.SUSPEND
+        val stored = prefs.getString(CarPauseUndo.MODE_KEY, null)
+        return CarBluetoothMode.values().firstOrNull { it.key == stored && it != CarBluetoothMode.SUSPEND }
+            ?: CarBluetoothMode.MUSIC_OFF
+    }
 
-    fun saveBtSuspendDuringCarplay(context: Context, enabled: Boolean) {
+    fun saveCarBluetoothMode(context: Context, mode: CarBluetoothMode) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_BT_SUSPEND_DURING_CARPLAY, enabled).apply()
+            .putBoolean(KEY_BT_SUSPEND_DURING_CARPLAY, mode == CarBluetoothMode.SUSPEND)
+            .putString(CarPauseUndo.MODE_KEY, mode.key)
+            .apply()
     }
 
     fun loadBtSuspendDelaySeconds(context: Context): Int =
@@ -1388,4 +1399,21 @@ object AirPlayPersistence {
 
     private fun safeAreaKey(widthPixels: Int, heightPixels: Int): String =
         "$SAFE_AREA_KEY_PREFIX${widthPixels}x$heightPixels"
+}
+
+/** What DiPlay does with the car's Bluetooth while CarPlay runs; the order is the order in Settings. */
+enum class CarBluetoothMode(val key: String) {
+    /** Nothing: calls and music as without CarPlay. */
+    UNTOUCHED("untouched"),
+    /** The car's music profile is off for the CarPlay iPhone ([GeelyBluetoothMusic]); calls stay on the car. */
+    MUSIC_OFF("music_off"),
+    /** The whole Bluetooth is paused over ADB; calls ring in CarPlay only. */
+    SUSPEND("suspend"),
+    /** The car's Bluetooth is left alone; DiPlay plays again after the car's pause ([CarPauseUndo]). */
+    UNDO_PAUSE(CarPauseUndo.MODE_UNDO_PAUSE),
+    /**
+     * The music and the calls profiles are off for the CarPlay iPhone ([GeelyBluetoothMusic]), as wireless CarPlay's
+     * own disableBluetooth asks: calls ring in CarPlay only, without ADB and with the rest of Bluetooth on.
+     */
+    CALLS_OFF("music_and_calls_off"),
 }

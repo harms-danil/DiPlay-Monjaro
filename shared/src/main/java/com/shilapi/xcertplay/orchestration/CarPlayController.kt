@@ -259,6 +259,7 @@ class CarPlayController(
     private val dashboardMapEpoch = AtomicInteger()
     private val playbackStatus = com.shilapi.xcertplay.media.CarPlayPlaybackStatus()
     private val callMusicPause = com.shilapi.xcertplay.media.CallMusicPause()
+    private val carPauseUndo = com.shilapi.xcertplay.media.CarPauseUndo()
 
     private val albumReplayLock = Any()
     private var initialArtworkReplay: com.shilapi.xcertplay.transport.Iap2ArtworkTransfer? = null
@@ -410,6 +411,7 @@ class CarPlayController(
             if (activeSession === session) {
                 activeSession = null
                 callMusicPause.reset()
+                carPauseUndo.reset()
                 synchronized(albumReplayLock) { initialArtworkReplay = null }
                 NavigationOutputs.endNow(preserveTurnOverlay = !closed && config.transport == CarPlayTransport.WIRELESS)
                 BluetoothSuspend.resume(appContext, this@CarPlayController) { debugLog(it) }
@@ -576,6 +578,8 @@ class CarPlayController(
      */
     fun sendTouch(contacts: List<AirPlayContact>): Boolean {
         if (closed) return false
+        // An empty list also releases stuck touches when DiPlay loses focus; only a finger is the driver.
+        if (contacts.isNotEmpty()) carPauseUndo.userInput()
         val session = activeSession ?: return false
         return try {
             synchronized(touchLock) {
@@ -629,6 +633,7 @@ class CarPlayController(
     /** Sends a CarPlay knob/touchpad movement or button state through the AirPlay HID channel. */
     fun sendKnob(state: AirPlayKnobState, momentary: Boolean = true): Boolean {
         if (closed) return false
+        carPauseUndo.userInput()
         val session = activeSession ?: return false
         val token = session.mainScreenSessionToken() ?: return false
         if (closed || activeSession !== session) return false
@@ -765,6 +770,7 @@ class CarPlayController(
 
     fun sendMediaButton(index: Int): Boolean {
         if (closed) return false
+        carPauseUndo.userInput()
         val session = activeSession ?: return false
         return try {
             touchExecutor.execute { session.sendMedia(index) }
@@ -940,6 +946,35 @@ class CarPlayController(
         }?.let { (update, playingChanged) ->
             nowPlayingListener?.invoke(update)
             if (playingChanged) playbackListener?.invoke(update.playing)
+            undoCarPause(update)
+        }
+    }
+
+    /** Settings' "undo the car's pause": plays again after a pause the car's Bluetooth music sent. */
+    private fun undoCarPause(update: com.shilapi.xcertplay.media.CarPlayNowPlaying) {
+        val decision = carPauseUndo.onNowPlaying(update,
+            enabled = { com.shilapi.xcertplay.media.CarPauseUndo.enabled(appContext) },
+            callActive = callMusicPause.callActive) ?: return
+        val decided = carPauseUndo.now()
+        val since = carPauseUndo.sinceStart()
+        val session = activeSession ?: return
+        when (decision) {
+            com.shilapi.xcertplay.media.CarPauseUndo.Decision.USER ->
+                debugLog("car pause undo: paused $since ms after the start, just after the driver's input; left paused")
+            com.shilapi.xcertplay.media.CarPauseUndo.Decision.GAVE_UP ->
+                debugLog("car pause undo: paused again $since ms after the start; left paused, " +
+                    "${com.shilapi.xcertplay.media.CarPauseUndo.MAX_PER_TRACK} plays for this track were enough")
+            com.shilapi.xcertplay.media.CarPauseUndo.Decision.UNDO -> runCatching {
+                startupTimer.schedule({
+                    // A call or the driver's input in the meantime makes the pause theirs after all.
+                    val still = !closed && activeSession === session && !callMusicPause.callActive &&
+                        !carPauseUndo.inputSince(decided) && !synchronized(playbackStatus) { playbackStatus.playing }
+                    if (still) touchExecutor.execute {
+                        session.sendMedia(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PLAY)
+                    }
+                    debugLog("car pause undo: paused $since ms after the start with no input; play sent=$still")
+                }, com.shilapi.xcertplay.media.CarPauseUndo.PLAY_DELAY_MS, TimeUnit.MILLISECONDS)
+            }.onFailure { debugLog("car pause undo: play not scheduled ${it.javaClass.simpleName}") }
         }
     }
 

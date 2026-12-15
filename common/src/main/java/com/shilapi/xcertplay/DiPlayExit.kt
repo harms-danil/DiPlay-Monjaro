@@ -45,10 +45,13 @@ internal object DiPlayExit {
         val bluetooth = if (BluetoothSuspend.isSuspendedByUs(app)) {
             "back on=${BluetoothSuspend.resumeAndWait(app, BluetoothAdapter.getDefaultAdapter())}"
         } else "untouched"
+        // The car's Bluetooth music for the CarPlay iPhone, turned off for the session: back before the process ends,
+        // or it would wait for the next boot.
+        val music = GeelyBluetoothMusic.restoreAndWait(app)
         runCatching { app.stopService(Intent(app, DiPlaySessionService::class.java)) }
         val cleared = listOfNotNull(app.cacheDir, app.externalCacheDir).sumOf { clear(it) }
         val failure = notes.lastOrNull { "unavailable" in it || "failed" in it || "rejected" in it }
-        val summary = "hotspot $hotspot; car Bluetooth $bluetooth; cache entries cleared=$cleared" +
+        val summary = "hotspot $hotspot; car Bluetooth $bluetooth; car Bluetooth music $music; cache entries cleared=$cleared" +
             (failure?.let { "; ${it.take(240)}" } ?: "")
         Log.i(TAG, summary)
         // commit(): the process ends right after this returns.

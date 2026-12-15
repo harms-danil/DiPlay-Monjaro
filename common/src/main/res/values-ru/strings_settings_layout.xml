@@ -31,7 +31,7 @@
     <string name="settings_choose_iphone_title">Выберите iPhone</string>
     <string name="settings_choose_iphone_description">Для беспроводного CarPlay нужен сопряжённый iPhone.</string>
     <string name="settings_choose_iphone_action">Выбрать iPhone</string>
-    <string name="settings_car_bluetooth">Bluetooth автомобиля</string>
+    <string name="settings_car_bluetooth">Bluetooth машины при CarPlay</string>
     <string name="settings_picture_note">Размер значков и текста, чёткость и плавность картинки CarPlay. Со следующего подключения.</string>
     <string name="settings_picture_note_details">iPhone узнаёт размер, разрешение и частоту кадров только в начале подключения. Если CarPlay уже открыт, после изменения появится кнопка «Переподключить сейчас»: CarPlay переподключится за несколько секунд.</string>
 </resources>

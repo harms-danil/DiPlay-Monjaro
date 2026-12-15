@@ -51,6 +51,8 @@ object SettingsBackupCodec {
     private val AIRPLAY_TYPES = mapOf(
         "car_phone_calls_only" to KeyType.BOOLEAN, "call_at_call_rate" to KeyType.BOOLEAN,
         "voice_loss_concealment" to KeyType.BOOLEAN, "oem_label" to KeyType.STRING,
+        // The mode of the car's Bluetooth during CarPlay; bt_suspend_during_carplay above still wins over it.
+        "car_bluetooth_mode" to KeyType.STRING,
     )
 
     /** Families of layout settings with many keys and nothing sensitive in them. */

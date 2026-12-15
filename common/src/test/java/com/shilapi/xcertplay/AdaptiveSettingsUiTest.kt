@@ -663,7 +663,7 @@ class AdaptiveSettingsUiTest {
 
         assertEquals(SettingsCategory.DISPLAY, categoryOf(R.string.split_screen_areas))
         assertEquals(SettingsCategory.AUDIO, categoryOf(R.string.contrib_audio_home_toggle_audio_focus))
-        assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.bt_suspend_during_carplay))
+        assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.car_bluetooth_mode))
         assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.settings_car_bluetooth))
     }
 
@@ -843,7 +843,7 @@ class AdaptiveSettingsUiTest {
         // Rarely changed but not experimental: on the page of the driver's goal, and only there. The video
         // settings, buffered music and the dashboard map left Experiments in 1.4.0.
         mapOf(R.string.split_screen_areas to display, R.string.contrib_audio_home_toggle_audio_focus to audio,
-            R.string.bt_suspend_during_carplay to connection,
+            R.string.car_bluetooth_mode_music_off_short to connection,
             R.string.settings_direct_video_output to display, R.string.settings_low_latency_decoder to display,
             R.string.main_buffered_audio to audio, R.string.carplay_map_on_instrument_cluster to navigation,
         ).forEach { (id, home) ->
