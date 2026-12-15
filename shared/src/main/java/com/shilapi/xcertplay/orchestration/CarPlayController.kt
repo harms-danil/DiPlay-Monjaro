@@ -230,6 +230,13 @@ class CarPlayController(
     private var permissionPollGeneration = 0
     private var reenumerationAttempts = 0
     @Volatile private var wiredDeviceName: String? = null
+    /**
+     * The Bluetooth address of the iPhone this controller's wireless start talked to, once chosen. The host drops
+     * the car's Bluetooth music link to it while CarPlay plays (GeelyBluetoothMusic): with no iPhone chosen in
+     * DiPlay this is the only address it has before the session's `disableBluetooth`.
+     */
+    @Volatile var wirelessIphoneAddress: String? = null
+        private set
     private val usbAdbGrantAttempts = mutableSetOf<String>()
     private val pendingUsbAdbGrants = mutableSetOf<String>()
     private var lastReportedStatus: CarPlayStatus? = null
@@ -1493,6 +1500,7 @@ class CarPlayController(
             if (!adapter.isEnabled) throw IOException(BluetoothRadioCheck.RADIO_OFF)
             if (!bluetoothRecoveryComplete) throw IOException("Bluetooth recovery did not complete before the handshake")
             val device = selectWirelessBluetoothDevice(adapter)
+            wirelessIphoneAddress = device.address
             val hostBluetoothMac = accessoryBluetoothMac(adapter)
             debugLog(
                 "wireless selected Bluetooth target name=${device.name ?: "unknown"} " +

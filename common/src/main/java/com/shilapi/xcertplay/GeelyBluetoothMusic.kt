@@ -17,15 +17,18 @@ import java.lang.reflect.InvocationTargetException
 
 /**
  * On the Geely/ECARX head unit the car's own Bluetooth music (A2DP sink) stays connected to the iPhone
- * while CarPlay plays. When DiPlay takes the audio focus, the car's player sends the iPhone a pause over
- * AVRCP, and the iPhone pauses CarPlay music (seen 2026-10-18 in wireless mode). While a CarPlay session
- * is connected this drops the car's Bluetooth music link to the chosen iPhone, and again each time the car
- * brings it back. Calls (HFP) and the pairing stay. Nothing brings the link back after the session: the car
- * or the iPhone connects it again on its own, at the latest when Bluetooth reconnects. Wired sessions are
- * covered too, as a bonded iPhone keeps the link over the cable as well.
+ * while CarPlay plays. Each time the iPhone starts playing, the car's player, holding no audio focus, sends
+ * it a pause over AVRCP (Android 9's A2dpSinkStreamHandler: SRC_PLAY without focus → sendAvrcpPause), and
+ * CarPlay music stops about half a second after it started: 13 times of 13 on 2026-12-15 while that link was up,
+ * never while it was down. While a CarPlay session is connected this drops the car's Bluetooth music link to
+ * the iPhone, and again each time the car brings it back. Calls (HFP) and the pairing stay. Nothing brings the
+ * link back after the session: the car or the iPhone connects it again on its own, at the latest when
+ * Bluetooth reconnects. Wired sessions are covered too, as a bonded iPhone keeps the link over the cable as well.
  *
- * The iPhone is the one chosen in DiPlay; without one, the one the session names in its `disableBluetooth`
- * command (its Bluetooth address, `deviceID`), as wireless CarPlay asks the car to let go of it.
+ * The iPhone is the one chosen in DiPlay; without one, the one the wireless start talked to over Bluetooth;
+ * without that, the one the session names in its `disableBluetooth` command (`deviceID`), as wireless CarPlay
+ * asks the car to let go of it. Each step goes to the session log ("Car Bluetooth music: …"): until 1.5 it
+ * went to logcat only, and no report could tell whether it ran.
  */
 internal object GeelyBluetoothMusic {
     private const val TAG = "DiPlay-GeelyBtMusic"
@@ -40,6 +43,9 @@ internal object GeelyBluetoothMusic {
      * reconnect possibly sending its own AVRCP pause and loading the Bluetooth stack HFP shares.
      */
     internal const val MAX_DROPS_PER_SESSION = 3
+    private const val SOURCE_CHOSEN = "chosen in DiPlay"
+    private const val SOURCE_BLUETOOTH_START = "CarPlay's Bluetooth start"
+    private const val SOURCE_REQUEST = "CarPlay's request"
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var context: Context? = null
@@ -52,27 +58,70 @@ internal object GeelyBluetoothMusic {
     /** The iPhone the running session named in `disableBluetooth`; main thread, cleared when it ends. */
     private var sessionPhone: String? = null
 
-    /** The iPhone whose music link is dropped: the chosen one, else the one the session named. */
-    private fun phone(app: Context): String? = DiPlayPreferences.phoneAddress(app) ?: sessionPhone
+    /** The iPhone whose music link is dropped and where its address came from, or null. */
+    private fun phoneAndSource(app: Context): Pair<String, String>? =
+        DiPlayPreferences.phoneAddress(app)?.let { it to SOURCE_CHOSEN }
+            ?: CarPlayBackgroundSession.snapshot()?.controller?.wirelessIphoneAddress?.let { it to SOURCE_BLUETOOTH_START }
+            ?: sessionPhone?.let { it to SOURCE_REQUEST }
 
-    /** A Bluetooth address from the session, upper case, or null when [raw] is not one. */
-    internal fun sessionAddress(raw: String?): String? = raw?.trim()?.uppercase(java.util.Locale.US)
-        ?.takeIf { Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}").matches(it) && it != "00:00:00:00:00:00" }
+    private fun phone(app: Context): String? = phoneAndSource(app)?.first
+
+    private val macPattern = Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
     /**
-     * The session named its iPhone ([raw] is the `deviceID` of `disableBluetooth`). Without a chosen iPhone the
-     * car's music link to it is dropped from now on. Any thread.
+     * A Bluetooth address from the session, upper case, or null when [raw] is not one. The command's plist may
+     * carry it as text, as a number or as six bytes.
      */
-    fun sessionNamedPhone(raw: String?) {
-        val address = sessionAddress(raw) ?: return
+    internal fun sessionAddress(raw: Any?): String? {
+        val text = when (raw) {
+            is String -> raw.trim().uppercase(java.util.Locale.US)
+            is Number -> raw.toLong().takeIf { it in 1L..0xFFFF_FFFF_FFFFL }?.let { value ->
+                (5 downTo 0).joinToString(":") { "%02X".format(java.util.Locale.US, (value shr (it * 8)) and 0xFF) }
+            }
+            is ByteArray -> raw.takeIf { it.size == 6 }?.joinToString(":") { "%02X".format(java.util.Locale.US, it) }
+            else -> null
+        }
+        return text?.takeIf { macPattern.matches(it) && it != "00:00:00:00:00:00" }
+    }
+
+    /** What the session sent as `deviceID`, without the value: for the log when it is not an address. */
+    internal fun describeRaw(raw: Any?): String = when (raw) {
+        null -> "none"
+        is String -> "text of ${raw.length} characters"
+        is ByteArray -> "${raw.size} bytes"
+        else -> raw.javaClass.simpleName
+    }
+
+    /**
+     * The session named its iPhone ([raw] is the `deviceID` of `disableBluetooth`). Without a chosen iPhone or one
+     * from the Bluetooth start the car's music link to it is dropped from now on. Any thread.
+     */
+    fun sessionNamedPhone(raw: Any?) {
+        val address = sessionAddress(raw)
         main.post {
+            val app = context ?: return@post
+            if (address == null) {
+                note(app, "CarPlay's request names no usable iPhone address (${describeRaw(raw)})")
+                return@post
+            }
             if (sessionPhone == address) return@post
             sessionPhone = address
-            val app = context ?: return@post
-            if (!connected || DiPlayPreferences.phoneAddress(app) != null) return@post
-            Log.i(TAG, "No iPhone chosen in DiPlay; the car's Bluetooth music is dropped for the iPhone CarPlay named")
-            if (receiver == null) start() else { main.removeCallbacks(drop); main.post(drop) }
+            if (!connected) return@post
+            // A start that found no iPhone registered nothing: start now with whatever address is known by now.
+            if (receiver == null) {
+                start()
+            } else if (phoneAndSource(app)?.second == SOURCE_REQUEST) {
+                note(app, "the iPhone comes from CarPlay's request")
+                main.removeCallbacks(drop)
+                main.post(drop)
+            }
         }
+    }
+
+    /** One line to the session log and the detailed log, without any address. */
+    private fun note(app: Context, line: String, warn: Boolean = false) {
+        if (warn) Log.w(TAG, line) else Log.i(TAG, line)
+        SessionLogLines.append(app, "Car Bluetooth music: $line")
     }
 
     @Synchronized
@@ -81,6 +130,7 @@ internal object GeelyBluetoothMusic {
         context = appContext.applicationContext
         CarPlayGlance.addConnectionListener { next -> main.post { onConnected(next) } }
         main.post { if (CarPlayGlance.snapshot().connected) onConnected(true) }
+        note(appContext.applicationContext ?: appContext, "watching (Geely head unit)")
     }
 
     /** Whether a state change of [device] means the car's music link to [phone] is (coming) up. */
@@ -97,19 +147,26 @@ internal object GeelyBluetoothMusic {
     private fun start() {
         val app = context ?: return
         drops = 0
-        if (unavailable) return
-        if (phone(app) == null) {
-            Log.i(TAG, "No iPhone chosen in DiPlay and none named by CarPlay yet; the car's Bluetooth music is left alone")
+        if (unavailable) {
+            note(app, "not dropped: this head unit refused it earlier in this process; CarPlay music may pause", warn = true)
             return
         }
+        val source = phoneAndSource(app)?.second
+        if (source == null) {
+            note(app, "no iPhone known yet (none chosen in DiPlay, no Bluetooth start, no CarPlay request); left alone")
+            return
+        }
+        note(app, "dropping the link to the CarPlay iPhone while CarPlay runs (iPhone from: $source)")
         val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
         val stateReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
                 if (connected && linkUp(state, device?.address, phone(app))) {
+                    val delay = dropDelayMillis(drops)
+                    if (drops < MAX_DROPS_PER_SESSION) note(app, "the car brings the link back (state $state); dropping it in $delay ms")
                     main.removeCallbacks(drop)
-                    main.postDelayed(drop, dropDelayMillis(drops))
+                    main.postDelayed(drop, delay)
                 }
             }
         }
@@ -134,13 +191,15 @@ internal object GeelyBluetoothMusic {
         val asked = try {
             adapter.getProfileProxy(app, listener, PROFILE_A2DP_SINK)
         } catch (error: SecurityException) {
-            Log.w(TAG, "Bluetooth music profile not readable", error)
+            note(app, "Bluetooth music profile not readable (SecurityException)", warn = true)
             false
         }
-        if (!asked) Log.i(TAG, "No Bluetooth music profile on this head unit")
+        if (!asked) note(app, "no Bluetooth music profile on this head unit")
     }
 
     private fun stop() {
+        val app = context
+        if (receiver != null && app != null) note(app, "CarPlay ended; links dropped in this session: $drops")
         main.removeCallbacks(drop)
         sessionPhone = null
         receiver?.let { registered -> runCatching { context?.unregisterReceiver(registered) } }
@@ -156,28 +215,35 @@ internal object GeelyBluetoothMusic {
         if (!connected || unavailable) return
         val phone = phone(app) ?: return
         try {
-            val device = open.connectedDevices.orEmpty().firstOrNull { it.address.equals(phone, ignoreCase = true) } ?: return
+            val device = open.connectedDevices.orEmpty().firstOrNull { it.address.equals(phone, ignoreCase = true) }
+            if (device == null) {
+                if (drops == 0) note(app, "not connected to the CarPlay iPhone now")
+                return
+            }
             if (drops >= MAX_DROPS_PER_SESSION) {
                 if (drops == MAX_DROPS_PER_SESSION) {
                     drops += 1
-                    Log.w(TAG, "The car brought its Bluetooth music back $MAX_DROPS_PER_SESSION times; left alone for this session")
+                    note(app, "the car brought it back $MAX_DROPS_PER_SESSION times; left alone for this session;" +
+                        " CarPlay music may pause", warn = true)
                 }
                 return
             }
             drops += 1
             val accepted = open.javaClass.getMethod("disconnect", BluetoothDevice::class.java).invoke(open, device)
-            Log.i(TAG, "Car Bluetooth music dropped for the CarPlay iPhone accepted=$accepted drop=$drops")
+            note(app, "link to the CarPlay iPhone dropped accepted=$accepted drop=$drops")
         } catch (error: NoSuchMethodException) {
             unavailable = true
-            Log.w(TAG, "Car Bluetooth music cannot be dropped here; CarPlay music may pause", error)
+            note(app, "cannot be dropped on this head unit (no disconnect); CarPlay music may pause", warn = true)
         } catch (error: Exception) {
             if (refused(error)) {
-                // Missing BLUETOOTH_PRIVILEGED or similar: it will be refused every time in this process.
+                // Missing BLUETOOTH_ADMIN or similar: it will be refused every time in this process.
                 unavailable = true
-                Log.w(TAG, "Car Bluetooth music drop not allowed for DiPlay; CarPlay music may pause: ${rootCause(error)}")
+                note(app, "drop not allowed for DiPlay (${rootCause(error).javaClass.simpleName}); CarPlay music may pause",
+                    warn = true)
             } else {
                 // A Bluetooth service restart: tried again when the car brings the link back.
-                Log.w(TAG, "Car Bluetooth music drop failed this time", error)
+                note(app, "drop failed this time (${rootCause(error).javaClass.simpleName}); tried again when the car" +
+                    " brings the link back", warn = true)
             }
         }
     }

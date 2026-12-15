@@ -21,8 +21,10 @@ import androidx.core.graphics.drawable.toBitmap
 import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.compat.AudioFocusRequestCompat
 import com.shilapi.xcertplay.host.R
+import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayNowPlaying
 import com.shilapi.xcertplay.media.OtherMediaSessions
+import com.shilapi.xcertplay.media.OwnFocusRequests
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import java.util.concurrent.Executors
 import java.util.concurrent.Executor
@@ -38,6 +40,8 @@ import kotlin.math.roundToInt
  */
 internal object CarPlayMediaKeys {
     private const val TAG = "DiPlay-MediaKeys"
+    /** How long after another app takes focus DiPlay looks once more for its player to say it plays. */
+    internal const val TAKEN_RECHECK_MILLIS = 1_000L
     private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
         PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
 
@@ -82,7 +86,8 @@ internal object CarPlayMediaKeys {
         }
         appContext = context.applicationContext
         controller = next
-        // The sink's focus decisions read the other media sessions the way the pause witness does.
+        // The sink's focus-loss lines, and the check that another player plays before the iPhone pauses for it,
+        // read the other media sessions the way the pause witness does.
         val app = context.applicationContext ?: context
         OtherMediaSessions.reader = { MediaPauseWitness.readSessions(app) }
         GeelyWheelKeys.start(context)
@@ -279,18 +284,11 @@ internal object CarPlayMediaKeys {
     private fun regainFocusLocked() = regainFocusLocked(onIphonePlaybackResume = false)
 
     /**
-     * Regains focus for [expected] unless the session leaves it to the car's Bluetooth player. In the 2026-12-13
-     * Monjaro log this request took focus from the sink's own one right as the iPhone played (−1, −1, +1), and the
-     * car's Bluetooth player, losing focus, paused the iPhone. The sink is asked outside the media-key monitor:
-     * it reads the other media sessions (a binder call) and takes its own lock, and these owners must not nest.
+     * Regains focus for [expected]: the music started last plays, so a car player that held focus stops (owner,
+     * 2026-12-15). This request takes focus from the sink's own one as the iPhone plays (the −1, −1, +1 in the
+     * logs); [OwnFocusRequests] keeps that from counting as another app taking it.
      */
     private fun regainFocus(expected: CarPlayController, onIphonePlaybackResume: Boolean) {
-        if (!synchronized(this) { controller === expected && wantsFocusLocked(onIphonePlaybackResume) }) return
-        val background = CarPlayBackgroundSession.snapshot()
-        if (background?.controller === expected && !background.sink.mayTakeMediaFocus("media keys")) {
-            Log.i(TAG, "audio focus left to the car's Bluetooth player")
-            return
-        }
         synchronized(this) { if (controller === expected) regainFocusLocked(onIphonePlaybackResume) }
     }
 
@@ -306,7 +304,9 @@ internal object CarPlayMediaKeys {
         val request = focusRequest ?: return
         if (!wantsFocusLocked(onIphonePlaybackResume)) return
         val audio = appContext?.getSystemService(AudioManager::class.java) ?: return
-        focusHeld = request.request(audio) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        focusHeld = OwnFocusRequests.request(OwnFocusRequests.Requester.MEDIA_KEYS) {
+            request.request(audio) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
         if (focusHeld) {
             transientFocusInterrupted = false
             forwardGrantedFocusLocked()
@@ -355,7 +355,9 @@ internal object CarPlayMediaKeys {
                 mainHandler,
             )
             focusRequest = request
-            (audio?.let(request::request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED).also {
+            OwnFocusRequests.request(OwnFocusRequests.Requester.MEDIA_KEYS) {
+                audio?.let(request::request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }.also {
                 focusHeld = it
                 if (it) forwardGrantedFocusLocked()
             }
@@ -436,12 +438,53 @@ internal object CarPlayMediaKeys {
         transientFocusInterrupted = false
     }
 
-    private fun publishPlaybackStateLocked() {
-        val playing = if (nowPlaying.elapsedMillis != null || nowPlaying.title != null) {
-            nowPlaying.playing
-        } else {
-            mediaAudioActive
+    /** Whether the iPhone plays now, as far as its now-playing reports (or, before one, its music stream) tell. */
+    private fun iphonePlayingLocked(): Boolean =
+        if (nowPlaying.elapsedMillis != null || nowPlaying.title != null) nowPlaying.playing else mediaAudioActive
+
+    /**
+     * Another app took the audio focus for good from [sink]'s session: the music started last plays, so the iPhone
+     * pauses, as any player would (owner, 2026-12-15). Only when another player than the car's Bluetooth one really
+     * plays, now or [TAKEN_RECHECK_MILLIS] later (a radio may say so a moment after it takes focus): a car sound
+     * that takes focus without playing music, or sessions DiPlay cannot read, pause nothing. The car's media centre
+     * sometimes pauses DiPlay's session itself when it switches source (2026-12-15 13:45); a second pause changes
+     * nothing. Main thread.
+     */
+    internal fun onMediaFocusTaken(sink: AndroidMediaSink) = pauseForAnotherPlayer(sink, recheck = true)
+
+    private fun pauseForAnotherPlayer(sink: AndroidMediaSink, recheck: Boolean) {
+        val background = CarPlayBackgroundSession.snapshot()
+        val (context, expected) = synchronized(this) { appContext to controller }
+        if (context == null || expected == null || background?.sink !== sink || background.controller !== expected) return
+        if (!synchronized(this) { controller === expected && iphonePlayingLocked() }) {
+            SessionLogLines.append(context, "Audio: another app took the sound; the iPhone was not playing")
+            return
         }
+        // On the second look: DiPlay took focus back meanwhile (the iPhone played again), so it plays last.
+        if (!recheck && synchronized(this) { focusHeld }) return
+        val sessions = OtherMediaSessions.read()
+        if (!OtherMediaSessions.anotherPlayerPlays(sessions)) {
+            if (recheck) {
+                mainHandler.postDelayed({ pauseForAnotherPlayer(sink, recheck = false) }, TAKEN_RECHECK_MILLIS)
+            } else {
+                SessionLogLines.append(context, "Audio: another app took the sound, but no other player plays;" +
+                    " the iPhone plays on; other media sessions: ${OtherMediaSessions.describe(sessions)}")
+            }
+            return
+        }
+        // While the car's video player is open the wheel keys drive it, and a CarPlay pause would end the video.
+        if (CarPlayVideo.activity != null) {
+            SessionLogLines.append(context, "Audio: another player took the sound; the car's video player is open, left alone")
+            return
+        }
+        val sent = expected.sendMediaButton(CarPlayMediaButton.PAUSE)
+        if (sent) MediaPauseWitness.commandSent("another player took the sound -> CarPlay ${CarPlayMediaButton.PAUSE}")
+        SessionLogLines.append(context, "Audio: another player took the sound; iPhone paused sent=$sent;" +
+            " other media sessions: ${OtherMediaSessions.describe(sessions)}")
+    }
+
+    private fun publishPlaybackStateLocked() {
+        val playing = iphonePlayingLocked()
         session?.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(ACTIONS)

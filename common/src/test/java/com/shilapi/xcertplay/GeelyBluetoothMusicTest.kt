@@ -34,6 +34,21 @@ class GeelyBluetoothMusicTest {
         assertEquals(null, GeelyBluetoothMusic.sessionAddress("44-A7-F4-3D-E9-17"))
     }
 
+    // The command's plist may carry the address as a number or as bytes; the log then says which, without it.
+    @Test fun theAddressMayComeAsANumberOrSixBytes() {
+        assertEquals(phone, GeelyBluetoothMusic.sessionAddress(0x44A7F43DE917L))
+        assertEquals(phone, GeelyBluetoothMusic.sessionAddress(byteArrayOf(0x44, 0xA7.toByte(), 0xF4.toByte(), 0x3D,
+            0xE9.toByte(), 0x17)))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress(0L))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress(-1L))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress(0x1_0000_0000_0000L))
+        assertEquals(null, GeelyBluetoothMusic.sessionAddress(byteArrayOf(1, 2, 3)))
+        assertEquals("Long", GeelyBluetoothMusic.describeRaw(5L))
+        assertEquals("text of 6 characters", GeelyBluetoothMusic.describeRaw("iPhone"))
+        assertEquals("3 bytes", GeelyBluetoothMusic.describeRaw(byteArrayOf(1, 2, 3)))
+        assertEquals("none", GeelyBluetoothMusic.describeRaw(null))
+    }
+
     @Test fun aRefusedDisconnectIsNotTriedAgainButAServiceRestartIs() {
         assertTrue(GeelyBluetoothMusic.refused(InvocationTargetException(SecurityException("BLUETOOTH_PRIVILEGED"))))
         assertTrue(GeelyBluetoothMusic.refused(SecurityException("denied")))

@@ -25,8 +25,8 @@ import com.shilapi.xcertplay.airplay.MicrophoneConfig
 import com.shilapi.xcertplay.airplay.VideoCodec
 import com.shilapi.xcertplay.airplay.toHexString
 import com.shilapi.xcertplay.compat.AudioFocusRequestCompat
+import com.shilapi.xcertplay.media.OwnFocusRequests.Requester
 import com.shilapi.xcertplay.hud.BluetoothSuspend
-import com.shilapi.xcertplay.media.CarBluetoothFocusYield.Requester
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
@@ -47,7 +47,8 @@ internal class AudioFocusCoordinator(
     private val enabled: Boolean,
     private val muteMediaOnTransientLoss: Boolean = true,
     private val report: (String) -> Unit = {},
-    private val carBluetoothYield: CarBluetoothFocusYield = CarBluetoothFocusYield(report = report),
+    /** Another app took focus for good (see [OwnFocusRequests]); main thread, outside this coordinator's lock. */
+    private val onTakenByAnotherApp: () -> Unit = {},
 ) {
     private data class Entry(val channel: AudioChannel, val attributes: AudioAttributes, var appliedVolume: Float = FULL_VOLUME)
 
@@ -56,7 +57,7 @@ internal class AudioFocusCoordinator(
     private var request: AudioFocusRequestCompat? = null
     private var requestedChannel: AudioChannel? = null
     private var mediaVolume = FULL_VOLUME
-    private var closed = false
+    @Volatile private var closed = false
     @Volatile private var focusGeneration = 0L
     private var retryHandler: Handler? = null
     private var currentListener = listenerFor(focusGeneration)
@@ -67,13 +68,18 @@ internal class AudioFocusCoordinator(
     }
 
     private fun onFocusChange(generation: Long, change: Int, from: Requester) {
-        // Who else plays when DiPlay loses focus (2026-12-13 Monjaro log: the car's Bluetooth player).
-        // Read before taking the lock: it is a binder call, and audio threads wait on this lock.
-        // A callback of a replaced request is only dropped, so it reads nothing.
-        val others = if (change < 0 && generation == focusGeneration) carBluetoothYield.lossDetails() else ""
+        // The media-key request's changes count even while this coordinator holds no request of its own;
+        // a callback of a replaced request does not.
+        // With audio focus off ([enabled]) DiPlay ignores the car's focus, so it pauses nothing either.
+        val current = enabled && !closed && (from == Requester.MEDIA_KEYS || generation == focusGeneration)
+        val taken = current && OwnFocusRequests.takenByAnotherApp(from, change)
+        // Who else plays when DiPlay loses focus. Read before taking the lock: it is a binder call, and audio
+        // threads wait on this lock. A callback of a replaced request is only dropped, so it reads nothing.
+        val others = if (change < 0 && generation == focusGeneration) OtherMediaSessions.lossDetails() else ""
+        val handOver = if (current && change == AudioManager.AUDIOFOCUS_LOSS && OwnFocusRequests.handOver(from)) {
+            " (DiPlay's own hand-over)"
+        } else ""
         synchronized(this) {
-            // The media-key request's changes count even while this coordinator holds no request of its own.
-            if (from == Requester.MEDIA_KEYS || generation == focusGeneration) carBluetoothYield.onFocusChange(from, change)
             // Android may have queued callbacks before a request was abandoned or replaced.
             if (generation != focusGeneration || request == null || active.isEmpty()) {
                 // Dropping this silently hides the one window that matters: between a telephony
@@ -82,47 +88,46 @@ internal class AudioFocusCoordinator(
                 runCatching {
                     report("Audio: focus change=$change dropped" +
                         " stale=${generation != focusGeneration} noRequest=${request == null}" +
-                        " activeTracks=${active.size}$others")
+                        " activeTracks=${active.size}$handOver$others")
                 }
-                return@synchronized
-            }
-            runCatching { report("Audio: focus change=$change activeTracks=${active.size}$others") }
-            when (change) {
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setMediaVolume(DUCKED_VOLUME)
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    if (muteMediaOnTransientLoss) {
-                        // This reports a temporary Android focus owner, not a confirmed call.
-                        Log.i(TAG, "Audio: muting media during transient focus loss")
-                        setMediaVolume(0f)
+            } else {
+                runCatching { report("Audio: focus change=$change activeTracks=${active.size}$handOver$others") }
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setMediaVolume(DUCKED_VOLUME)
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        if (muteMediaOnTransientLoss) {
+                            // This reports a temporary Android focus owner, not a confirmed call.
+                            Log.i(TAG, "Audio: muting media during transient focus loss")
+                            setMediaVolume(0f)
+                        }
                     }
+                    AudioManager.AUDIOFOCUS_GAIN -> setMediaVolume(FULL_VOLUME)
+                    // Keep CarPlay audio running on permanent loss, at full volume: some head units do not send
+                    // a later gain callback after taking focus back, and the host pauses the iPhone when another
+                    // player took it. After a hand-over DiPlay's other request holds focus, so full volume is
+                    // right there too.
+                    AudioManager.AUDIOFOCUS_LOSS -> setMediaVolume(FULL_VOLUME)
                 }
-                AudioManager.AUDIOFOCUS_GAIN -> setMediaVolume(FULL_VOLUME)
-                // Keep CarPlay audio running on permanent loss, at full volume: some head units do not send
-                // a later gain callback after taking focus back, and while DiPlay leaves focus to the car's
-                // Bluetooth player nothing else would undo a mute or duck from before the loss. The media keys
-                // losing focus to this coordinator's own request changes nothing here.
-                AudioManager.AUDIOFOCUS_LOSS ->
-                    if (!carBluetoothYield.holds(Requester.SINK)) setMediaVolume(FULL_VOLUME)
             }
+        }
+        if (taken) {
+            runCatching { report("Audio: another app took the sound for good; the iPhone pauses if another player plays") }
+            runCatching { onTakenByAnotherApp() }
         }
     }
 
     fun acquire(track: AudioTrack, channel: AudioChannel, attributes: AudioAttributes) {
-        // For every channel: a call or Siri starting while media is left to the car's player still decides for media,
-        // and the binder read must stay out of the lock below. Without a loss it reads nothing.
-        val read = carBluetoothYield.sessionsIfLost()
         synchronized(this) {
             if (closed || !enabled || manager == null || channel == AudioChannel.NAVIGATION) return
             active[track] = Entry(channel, attributes)
-            refreshRequest(read)
+            refreshRequest()
             applyMediaVolume(track, active.getValue(track))
         }
     }
 
     fun release(track: AudioTrack) {
-        val read = carBluetoothYield.sessionsIfLost()
         synchronized(this) {
-            if (active.remove(track) != null) refreshRequest(read)
+            if (active.remove(track) != null) refreshRequest()
         }
     }
 
@@ -130,20 +135,16 @@ internal class AudioFocusCoordinator(
         onFocusChange(focusGeneration, change, Requester.MEDIA_KEYS)
     }
 
-    /** False while DiPlay leaves media focus to the car's Bluetooth player; see [CarBluetoothFocusYield]. */
-    fun mayTakeMediaFocus(requester: String): Boolean = carBluetoothYield.mayTakeMediaFocus(requester)
-
     @Synchronized
     fun close() {
         if (closed) return
         closed = true
         retryHandler?.removeCallbacksAndMessages(null)
         active.clear()
-        refreshRequest(null)
+        refreshRequest()
     }
 
-    /** [read]: the other media sessions, read before the lock when a media decision may need them. */
-    private fun refreshRequest(read: CarBluetoothFocusYield.Sessions?) {
+    private fun refreshRequest() {
         val primary = active.values.maxByOrNull { it.channel.focusPriority() }
         if (primary == null) {
             focusGeneration += 1
@@ -152,17 +153,11 @@ internal class AudioFocusCoordinator(
             requestedChannel = null
             mediaVolume = FULL_VOLUME
             manager?.let { abandoned?.abandon(it) }
-            carBluetoothYield.onAbandoned(Requester.SINK)
             return
         }
         if (request != null && requestedChannel == primary.channel) return
-        if (primary.channel == AudioChannel.MEDIA && !carBluetoothYield.mayTakeMediaFocus("music stream", read)) {
-            leaveFocusToCarBluetooth()
-            return
-        }
         focusGeneration += 1
         manager?.let { request?.abandon(it) }
-        carBluetoothYield.onAbandoned(Requester.SINK)
         val gain = when (primary.channel) {
             AudioChannel.MEDIA -> AudioManager.AUDIOFOCUS_GAIN
             AudioChannel.PHONE -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
@@ -173,11 +168,8 @@ internal class AudioFocusCoordinator(
         val next = AudioFocusRequestCompat(gain, primary.attributes, currentListener, Handler(Looper.getMainLooper()))
         request = next
         requestedChannel = primary.channel
-        val result = manager?.let(next::request)
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            carBluetoothYield.onGranted(Requester.SINK)
-            setMediaVolume(FULL_VOLUME)
-        }
+        val result = manager?.let { askForFocus(next, it) }
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) setMediaVolume(FULL_VOLUME)
         val line = "Audio: focus requested channel=${primary.channel} gain=$gain granted=$result activeTracks=${active.size}"
         Log.i(TAG, line)
         runCatching { report(line) }
@@ -195,29 +187,7 @@ internal class AudioFocusCoordinator(
         if (attempt == FOCUS_RETRY_MAX + 1) giveUpWaitingForFocus(generation)
         val delay = if (attempt > FOCUS_RETRY_MAX) FOCUS_RETRY_SLOW_DELAY_MS else FOCUS_RETRY_DELAY_MS
         val handler = retryHandler ?: Handler(Looper.getMainLooper()).also { retryHandler = it }
-        handler.postDelayed({ retryFocus(generation, attempt, carBluetoothYield.sessionsIfLost()) }, delay)
-    }
-
-    // 2026-12-13 Monjaro log: a media request taken while the car's Bluetooth player plays the same iPhone
-    // makes that player send AVRCP pause, and the iPhone's music stops. Hold no request and play at full volume
-    // (as after any permanent loss: no gain would come to undo a mute or duck), and look again now and then:
-    // once that player stops, request as usual.
-    private fun leaveFocusToCarBluetooth() {
-        focusGeneration += 1
-        manager?.let { request?.abandon(it) }
-        request = null
-        requestedChannel = null
-        carBluetoothYield.onAbandoned(Requester.SINK)
-        setMediaVolume(FULL_VOLUME)
-        val generation = focusGeneration
-        val handler = retryHandler ?: Handler(Looper.getMainLooper()).also { retryHandler = it }
-        handler.postDelayed({ recheckCarBluetooth(generation, carBluetoothYield.sessionsIfLost()) }, CAR_BLUETOOTH_RECHECK_MS)
-    }
-
-    @Synchronized
-    private fun recheckCarBluetooth(generation: Long, read: CarBluetoothFocusYield.Sessions?) {
-        if (closed || generation != focusGeneration || request != null || active.isEmpty()) return
-        refreshRequest(read)
+        handler.postDelayed({ retryFocus(generation, attempt) }, delay)
     }
 
     private fun giveUpWaitingForFocus(generation: Long) {
@@ -230,23 +200,30 @@ internal class AudioFocusCoordinator(
     }
 
     @Synchronized
-    private fun retryFocus(generation: Long, attempt: Int, read: CarBluetoothFocusYield.Sessions?) {
+    private fun retryFocus(generation: Long, attempt: Int) {
         val pending = request
         if (closed || generation != focusGeneration || pending == null || active.isEmpty()) return
-        // A retry that succeeds takes focus like a first request, so it must not take it from the car's Bluetooth player.
-        if (requestedChannel == AudioChannel.MEDIA && !carBluetoothYield.mayTakeMediaFocus("focus retry", read)) {
-            leaveFocusToCarBluetooth()
-            return
-        }
-        val result = manager?.let(pending::request) ?: return
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            carBluetoothYield.onGranted(Requester.SINK)
-            setMediaVolume(FULL_VOLUME)
-        }
+        val result = askForFocus(pending, manager ?: return)
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) setMediaVolume(FULL_VOLUME)
         val line = "Audio: focus retry $attempt granted=$result activeTracks=${active.size}"
         Log.i(TAG, line)
         runCatching { report(line) }
         if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED) scheduleFocusRetry(generation, attempt + 1)
+    }
+
+    /**
+     * Asks Android for [next]. Only music's permanent request takes focus from the media keys for good, so only it
+     * counts in [OwnFocusRequests]: a call's or Siri's transient one, given back later with a plain gain, would
+     * otherwise make the media keys' next loss to another app look like DiPlay's own hand-over.
+     */
+    private fun askForFocus(next: AudioFocusRequestCompat, manager: AudioManager): Int {
+        if (requestedChannel != AudioChannel.MEDIA) return next.request(manager)
+        var result = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        OwnFocusRequests.request(Requester.SINK) {
+            result = next.request(manager)
+            result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+        return result
     }
 
     private fun setMediaVolume(volume: Float) {
@@ -276,7 +253,6 @@ internal class AudioFocusCoordinator(
         const val FOCUS_RETRY_DELAY_MS = 300L
         const val FOCUS_RETRY_MAX = 10
         const val FOCUS_RETRY_SLOW_DELAY_MS = 5_000L
-        const val CAR_BLUETOOTH_RECHECK_MS = 2_000L
     }
 }
 
@@ -307,6 +283,11 @@ class AndroidMediaSink(
     private val onAudioDiagnostic: (String) -> Unit = {},
     /** True while any music ("media") audio stream is running; called from media threads. */
     private val onMediaAudioChanged: (Boolean) -> Unit = {},
+    /**
+     * Another app took the audio focus for good, not one of DiPlay's own requests ([OwnFocusRequests]); main
+     * thread, with this sink. The host pauses the iPhone if another player plays: the music started last plays.
+     */
+    onMediaFocusTaken: (AndroidMediaSink) -> Unit = {},
     /** Opt-in call echo cancellation, replacing a controllable platform canceller while available. */
     private val callEchoCancellation: Boolean = false,
     /** Cut the bass that head units add when they play a call as music. */
@@ -342,6 +323,7 @@ class AndroidMediaSink(
         audioFocusEnabled,
         audioFocusAutoYield,
         onAudioDiagnostic,
+        { onMediaFocusTaken(this) },
     )
 
     private val navigationPromptFocus = NavigationPromptFocus(
@@ -360,12 +342,6 @@ class AndroidMediaSink(
     fun onMediaAudioFocusChanged(change: Int) {
         audioFocusCoordinator.onExternalFocusChange(change)
     }
-
-    /**
-     * False while this session leaves media focus to the car's Bluetooth player (2026-12-13 Monjaro log):
-     * the media-key session asks before it takes focus back. Reads other media sessions after a loss.
-     */
-    fun mayTakeMediaFocus(requester: String): Boolean = audioFocusCoordinator.mayTakeMediaFocus(requester)
 
     private val screenStateLock = Any()
     private val activeScreenTypes = mutableSetOf<Int>()

@@ -5073,6 +5073,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 }
             },
             onMediaAudioChanged = CarPlayMediaKeys::onMediaAudioChanged,
+            onMediaFocusTaken = CarPlayMediaKeys::onMediaFocusTaken,
             callEchoCancellation = AirPlayPersistence.loadCallEchoCancellation(this),
             callVoiceFilter = AirPlayPersistence.loadCallVoiceFilter(this),
             // Wi-Fi loses voice packets; a cable does not, and keeps the hardware decoder.
@@ -5105,7 +5106,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             override fun onCommand(session: AirPlaySession, type: String, params: Map<String, Any?>) {
                 // Wireless CarPlay names the iPhone whose Bluetooth the car should let go of.
                 if (type.equals("disableBluetooth", ignoreCase = true) || type.equals("disable-bluetooth", ignoreCase = true)) {
-                    GeelyBluetoothMusic.sessionNamedPhone(params["deviceID"] as? String)
+                    GeelyBluetoothMusic.sessionNamedPhone(params["deviceID"])
                 }
             }
 

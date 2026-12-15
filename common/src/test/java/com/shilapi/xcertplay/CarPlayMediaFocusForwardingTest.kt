@@ -1,11 +1,14 @@
 package com.shilapi.xcertplay
 
 import android.media.AudioManager
+import android.media.session.PlaybackState
 import android.os.Looper
 import android.view.Surface
 import com.shilapi.xcertplay.compat.AudioFocusRequestCompat
+import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayNowPlaying
+import com.shilapi.xcertplay.media.OwnFocusRequests
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import org.junit.After
 import org.junit.Before
@@ -19,6 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [25, 28, 33], manifest = Config.NONE)
@@ -130,33 +134,102 @@ class CarPlayMediaFocusForwardingTest {
         verify(sink).onMediaAudioFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
     }
 
-    // 2026-12-13 Monjaro: after a focus loss the media keys took focus back as the iPhone played, and the car's
-    // Bluetooth player, playing the same iPhone, paused it. While that player plays they leave focus to it.
-    @Test fun afterAPermanentLossMediaKeysLeaveFocusToThePlayingCarBluetoothPlayer() {
+    // 2026-12-15: the music started last plays. Another player taking focus for good pauses the playing iPhone,
+    // and the iPhone playing again takes focus back at once (1.4.0 left focus to the car's Bluetooth player, which
+    // kept the car's music playing over CarPlay and never stopped its pauses).
+    @Test fun anotherPlayerTakingFocusPausesTheIphoneAndItsNextPlayTakesFocusBack() {
         val controller = mock(CarPlayController::class.java).also(controllers::add)
-        val sink = spy(AndroidMediaSink()).also(sinks::add)
-        val listener = start(controller, sink)
-        var bluetooth = android.media.session.PlaybackState.STATE_PLAYING
-        MediaPauseWitness.readSessions = { listOf("com.android.bluetooth" to bluetooth) }
+        `when`(controller.sendMediaButton(anyInt())).thenReturn(true)
+        val listener = start(controller, focusTakenSink(), clearInitialGrant = false)
+        MediaPauseWitness.readSessions = { listOf("ru.yandex.music" to PlaybackState.STATE_PLAYING) }
         try {
             listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
-            clearInvocations(sink)
-            CarPlayMediaKeys::class.java.getDeclaredMethod("onIphonePlaying",
-                CarPlayController::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
-                .invoke(CarPlayMediaKeys, controller, true)
-            CarPlayMediaKeys.onMediaAudioChanged(true)
             shadowOf(Looper.getMainLooper()).idle()
-            verify(sink, never()).onMediaAudioFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+            verify(controller).sendMediaButton(CarPlayMediaButton.PAUSE)
             assertFalse(ReflectionHelpers.getField<Boolean>(CarPlayMediaKeys, "focusHeld"))
 
-            // Once it stops, the next start takes focus as before.
-            bluetooth = android.media.session.PlaybackState.STATE_PAUSED
-            CarPlayMediaKeys.onMediaAudioChanged(true)
-            shadowOf(Looper.getMainLooper()).idle()
-            verify(sink).onMediaAudioFocusChanged(AudioManager.AUDIOFOCUS_GAIN)
+            playing(controller)
+            assertTrue(ReflectionHelpers.getField<Boolean>(CarPlayMediaKeys, "focusHeld"))
         } finally {
             MediaPauseWitness.readSessions = realSessions
         }
+    }
+
+    // A car sound that takes focus without playing music, the car's Bluetooth player (it plays the same iPhone),
+    // or sessions DiPlay cannot read: the iPhone plays on, also after the second look a second later.
+    @Test fun noOtherPlayerPlayingPausesNothing() {
+        for (sessions in listOf(emptyList(), listOf("com.android.bluetooth" to PlaybackState.STATE_PLAYING), null)) {
+            val controller = mock(CarPlayController::class.java).also(controllers::add)
+            val listener = start(controller, focusTakenSink(), clearInitialGrant = false)
+            MediaPauseWitness.readSessions = { sessions }
+            try {
+                listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CarPlayMediaKeys.TAKEN_RECHECK_MILLIS + 100))
+                verify(controller, never()).sendMediaButton(anyInt())
+            } finally {
+                MediaPauseWitness.readSessions = realSessions
+            }
+        }
+    }
+
+    // A radio may say it plays a moment after it takes focus: the second look pauses the iPhone then.
+    @Test fun aPlayerThatSaysSoASecondLaterPausesTheIphone() {
+        val controller = mock(CarPlayController::class.java).also(controllers::add)
+        val listener = start(controller, focusTakenSink(), clearInitialGrant = false)
+        var sessions = emptyList<Pair<String, Int>>()
+        MediaPauseWitness.readSessions = { sessions }
+        try {
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            shadowOf(Looper.getMainLooper()).idle()
+            verify(controller, never()).sendMediaButton(anyInt())
+            sessions = listOf("com.ecarx.radio" to PlaybackState.STATE_PLAYING)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CarPlayMediaKeys.TAKEN_RECHECK_MILLIS))
+            verify(controller).sendMediaButton(CarPlayMediaButton.PAUSE)
+        } finally {
+            MediaPauseWitness.readSessions = realSessions
+        }
+    }
+
+    // A paused iPhone stays paused: nothing is sent.
+    @Test fun aPausedIphoneGetsNoPause() {
+        val controller = mock(CarPlayController::class.java).also(controllers::add)
+        val listener = start(controller, focusTakenSink(), clearInitialGrant = false)
+        CarPlayMediaKeys.onMediaAudioChanged(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        MediaPauseWitness.readSessions = { listOf("ru.yandex.music" to PlaybackState.STATE_PLAYING) }
+        try {
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CarPlayMediaKeys.TAKEN_RECHECK_MILLIS + 100))
+            verify(controller, never()).sendMediaButton(anyInt())
+        } finally {
+            MediaPauseWitness.readSessions = realSessions
+        }
+    }
+
+    // DiPlay's own hand-over: the sink asked after the media keys, so their loss went to it. Nothing is paused.
+    @Test fun aLossToDiPlaysOwnSinkPausesNothing() {
+        val controller = mock(CarPlayController::class.java).also(controllers::add)
+        val listener = start(controller, focusTakenSink(), clearInitialGrant = false)
+        OwnFocusRequests.request(OwnFocusRequests.Requester.SINK) { true }
+        MediaPauseWitness.readSessions = { listOf("ru.yandex.music" to PlaybackState.STATE_PLAYING) }
+        try {
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CarPlayMediaKeys.TAKEN_RECHECK_MILLIS + 100))
+            verify(controller, never()).sendMediaButton(anyInt())
+        } finally {
+            MediaPauseWitness.readSessions = realSessions
+        }
+    }
+
+    /** A sink with audio focus that tells the media keys when another app took focus, as the host builds it. */
+    private fun focusTakenSink() = AndroidMediaSink(context = app, audioFocusEnabled = true,
+        onMediaFocusTaken = CarPlayMediaKeys::onMediaFocusTaken).also(sinks::add)
+
+    private fun playing(controller: CarPlayController) {
+        CarPlayMediaKeys::class.java.getDeclaredMethod("onIphonePlaying",
+            CarPlayController::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+            .invoke(CarPlayMediaKeys, controller, true)
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test fun refusedResumedPlaybackFocusDoesNotUnmuteUntilAndroidGrantsIt() {
