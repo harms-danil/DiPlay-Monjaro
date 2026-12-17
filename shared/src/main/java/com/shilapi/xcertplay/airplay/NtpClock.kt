@@ -35,6 +35,15 @@ class NtpClock : Closeable {
     private var pickOffset = 0.0
     private var pendingT1: BigInteger? = null
     private var synced = false
+    // The current window of [statsLine], guarded by [clockLock].
+    private var statsStartNs: Long? = null
+    private var phoneRequests = 0
+    private var replies = 0
+    private var used = 0
+    private var steps = 0
+    private var adjustedNs = 0L
+    private var minRtt = Double.POSITIVE_INFINITY
+    private var maxRtt = 0.0
 
     fun listen(): Int {
         check(!running.getAndSet(true)) { "NtpClock is already running" }
@@ -50,6 +59,38 @@ class NtpClock : Closeable {
         require(port > 0) { "timing port must be positive" }
         peer = InetSocketAddress(peerAddress, port)
         sender = Thread(::runSender, "airplay-ntp-tx").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * How the sync went since the last line, once every [STATS_INTERVAL_NS] (drive 17.12: after a call the
+     * iPhone sent music at about 77 % of its speed): the iPhone's own timing requests DiPlay answered, the
+     * replies to DiPlay's requests, how many moved the clock and by how much, and their round trips.
+     * Diagnostics only; null until a window has passed.
+     */
+    fun statsLine(nowNs: Long): String? = synchronized(clockLock) {
+        val start = statsStartNs ?: run {
+            // The first window starts here: what came before, the first step onto the phone's clock included, is not in it.
+            resetStats(nowNs)
+            return null
+        }
+        if (nowNs - start < STATS_INTERVAL_NS) return null
+        val rtt = if (replies == 0) "none" else "%.1f..%.1f".format(java.util.Locale.ROOT, minRtt * 1e3, maxRtt * 1e3)
+        val line = "clock sync: windowMs=${(nowNs - start) / 1_000_000} phoneRequests=$phoneRequests " +
+            "replies=$replies used=$used steps=$steps " +
+            "adjustedMs=${"%+.2f".format(java.util.Locale.ROOT, adjustedNs / 1e6)} rttMs=$rtt"
+        resetStats(nowNs)
+        line
+    }
+
+    private fun resetStats(nowNs: Long) {
+        statsStartNs = nowNs
+        phoneRequests = 0
+        replies = 0
+        used = 0
+        steps = 0
+        adjustedNs = 0
+        minRtt = Double.POSITIVE_INFINITY
+        maxRtt = 0.0
     }
 
     /** Now in the phone's synchronized clock domain, as an unsigned NTP64 value. */
@@ -122,6 +163,7 @@ class NtpClock : Closeable {
     }
 
     private fun respondToRequest(request: ByteArray, source: InetSocketAddress) {
+        synchronized(clockLock) { phoneRequests += 1 }
         val response = ByteArray(NTP_PACKET_BYTES)
         response[0] = 0x80.toByte()
         response[1] = PT_RESPONSE.toByte()
@@ -147,6 +189,11 @@ class NtpClock : Closeable {
         val offset = t2.subtract(t1).add(t3.subtract(t4)).toDouble() * 0.5 / TWO32_DOUBLE
         val rtt = t4.subtract(t1).subtract(t3.subtract(t2)).toDouble() / TWO32_DOUBLE
         if (rtt < 0.0) return
+        synchronized(clockLock) {
+            replies += 1
+            minRtt = minOf(minRtt, rtt)
+            maxRtt = maxOf(maxRtt, rtt)
+        }
 
         if (rtt < pickRtt) {
             pickRtt = rtt
@@ -171,6 +218,9 @@ class NtpClock : Closeable {
         val stepping = !synced || Math.abs(offsetSec) > STEP_THRESHOLD_SEC
         val applied = if (stepping) offsetSec else offsetSec * SLEW_GAIN
         clockOffsetNs += Math.round(applied * 1e9)
+        used += 1
+        if (stepping) steps += 1
+        adjustedNs += Math.round(applied * 1e9)
         if (stepping) {
             delays.fill(Double.POSITIVE_INFINITY)
             delayIndex = 0
@@ -195,6 +245,7 @@ class NtpClock : Closeable {
         const val DELAY_WINDOW = 8
         const val PICK_COUNT = 2
         const val TWO32_DOUBLE = 0x1_0000_0000L.toDouble()
+        const val STATS_INTERVAL_NS = 60_000_000_000L
     }
 }
 

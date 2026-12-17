@@ -617,6 +617,7 @@ class AirPlaySession(
             }
             request.method == "POST" && path.endsWith("/command") -> handleCommand(request)
             request.method == "POST" && path.endsWith("/feedback") -> {
+                ntp.statsLine(System.nanoTime())?.let(::debugLog)
                 val body = media.onFeedback(this)
                 if (body == null) {
                     RtspMessage.Response(status = 200)

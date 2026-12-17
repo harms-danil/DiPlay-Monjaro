@@ -78,4 +78,14 @@ class NtpClockPeerTest {
         const val SKEW = 3600L shl 32
         const val NTP_EPOCH_OFFSET = 2_208_988_800L
     }
+
+    // Drive 17.12: one line a minute says how the clock sync went, even when nothing happened.
+    @Test fun theSyncLineComesOnceAMinute() {
+        val ntp = NtpClock()
+        org.junit.Assert.assertNull(ntp.statsLine(0))
+        org.junit.Assert.assertNull(ntp.statsLine(59_000_000_000L))
+        org.junit.Assert.assertEquals("clock sync: windowMs=60000 phoneRequests=0 replies=0 used=0 steps=0 " +
+            "adjustedMs=+0.00 rttMs=none", ntp.statsLine(60_000_000_000L))
+        org.junit.Assert.assertNull(ntp.statsLine(61_000_000_000L))
+    }
 }

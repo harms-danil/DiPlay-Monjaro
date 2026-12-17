@@ -79,6 +79,7 @@ class CarPlayMediaEngine(
         @Volatile var originNs: Long? = null,
     ) {
         val position = FeedbackPositionMonitor(format.rtpClockRate)
+        val pace = AudioPaceWindow()
     }
 
     private data class PendingIapTunnel(
@@ -233,6 +234,7 @@ class CarPlayMediaEngine(
 
                 override fun onRtp(rtp: ByteArray, sample: Int) {
                     meta.position.observeRtp(sample)
+                    meta.pace.observeRtp(sample)
                     clockProbe.observe(sample, System.nanoTime())?.let { hz ->
                         session.logDebug(
                             "Audio: rtp clock type=$type audioType=$audioType " +
@@ -519,6 +521,7 @@ class CarPlayMediaEngine(
                 entry["sampleTime"] = sampleTime
                 meta.position.onFeedback(meta.type, entry["streamConnectionID"], sampleTime, nowNs)
                     ?.let(session::logDebug)
+                meta.pace.onFeedback(meta.type, meta.format.audioType, sampleTime, nowNs)?.let(session::logDebug)
             }
             entry
         } + listOfNotNull(buffered?.let { it.stream.feedback(session.syncedNtp(), it.connectionId) })

@@ -24,6 +24,7 @@ object CarWifiClientState {
         val frequencyMHz: Int?,
         val rssi: Int?,
         val uptimeSeconds: Long,
+        val linkMbps: Int? = null,
     )
 
     @Suppress("DEPRECATION")
@@ -40,6 +41,7 @@ object CarWifiClientState {
             // WifiInfo reports -127 when it has no reading.
             rssi = info?.rssi?.takeIf { connected == true && it in -126..-1 },
             uptimeSeconds = SystemClock.elapsedRealtime() / 1000,
+            linkMbps = info?.linkSpeed?.takeIf { connected == true && it > 0 },
         )
     }
 
@@ -53,7 +55,8 @@ object CarWifiClientState {
 
     fun describe(snapshot: Snapshot): String = with(snapshot) {
         "enabled=${enabled ?: "unknown"} connected=${connected ?: "unknown"} supplicant=${supplicant ?: "unknown"} " +
-            "band=${band(frequencyMHz)} freq=${frequencyMHz ?: "unknown"} rssi=${rssi ?: "unknown"} uptimeS=$uptimeSeconds"
+            "band=${band(frequencyMHz)} freq=${frequencyMHz ?: "unknown"} rssi=${rssi ?: "unknown"} uptimeS=$uptimeSeconds" +
+            (linkMbps?.let { " linkMbps=$it" } ?: "")
     }
 
     /** "car Wi-Fi <moment>: enabled=… connected=… band=… freq=… rssi=… uptimeS=…", plus the hotspot's own frequency. */

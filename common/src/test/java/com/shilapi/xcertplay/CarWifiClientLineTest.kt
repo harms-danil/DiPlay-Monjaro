@@ -33,6 +33,13 @@ class CarWifiClientLineTest {
                 "unknown(wlan1: driver reader unavailable)"))
     }
 
+    @Test fun theLinkSpeedFollowsWhenKnown() {
+        val snapshot = CarWifiClientState.Snapshot(enabled = true, connected = true, supplicant = "COMPLETED",
+            frequencyMHz = 2437, rssi = -60, uptimeSeconds = 5, linkMbps = 144)
+        assertEquals("car Wi-Fi during CarPlay: enabled=true connected=true supplicant=COMPLETED band=2.4GHz freq=2437 " +
+            "rssi=-60 uptimeS=5 linkMbps=144", CarWifiClientState.line("during CarPlay", snapshot))
+    }
+
     @Test fun bandsFollowTheFrequency() {
         assertEquals("2.4GHz", CarWifiClientState.band(2437))
         assertEquals("5GHz", CarWifiClientState.band(5180))

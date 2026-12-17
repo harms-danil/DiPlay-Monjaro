@@ -260,6 +260,8 @@ class CarPlayController(
     private val playbackStatus = com.shilapi.xcertplay.media.CarPlayPlaybackStatus()
     private val callMusicPause = com.shilapi.xcertplay.media.CallMusicPause()
     private val carPauseUndo = com.shilapi.xcertplay.media.CarPauseUndo()
+    /** The car's Wi-Fi client and hotspot in the log while a wireless session runs; guarded by [wirelessResourceLock]. */
+    private var carWifiWatch: com.shilapi.xcertplay.network.CarWifiWatch? = null
 
     private val albumReplayLock = Any()
     private var initialArtworkReplay: com.shilapi.xcertplay.transport.Iap2ArtworkTransfer? = null
@@ -399,6 +401,7 @@ class CarPlayController(
                 }
             }
             if (replacement) restoreDashboardContent(session)
+            if (replacement && config.transport == CarPlayTransport.WIRELESS) watchCarWifi(true)
             debugLog(
                 "AirPlay session active controller=${session.controllerId ?: "unknown"} " +
                     "peer=${session.host}",
@@ -412,6 +415,7 @@ class CarPlayController(
                 activeSession = null
                 callMusicPause.reset()
                 carPauseUndo.reset()
+                watchCarWifi(false)
                 synchronized(albumReplayLock) { initialArtworkReplay = null }
                 NavigationOutputs.endNow(preserveTurnOverlay = !closed && config.transport == CarPlayTransport.WIRELESS)
                 BluetoothSuspend.resume(appContext, this@CarPlayController) { debugLog(it) }
@@ -780,6 +784,18 @@ class CarPlayController(
         }
     }
 
+    /** Starts or stops [carWifiWatch]; a closed controller starts none. */
+    private fun watchCarWifi(on: Boolean) {
+        val old = synchronized(wirelessResourceLock) {
+            val previous = carWifiWatch
+            carWifiWatch = if (on && !closed) {
+                com.shilapi.xcertplay.network.CarWifiWatch(appContext) { debugLog(it) }.also { it.start() }
+            } else null
+            previous
+        }
+        old?.close()
+    }
+
     override fun close() {
         synchronized(wirelessResourceLock) {
             if (closed) return
@@ -790,6 +806,7 @@ class CarPlayController(
         }
         firstTcpWatchdog?.terminate()
         wiredStartWatchdog?.terminate()
+        watchCarWifi(false)
         BluetoothSuspend.resume(appContext, this) { debugLog(it) }
         startupTimer.shutdownNow()
         (hotspot as? ManualHotspotManager)?.close()
