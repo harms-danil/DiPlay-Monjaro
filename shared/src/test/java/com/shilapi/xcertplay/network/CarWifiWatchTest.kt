@@ -44,4 +44,19 @@ class CarWifiWatchTest {
         watch.tick(5 * second)
         assertEquals(1, lines.size)
     }
+
+    // The Monjaro's driver refuses the query (errno 95): the answer comes over ADB, a poll or more later.
+    @Test fun aDriverThatDoesNotTellIsAskedOverAdb() {
+        hotspot = "unknown(wlan1: driver frequency query errno=95)"
+        val adb = HotspotChannelAdb({ "mReportedFrequency: 5745" })
+        val watch = CarWifiWatch({ lines += it }, { snapshot }, { hotspot }, adb)
+        watch.tick(0)
+        val until = System.nanoTime() + 5_000_000_000L
+        while (!adb.current(1).first().isDigit() && System.nanoTime() < until) Thread.sleep(5)
+        watch.tick(5 * second)
+        assertEquals(true, lines.first().endsWith("hotspotFreq=unknown(wlan1: driver frequency query errno=95); ADB not read yet") ||
+            lines.first().endsWith("hotspotFreq=5745(ADB)"))
+        assertEquals(true, lines.last().endsWith("hotspotFreq=5745(ADB)"))
+        watch.close()
+    }
 }

@@ -42,6 +42,8 @@ internal object CarPlayMediaKeys {
     private const val TAG = "DiPlay-MediaKeys"
     /** How long after another app takes focus DiPlay looks once more for its player to say it plays. */
     internal const val TAKEN_RECHECK_MILLIS = 1_000L
+    /** Past the longest time the iPhone took to report a pause (1.4 s). */
+    internal const val KEYS_RECHECK_MILLIS = 1_500L
     private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
         PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
 
@@ -61,6 +63,8 @@ internal object CarPlayMediaKeys {
     private var initialAlbumRecovery = InitialAlbumRecovery()
     private var initialAlbumRetry: Runnable? = null
     private var controller: CarPlayController? = null
+    /** The iPhone was the last to play in this session: the wheel's play belongs to it, not to another player. */
+    private var iphonePlayedLast = false
     private var session: MediaSession? = null
     private var focusRequest: AudioFocusRequestCompat? = null
     private var focusOwner: Any? = null
@@ -86,12 +90,13 @@ internal object CarPlayMediaKeys {
         }
         appContext = context.applicationContext
         controller = next
+        if (next.iphonePlaying()) iphonePlayedLast = true
         // The sink's focus-loss lines, and the check that another player plays before the iPhone pauses for it,
         // read the other media sessions the way the pause witness does.
         val app = context.applicationContext ?: context
         OtherMediaSessions.reader = { MediaPauseWitness.readSessions(app) }
         GeelyWheelKeys.start(context)
-        GeelyVolumeKnob.start(context, next)
+        GeelyCarKeys.start(context, next)
         CarPhoneAudioWatch.start(context, next)
         next.playbackListener = { playing -> onIphonePlaying(next, playing) }
         next.nowPlayingListener = { _ -> onNowPlayingChanged(next) }
@@ -110,7 +115,7 @@ internal object CarPlayMediaKeys {
         expected.artworkListener = null
         controller = null
         GeelyWheelKeys.stop()
-        GeelyVolumeKnob.stop()
+        GeelyCarKeys.stop()
         CarPhoneAudioWatch.stop()
         releaseLocked()
     }
@@ -126,7 +131,10 @@ internal object CarPlayMediaKeys {
     /** The iPhone started or stopped playing; may run on any thread. */
     private fun onIphonePlaying(expected: CarPlayController, playing: Boolean) {
         synchronized(this) { appContext }?.let { context -> MediaPauseWitness.onIphonePlaying(context, playing) }
-        if (playing) mainHandler.post { regainFocus(expected, onIphonePlaybackResume = true) }
+        if (playing) {
+            synchronized(this) { if (controller === expected) iphonePlayedLast = true }
+            mainHandler.post { regainFocus(expected, onIphonePlaybackResume = true) }
+        }
     }
 
     /** Publishes the iPhone's retained metadata through Android's system media session. */
@@ -410,7 +418,31 @@ internal object CarPlayMediaKeys {
         // Resolve the matching sink and invoke it outside the media-key monitor. An abandoned
         // request must never mute a newer controller, and these owners must not nest locks.
         val background = CarPlayBackgroundSession.snapshot()
-        if (background?.controller === expectedController) background.sink.onMediaAudioFocusChanged(change)
+        if (background?.controller === expectedController) {
+            background.sink.onMediaAudioFocusChanged(change)
+            if (OwnFocusRequests.takenByAnotherApp(OwnFocusRequests.Requester.MEDIA_KEYS, change)) {
+                onKeysFocusTaken(expectedController, background.sink)
+            }
+        }
+    }
+
+    /**
+     * Another app took the media keys' focus for good. The sink tells that too, but only with DiPlay's audio focus
+     * on, which is off by default; who played last must be known either way. The iPhone reports a pause up to 1.4 s
+     * late and a radio may show no session, so an iPhone still playing is looked at once more.
+     */
+    private fun onKeysFocusTaken(expected: CarPlayController, sink: AndroidMediaSink, recheck: Boolean = true) {
+        // On the second look: DiPlay took focus back meanwhile, so the iPhone plays last.
+        if (!recheck && synchronized(this) { controller !== expected || focusHeld }) return
+        if (sink.speaks()) return
+        val playing = synchronized(this) { iphonePlayingLocked() }
+        if (playing && !OtherMediaSessions.anotherPlayerPlays(OtherMediaSessions.read())) {
+            if (recheck) {
+                mainHandler.postDelayed({ onKeysFocusTaken(expected, sink, recheck = false) }, KEYS_RECHECK_MILLIS)
+            }
+            return
+        }
+        synchronized(this) { if (controller === expected) iphonePlayedLast = false }
     }
 
     private fun releaseLocked() {
@@ -428,6 +460,7 @@ internal object CarPlayMediaKeys {
         session = null
         metadataShown = false
         mediaAudioActive = false
+        iphonePlayedLast = false
         nowPlaying = CarPlayNowPlaying()
         artwork = null
         artworkCache.clear()
@@ -457,6 +490,8 @@ internal object CarPlayMediaKeys {
         val (context, expected) = synchronized(this) { appContext to controller }
         if (context == null || expected == null || background?.sink !== sink || background.controller !== expected) return
         if (!synchronized(this) { controller === expected && iphonePlayingLocked() }) {
+            // Whoever took the sound from a paused iPhone plays last now; one paused for Siri or a call still does.
+            if (!sink.speaks()) synchronized(this) { if (controller === expected) iphonePlayedLast = false }
             SessionLogLines.append(context, "Audio: another app took the sound; the iPhone was not playing")
             return
         }
@@ -477,6 +512,7 @@ internal object CarPlayMediaKeys {
             SessionLogLines.append(context, "Audio: another player took the sound; the car's video player is open, left alone")
             return
         }
+        synchronized(this) { if (controller === expected) iphonePlayedLast = false }
         val sent = expected.sendMediaButton(CarPlayMediaButton.PAUSE)
         if (sent) MediaPauseWitness.commandSent("another player took the sound -> CarPlay ${CarPlayMediaButton.PAUSE}")
         SessionLogLines.append(context, "Audio: another player took the sound; iPhone paused sent=$sent;" +
@@ -521,13 +557,30 @@ internal object CarPlayMediaKeys {
         WheelKeyLog.note("media key $source -> CarPlay $index sent=$sent")
     }
 
+    /** A media key that is a wheel press DiPlay handles otherwise: one for a CarPlay call, or the roller's once more. */
+    private fun takenByWheel(keyCode: Int): Boolean {
+        val (context, active) = synchronized(this) { appContext to controller }
+        if (context == null || active == null) return false
+        if (CarPlayCallKeys.onWheelMediaKey(context, keyCode, active)) return true
+        val again = CarPlayMediaButton.forKeyCode(keyCode) == CarPlayMediaButton.PLAY_PAUSE && GeelyCarKeys.rollerJustPressed()
+        if (again) WheelKeyLog.note("media key ${KeyEvent.keyCodeToString(keyCode)}: the roller's press again, ignored")
+        return again
+    }
+
     private fun notUsed(source: String) {
         Log.i(TAG, "media key $source not used by CarPlay")
         WheelKeyLog.note("media key $source not used by CarPlay")
     }
 
     /** A steering-wheel media key captured outside the Android key stream (Geely/Lynk). */
-    internal fun onExternalMediaKey(index: Int) = send(index, "geely-wheel")
+    internal fun onExternalMediaKey(index: Int, source: String = "geely-wheel") = send(index, source)
+
+    /** Whether the wheel's play is for the iPhone: it played last, as far as DiPlay's audio focus tells. */
+    internal fun iphonePlayedLast(): Boolean {
+        val (last, watchesFocus) = synchronized(this) { iphonePlayedLast to (focusRequest != null) }
+        // Without a focus request nothing told of another player: ask who plays now.
+        return last && (watchesFocus || !OtherMediaSessions.anotherPlayerPlays(OtherMediaSessions.read()))
+    }
 
     /** The steering-wheel microphone key captured outside the Android key stream (Geely/Lynk). */
     /** Opens [url] (or the CarPlay home screen) on the iPhone for a command from another app. */
@@ -543,6 +596,7 @@ internal object CarPlayMediaKeys {
 
     private val callback = CarPlayMediaCallback(
         notUsed = ::notUsed,
+        taken = ::takenByWheel,
         send = ::send,
     )
 
@@ -645,6 +699,8 @@ internal object CarPlayMediaKeys {
  */
 internal class CarPlayMediaCallback(
     private val notUsed: (source: String) -> Unit = {},
+    /** Whether the press of this key code is already handled another way. */
+    private val taken: (keyCode: Int) -> Boolean = { false },
     private val send: (index: Int, source: String) -> Unit,
 ) : MediaSession.Callback() {
     override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
@@ -656,12 +712,17 @@ internal class CarPlayMediaCallback(
             if (press) notUsed(KeyEvent.keyCodeToString(event.keyCode))
             return super.onMediaButtonEvent(mediaButtonIntent)
         }
-        if (press) send(index, KeyEvent.keyCodeToString(event.keyCode))
+        if (press && !taken(event.keyCode)) send(index, KeyEvent.keyCodeToString(event.keyCode))
         return true
     }
 
-    override fun onPlay() = send(CarPlayMediaButton.PLAY, "play")
-    override fun onPause() = send(CarPlayMediaButton.PAUSE, "pause")
+    override fun onPlay() = command(KeyEvent.KEYCODE_MEDIA_PLAY, CarPlayMediaButton.PLAY, "play")
+    override fun onPause() = command(KeyEvent.KEYCODE_MEDIA_PAUSE, CarPlayMediaButton.PAUSE, "pause")
+    // From a player card, not the wheel: a tap there answers no call.
     override fun onSkipToNext() = send(CarPlayMediaButton.NEXT, "next")
     override fun onSkipToPrevious() = send(CarPlayMediaButton.PREVIOUS, "previous")
+
+    private fun command(keyCode: Int, index: Int, source: String) {
+        if (!taken(keyCode)) send(index, source)
+    }
 }

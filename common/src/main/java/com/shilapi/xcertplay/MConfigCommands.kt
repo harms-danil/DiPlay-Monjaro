@@ -172,7 +172,7 @@ internal object MConfigCommands {
         } else {
             "refused: no CarPlay session for play/pause"
         }
-        // The car's music volume is muted or restored; the volume knob watch then pauses or resumes the iPhone.
+        // The car's music volume is muted or restored; the iPhone plays on, as with the wheel's mute key.
         MUTE -> app.getSystemService(AudioManager::class.java)?.let { audio ->
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
             "applied: music " + if (audio.isStreamMute(AudioManager.STREAM_MUSIC)) "muted" else "unmuted"

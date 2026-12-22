@@ -147,9 +147,11 @@ class CarPlayMediaFocusForwardingTest {
             shadowOf(Looper.getMainLooper()).idle()
             verify(controller).sendMediaButton(CarPlayMediaButton.PAUSE)
             assertFalse(ReflectionHelpers.getField<Boolean>(CarPlayMediaKeys, "focusHeld"))
+            assertFalse("the wheel's play belongs to the other player", CarPlayMediaKeys.iphonePlayedLast())
 
             playing(controller)
             assertTrue(ReflectionHelpers.getField<Boolean>(CarPlayMediaKeys, "focusHeld"))
+            assertTrue(CarPlayMediaKeys.iphonePlayedLast())
         } finally {
             MediaPauseWitness.readSessions = realSessions
         }
@@ -194,6 +196,8 @@ class CarPlayMediaFocusForwardingTest {
     @Test fun aPausedIphoneGetsNoPause() {
         val controller = mock(CarPlayController::class.java).also(controllers::add)
         val listener = start(controller, focusTakenSink(), clearInitialGrant = false)
+        playing(controller)
+        assertTrue(CarPlayMediaKeys.iphonePlayedLast())
         CarPlayMediaKeys.onMediaAudioChanged(false)
         shadowOf(Looper.getMainLooper()).idle()
         MediaPauseWitness.readSessions = { listOf("ru.yandex.music" to PlaybackState.STATE_PLAYING) }
@@ -201,9 +205,59 @@ class CarPlayMediaFocusForwardingTest {
             listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CarPlayMediaKeys.TAKEN_RECHECK_MILLIS + 100))
             verify(controller, never()).sendMediaButton(anyInt())
+            assertFalse("the other player played last", CarPlayMediaKeys.iphonePlayedLast())
         } finally {
             MediaPauseWitness.readSessions = realSessions
         }
+    }
+
+    // DiPlay's audio focus is off by default: the sink then reports nothing, yet the wheel's play must not start the
+    // iPhone over the player that took the sound.
+    @Test fun withTheSinksFocusOffAnotherPlayerIsStillTheLastToPlay() {
+        val controller = mock(CarPlayController::class.java).also(controllers::add)
+        val sink = AndroidMediaSink(context = app, audioFocusEnabled = false).also(sinks::add)
+        val listener = start(controller, sink, clearInitialGrant = false)
+        playing(controller)
+        CarPlayMediaKeys.onMediaAudioChanged(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(CarPlayMediaKeys.iphonePlayedLast())
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(CarPlayMediaKeys.iphonePlayedLast())
+    }
+
+    // The radio takes the sound before the iPhone reports its pause, and shows no session: the second look tells.
+    @Test fun aLatePauseReportStillMakesTheRadioTheLastToPlay() {
+        for (paused in listOf(true, false)) {
+            val controller = mock(CarPlayController::class.java).also(controllers::add)
+            val sink = AndroidMediaSink(context = app, audioFocusEnabled = false).also(sinks::add)
+            val listener = start(controller, sink, clearInitialGrant = false)
+            playing(controller)
+            MediaPauseWitness.readSessions = { emptyList() }
+            try {
+                listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                assertTrue(CarPlayMediaKeys.iphonePlayedLast())
+                if (paused) CarPlayMediaKeys.onMediaAudioChanged(false)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CarPlayMediaKeys.KEYS_RECHECK_MILLIS + 100))
+                assertEquals("paused=$paused", !paused, CarPlayMediaKeys.iphonePlayedLast())
+            } finally {
+                MediaPauseWitness.readSessions = realSessions
+            }
+        }
+    }
+
+    // 2026-12-17 17:31:46: Siri's own sound looked like another app; the iPhone paused for it still played last.
+    @Test fun aPauseForSiriKeepsTheIphoneLast() {
+        val controller = mock(CarPlayController::class.java).also(controllers::add)
+        val sink = spy(focusTakenSink())
+        doReturn(true).`when`(sink).speaks()
+        val listener = start(controller, sink, clearInitialGrant = false)
+        playing(controller)
+        CarPlayMediaKeys.onMediaAudioChanged(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        CarPlayMediaKeys.onMediaFocusTaken(sink)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CarPlayMediaKeys.TAKEN_RECHECK_MILLIS + 100))
+        assertTrue(CarPlayMediaKeys.iphonePlayedLast())
     }
 
     // DiPlay's own hand-over: the sink asked after the media keys, so their loss went to it. Nothing is paused.

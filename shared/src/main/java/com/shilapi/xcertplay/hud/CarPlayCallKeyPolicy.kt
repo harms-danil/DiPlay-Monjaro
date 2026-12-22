@@ -36,4 +36,22 @@ object CarPlayCallKeyPolicy {
             else -> Action.PASS
         }
     }
+
+    /** A press on the Monjaro's wheel that comes as the car's own signal or a media key, not as a call key. */
+    enum class WheelPress { ROLLER, ROLLER_LONG, NEXT, PREVIOUS }
+
+    /**
+     * A whole wheel press while CarPlay runs ([session]) with [call] on the iPhone. While the call rings, the
+     * roller or next answers, a long roller press or previous declines. In a call only a long roller press ends
+     * it, so a stray press hangs up on nobody; the others do nothing. PASS leaves the press to the music.
+     */
+    fun onWheelPress(press: WheelPress, call: CarPlayCallCard?, session: Boolean): Action {
+        if (!session || call == null) return Action.PASS
+        val ringing = call.phase == CarPlayCallCard.Phase.RINGING
+        return when (press) {
+            WheelPress.ROLLER_LONG -> Action.END
+            WheelPress.ROLLER, WheelPress.NEXT -> if (ringing) Action.ANSWER else Action.CONSUME
+            WheelPress.PREVIOUS -> if (ringing) Action.END else Action.CONSUME
+        }
+    }
 }

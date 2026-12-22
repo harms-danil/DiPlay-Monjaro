@@ -15,11 +15,14 @@ class CarWifiWatch internal constructor(
     private val log: (String) -> Unit,
     private val read: () -> CarWifiClientState.Snapshot,
     private val hotspot: () -> String,
+    /** Asked when the driver does not tell the hotspot's frequency; null leaves the driver's answer. */
+    private val adb: HotspotChannelAdb? = null,
 ) : Closeable {
     constructor(context: Context, log: (String) -> Unit) : this(
         log,
         { CarWifiClientState.read(context.applicationContext) },
         { CarWifiClientState.hotspotFrequency(context.applicationContext) },
+        HotspotChannelAdb(context.applicationContext),
     )
 
     private data class Key(
@@ -46,7 +49,9 @@ class CarWifiWatch internal constructor(
     @Synchronized
     internal fun tick(nowNs: Long) {
         val snapshot = read()
-        val hotspotFrequency = hotspot()
+        val fromDriver = hotspot()
+        val hotspotFrequency = if (adb == null || !fromDriver.startsWith("unknown(")) fromDriver
+            else adb.current(nowNs).let { if (it.first().isDigit()) "${it.substringBefore(',')}(ADB)" else "$fromDriver; $it" }
         val key = Key(snapshot.enabled, snapshot.connected, snapshot.supplicant, snapshot.frequencyMHz, hotspotFrequency)
         val changed = last != null && key != last
         val due = lastLineNs?.let { nowNs - it >= LINE_INTERVAL_NS } ?: true
@@ -58,6 +63,7 @@ class CarWifiWatch internal constructor(
 
     override fun close() {
         executor.shutdownNow()
+        adb?.close()
     }
 
     internal companion object {

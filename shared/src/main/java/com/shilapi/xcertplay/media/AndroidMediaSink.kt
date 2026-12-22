@@ -338,6 +338,9 @@ class AndroidMediaSink(
         if (ducked) navigationPromptFocus.onDuck() else navigationPromptFocus.onUnduck()
     }
 
+    /** Whether Siri or a call sounds now (CarPlay's main audio stream): the iPhone pauses its music for it by itself. */
+    fun speaks(): Boolean = audioRenderers.keys.any { it.type == MAIN_AUDIO_STREAM && it.audioType != "media" }
+
     /** The media-key session may own Android's current focus request for this same sink. */
     fun onMediaAudioFocusChanged(change: Int) {
         audioFocusCoordinator.onExternalFocusChange(change)
@@ -878,6 +881,8 @@ class AndroidMediaSink(
     }
 
     private companion object {
+        /** AirPlay's main audio stream: Siri, calls and alerts; music comes as 102. */
+        private const val MAIN_AUDIO_STREAM = 100
         const val TELEPHONY_AUDIO_TYPE = "telephony"
         /** A call and Siri: the voice streams that loss concealment and the voice latencies concern. */
         val VOICE_AUDIO_TYPES = setOf(TELEPHONY_AUDIO_TYPE, "speechRecognition")

@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay
 
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -43,6 +44,14 @@ internal object CarPhoneAudioWatch {
     }
 
     @Volatile private var voiceOn = false
+
+    /** BluetoothProfile.HEADSET_CLIENT, hidden from the public SDK: the car as a phone's hands-free. */
+    private const val HEADSET_CLIENT = 16
+
+    /** Whether the car's phone is connected to any phone now; true when Android does not say. */
+    fun linkConnected(): Boolean = runCatching {
+        BluetoothAdapter.getDefaultAdapter()?.getProfileConnectionState(HEADSET_CLIENT) == BluetoothProfile.STATE_CONNECTED
+    }.getOrDefault(true)
 
     /** The switch changed in Settings: apply it to a call in progress too. */
     fun settingChanged(enabled: Boolean) = updateGate(enabled)

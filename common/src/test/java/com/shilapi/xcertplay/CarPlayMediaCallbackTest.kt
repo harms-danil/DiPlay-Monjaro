@@ -61,6 +61,20 @@ class CarPlayMediaCallbackTest {
         assertEquals(listOf(CarPlayMediaButton.NEXT), sent)
     }
 
+    // A wheel key that answered a call, or the roller's press passed on once more, reaches no music.
+    @Test fun aKeyHandledElsewhereSendsNothing() {
+        val asked = mutableListOf<Int>()
+        val callback = CarPlayMediaCallback(taken = { asked += it; true }) { index, _ -> sent += index }
+        callback.onMediaButtonEvent(button(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 0)))
+        callback.onMediaButtonEvent(button(KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT, 0)))
+        callback.onPlay()
+        assertEquals(listOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PLAY), asked)
+        assertEquals(emptyList<Int>(), sent)
+        // A tap on a player card is not a wheel key.
+        callback.onSkipToNext()
+        assertEquals(listOf(CarPlayMediaButton.NEXT), sent)
+    }
+
     @Test
     fun aHeldKeySendsOnePress() {
         press(KeyEvent.KEYCODE_MEDIA_NEXT, repeat = 1)

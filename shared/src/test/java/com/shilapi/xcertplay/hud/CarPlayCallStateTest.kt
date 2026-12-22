@@ -100,6 +100,37 @@ class CarPlayCallKeyPolicyTest {
         assertEquals(Action.PASS to Action.PASS, press(KeyEvent.KEYCODE_MEDIA_PREVIOUS, null))
     }
 
+    private fun wheel(press: CarPlayCallKeyPolicy.WheelPress, call: CarPlayCallCard?, session: Boolean = true) =
+        CarPlayCallKeyPolicy.onWheelPress(press, call, session)
+
+    // The Monjaro's roller: a short press answers, a long one declines or hangs up; a short one never hangs up.
+    @Test
+    fun theRollerAnswersShortAndEndsLong() {
+        val dialing = CarPlayCallCard(CarPlayCallCard.Phase.DIALING, "Mum")
+        assertEquals(Action.ANSWER, wheel(CarPlayCallKeyPolicy.WheelPress.ROLLER, ringing))
+        assertEquals(Action.END, wheel(CarPlayCallKeyPolicy.WheelPress.ROLLER_LONG, ringing))
+        assertEquals(Action.CONSUME, wheel(CarPlayCallKeyPolicy.WheelPress.ROLLER, active))
+        assertEquals(Action.END, wheel(CarPlayCallKeyPolicy.WheelPress.ROLLER_LONG, active))
+        assertEquals(Action.CONSUME, wheel(CarPlayCallKeyPolicy.WheelPress.ROLLER, dialing))
+        assertEquals(Action.END, wheel(CarPlayCallKeyPolicy.WheelPress.ROLLER_LONG, dialing))
+    }
+
+    @Test
+    fun theWheelTrackKeysAnswerAndDeclineAndDoNothingInACall() {
+        assertEquals(Action.ANSWER, wheel(CarPlayCallKeyPolicy.WheelPress.NEXT, ringing))
+        assertEquals(Action.END, wheel(CarPlayCallKeyPolicy.WheelPress.PREVIOUS, ringing))
+        assertEquals(Action.CONSUME, wheel(CarPlayCallKeyPolicy.WheelPress.NEXT, active))
+        assertEquals(Action.CONSUME, wheel(CarPlayCallKeyPolicy.WheelPress.PREVIOUS, active))
+    }
+
+    @Test
+    fun withoutACallOrASessionAWheelPressIsForTheMusic() {
+        CarPlayCallKeyPolicy.WheelPress.values().forEach {
+            assertEquals(Action.PASS, wheel(it, null))
+            assertEquals(Action.PASS, wheel(it, ringing, session = false))
+        }
+    }
+
     @Test
     fun withoutACarPlayCallTheCarKeepsItsKeys() {
         assertEquals(Action.PASS to Action.PASS, press(KeyEvent.KEYCODE_CALL, null))
