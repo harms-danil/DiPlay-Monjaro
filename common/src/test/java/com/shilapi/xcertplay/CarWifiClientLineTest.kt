@@ -100,4 +100,32 @@ class CarWifiClientLineTest {
         assertEquals(listOf("DiPlay opened: car hotspot auto-enable: Car hotspot is on"), lines)
     }
 
+    /** A return during CarPlay: Wi-Fi the driver switched off stays off, and StartSession's own memory is not touched. */
+    @Test fun aReturnNeitherSwitchesWifiOnNorCountsForTheNextStart() {
+        val wifi = context.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val companion = com.shilapi.xcertplay.network.CarHotspotCompanion
+        wifi.isWifiEnabled = false
+        assertFalse(companion.returnWifi(context, { false }, {}))
+        assertFalse(wifi.isWifiEnabled)
+
+        wifi.isWifiEnabled = true
+        shadowOf(wifi).setConnectionInfo(ShadowWifiInfo.newInstance().also { shadowOf(it).setNetworkId(-1) })
+        var polls = 0
+        val lines = mutableListOf<String>()
+        assertFalse(companion.returnWifi(context, { ++polls > 2 }, { lines += it }))
+        assertTrue(lines.toString(), lines.last().startsWith("car Wi-Fi return: not connected cancelled=true"))
+
+        val remembered = context.getSharedPreferences("diplay_car_hotspot", Context.MODE_PRIVATE)
+        remembered.edit().putBoolean("rejoin_last_joined", false).commit()
+        val info = ShadowWifiInfo.newInstance()
+        shadowOf(info).apply { setNetworkId(3); setSupplicantState(SupplicantState.ASSOCIATING) }
+        shadowOf(wifi).setConnectionInfo(info)
+        polls = 0
+        assertFalse("still joining", companion.returnWifi(context, { ++polls > 2 }, { lines += it }))
+        shadowOf(info).setSupplicantState(SupplicantState.COMPLETED)
+        shadowOf(wifi).setConnectionInfo(info)
+        assertTrue(companion.returnWifi(context, { false }, { lines += it }))
+        assertFalse(companion.holdStartSession(context))
+        assertEquals(lines.last(), DiagnosticRedactor.redact(lines.last()))
+    }
 }

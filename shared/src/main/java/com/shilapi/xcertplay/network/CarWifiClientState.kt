@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.network
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.SupplicantState
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import java.net.Inet4Address
@@ -25,7 +26,10 @@ object CarWifiClientState {
         val rssi: Int?,
         val uptimeSeconds: Long,
         val linkMbps: Int? = null,
-    )
+    ) {
+        /** On a network. Android names the network ([connected]) already while the client is still joining it. */
+        val joined: Boolean get() = connected == true && supplicant == SupplicantState.COMPLETED.name
+    }
 
     @Suppress("DEPRECATION")
     fun read(context: Context): Snapshot {

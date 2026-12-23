@@ -262,6 +262,7 @@ class CarPlayController(
     private val carPauseUndo = com.shilapi.xcertplay.media.CarPauseUndo()
     /** The car's Wi-Fi client and hotspot in the log while a wireless session runs; guarded by [wirelessResourceLock]. */
     private var carWifiWatch: com.shilapi.xcertplay.network.CarWifiWatch? = null
+    private val carWifiReturn = com.shilapi.xcertplay.network.CarWifiReturn({ callMusicPause.callActive }, ::returnCarWifi)
 
     private val albumReplayLock = Any()
     private var initialArtworkReplay: com.shilapi.xcertplay.transport.Iap2ArtworkTransfer? = null
@@ -295,6 +296,8 @@ class CarPlayController(
     @Volatile private var wifiScanPause: WifiScanPause? = null
     /** The rejoin CarPlay's StartSession waits for in this wireless run; see [awaitRejoinBeforeStart]. */
     @Volatile private var rejoinGate: Pair<Int, com.shilapi.xcertplay.network.RejoinGate>? = null
+    /** The hotspot whose rejoin is on, so that a Wi-Fi client lost during CarPlay comes back; see [returnCarWifi]. */
+    @Volatile private var rejoinBackend: WirelessHotspotBackend? = null
     @Volatile private var bonjour: CarPlayBonjour? = null
     private val wirelessResourceLock = Any()
     private val wirelessFailureReported = AtomicBoolean(false)
@@ -416,6 +419,9 @@ class CarPlayController(
                 callMusicPause.reset()
                 carPauseUndo.reset()
                 watchCarWifi(false)
+                if (!closed && carWifiReturn.onSessionEnded()) {
+                    debugLog("car Wi-Fi return: CarPlay dropped right after it; no more returns until DiPlay is restarted")
+                }
                 synchronized(albumReplayLock) { initialArtworkReplay = null }
                 NavigationOutputs.endNow(preserveTurnOverlay = !closed && config.transport == CarPlayTransport.WIRELESS)
                 BluetoothSuspend.resume(appContext, this@CarPlayController) { debugLog(it) }
@@ -789,7 +795,7 @@ class CarPlayController(
         val old = synchronized(wirelessResourceLock) {
             val previous = carWifiWatch
             carWifiWatch = if (on && !closed) {
-                com.shilapi.xcertplay.network.CarWifiWatch(appContext) { debugLog(it) }.also { it.start() }
+                com.shilapi.xcertplay.network.CarWifiWatch(appContext, carWifiReturn::onPoll) { debugLog(it) }.also { it.start() }
             } else null
             previous
         }
@@ -2760,9 +2766,11 @@ class CarPlayController(
         val rejoin = manualHotspot &&
             com.shilapi.xcertplay.network.CarHotspotCompanion.rejoinWifi(appContext, defaultOn)
         if (!block && !rejoin) {
+            rejoinBackend = null
             pauseWifiScans(info.backend)
             return
         }
+        rejoinBackend = info.backend.takeIf { rejoin }
         val hold = rejoin && com.shilapi.xcertplay.network.CarHotspotCompanion.holdStartSession(appContext)
         if (rejoin && !hold) {
             debugLog("generation=$generation car Wi-Fi rejoin: StartSession does not wait, the last rejoin never joined")
@@ -2816,6 +2824,30 @@ class CarPlayController(
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
+        }
+    }
+
+    /**
+     * One attempt of [CarWifiReturn]. Our own pause of the car's search is what keeps the client from joining, so
+     * the search runs for the attempt and is paused again after it. With no pause of ours the car joins by itself.
+     */
+    private fun returnCarWifi(): Boolean {
+        val backend = rejoinBackend ?: return false
+        val generation = wirelessGeneration.get()
+        synchronized(wirelessResourceLock) {
+            if (isStaleWirelessRun(generation)) return false
+            val pause = wifiScanPause ?: return false
+            wifiScanPause = null
+            pause.close()
+        }
+        debugLog("car Wi-Fi return: the client lost its network, searching for it")
+        return try {
+            com.shilapi.xcertplay.network.CarHotspotCompanion.returnWifi(appContext,
+                cancelled = { isStaleWirelessRun(generation) || activeSession == null || callMusicPause.callActive },
+                log = ::debugLog)
+        } finally {
+            // A newer wireless run is joining on its own and pauses the search when it is done.
+            if (!isStaleWirelessRun(generation)) pauseWifiScans(backend)
         }
     }
 

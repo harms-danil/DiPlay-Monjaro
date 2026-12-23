@@ -296,10 +296,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var quietInstallRunning = false
     private var updateFile: File? = null
     private var updateMessage: String? = null
-    /** The driver pressed "Update now" on the bar: it shows the progress, and the install follows the download. */
-    private var updateFromBar = false
-    private var updateBarNotes = false
-    /** The downloaded file did not install: the bar offers another try, About keeps its Install button. */
+    /** The driver pressed "Download and install": the window and the bar show the progress, and the install follows. */
+    private var updateFromWindow = false
+    private var updateWindow: UpdateWindow? = null
+    /** Tests replace it: whether CarPlay runs, so that a finished download does not restart it unasked. */
+    internal var carPlayRunning: () -> Boolean = { CarPlayBackgroundSession.hasSession() }
+    /** The downloaded file did not install: the window offers another try, About keeps its Install button. */
     private var updateInstallFailed = false
     /** The newest release and its verified APK; tests replace the internet. */
     internal var findUpdate: () -> UpdateRelease? = { latestRelease() }
@@ -652,6 +654,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (!initialLaunch && !adbSwitchChangePending && !pausedForAdbSwitchChange &&
             (page == "home" || page == "settings" || page == "connection" || page == "setup")) render()
         startAppearanceUpdates()
+        announceUpdate()
         pausedForAdbSwitchChange = false
         if (initialLaunch) {
             initialLaunch = false
@@ -675,6 +678,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     override fun onDestroy() {
+        // Not "Later": a screen made anew shows the window again.
+        closeUpdateWindow()
         settingsSearchPopup?.dismiss()
         displayNumbers?.dismiss()
         appearanceObserverRemoval?.invoke()
@@ -848,6 +853,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
+        refreshUpdateWindow()
         renderedPage = page
         renderedSettingsCategory = settingsCategory.takeIf { page == "settings" }
         refreshStatus()
@@ -1191,7 +1197,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (!compact) right.addView(label(getString(R.string.make_diplay_feel_right_for_your_car), 14, MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(24)) })
         else right.addView(space(12))
         right.addView(label(getString(R.string.home_version, GeelyUpdates.shownVersion(version())), 12, MUTED).apply { letterSpacing = .08f })
-        availableUpdate?.let { release ->
+        // Stays until the update is installed, also when the bar is hidden (2026-12-23 request).
+        if (availableUpdate != null) {
             val message = getString(R.string.update_available_home)
             val tint = { alpha: Int -> (WARNING and 0x00FFFFFF) or (alpha shl 24) }
             val chip = GradientDrawable().apply {
@@ -1212,7 +1219,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(16).toFloat() },
                 )
                 foreground = focusRing(radiusDp = 16)
-                setOnClickListener { openAvailableUpdate(release) }
+                setOnClickListener { openAvailableUpdate() }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         }
         if (compact && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -1952,7 +1959,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return when {
             release != null -> actionStrip(R.drawable.ic_dp_about,
                 getString(R.string.overview_update_available, current, release.tagName.removePrefix("v")),
-                getString(R.string.update_bar_now)) { updateNow(release) }
+                getString(R.string.update_bar_now)) { showUpdateWindow() }
             updateStage == UpdateStage.CHECKING -> actionStrip(R.drawable.ic_dp_about,
                 getString(R.string.overview_update_current, current) + " · " + getString(R.string.update_checking), null) {}
             else -> actionStrip(R.drawable.ic_dp_about,
@@ -3882,7 +3889,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun beginPreviousVersions(): Int {
-        updateFromBar = false
+        updateFromWindow = false
         rollbackListRestore = UpdateRowState(updateStage, updateMessage, updateRelease, rollbackRelease, updateFile,
             updateSavedPath, updateSavedUri)
         rollbackLoading = true
@@ -3937,7 +3944,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** The chosen older release goes through the update row: notes, download, install. The saved copy needs no download. */
     private fun pickRollback(release: UpdateRelease) {
-        updateFromBar = false
+        updateFromWindow = false
         ++updateGeneration
         rollbackListRestore = null
         rollbackRelease = release
@@ -4001,7 +4008,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun checkForUpdates() {
-        updateFromBar = false
+        updateFromWindow = false
         rollbackRelease = null
         rollbackLoading = false
         rollbackListRestore = null
@@ -4029,6 +4036,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                             updateStage = UpdateStage.AVAILABLE
                         }
                         render()
+                        // The driver asked: the window opens also after "Later".
+                        if (release != null && appearanceUpdatesResumed) showUpdateWindow()
                     },
                     { failure ->
                         Log.w("DiPlay-Update", "update check failed", failure)
@@ -4053,23 +4062,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return network::openConnection
     }
 
-    private fun openAvailableUpdate(release: UpdateRelease) {
-        // An install or this update's download goes on, and About shows it; a rollback's download gives way.
-        if (!quietInstallRunning && !updateLoading()) {
-            leaveRollback()
-            updateFromBar = false
-            updateRelease = release
-            updateMessage = null
-            updateStage = UpdateStage.AVAILABLE
-        }
+    /** The home page's "Update available". */
+    private fun openAvailableUpdate() {
+        if (!quietInstallRunning || rollbackRelease == null) return showUpdateWindow()
+        // An older version is being installed: About shows that one.
         page = "settings"
         settingsCategory = SettingsCategory.ABOUT
         render()
     }
 
     /**
-     * Each time DiPlay opens, as the background checks allow: a newer release shows the update bar on the home
-     * page and in Settings, unless "Later" was pressed for it (2026-12-15 request). Nothing downloads by itself.
+     * Each time DiPlay opens, as the background checks allow: a newer release opens the update window once and
+     * then stays on the bar (2026-12-15 and 2026-12-23 requests). Nothing downloads by itself.
      */
     private fun checkForUpdateOnLaunch() {
         if (!GeelyUpdates.active || !UpdateAvailability.backgroundChecksEnabled(this)) return
@@ -4085,26 +4089,133 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 availableUpdate = release?.let { UpdateAvailability.save(this, it) }
                 if (release == null) UpdateAvailability.clear(this)
                 if (page == "home" || page == "settings") render()
+                announceUpdate()
             }
         }, "diplay-update-on-open").start()
     }
 
+    /** The open update window; its views change in place, so the notes keep their scroll. */
+    private class UpdateWindow(val tagName: String, val dialog: AlertDialog, val status: TextView,
+        val progress: ProgressBar, val start: TextView)
+
     /**
-     * "A new version is out": update now or later; later hides the bar until a newer release. "Update now" downloads
-     * and installs right from here, with the progress on the bar, and "What's new" opens the notes in it (2026-12-23
-     * request). Null without a newer release.
+     * Opens the update window by itself, once for each release (2026-12-23 request, as in MCleaner). Only over
+     * DiPlay's own home page or Settings: CarPlay is another screen, and nothing opens while it is in front.
+     */
+    private fun announceUpdate() {
+        val release = availableUpdate ?: return
+        if (!appearanceUpdatesResumed || (page != "home" && page != "settings")) return
+        if (!UpdateAvailability.announced(this, release.tagName)) showUpdateWindow()
+    }
+
+    /** "Update available": the installed version, the changes, and the download and install with their progress. */
+    private fun showUpdateWindow() {
+        val release = availableUpdate ?: return
+        // An older version is being installed: About shows that one.
+        if (quietInstallRunning && rollbackRelease != null) return
+        if (updateWindow != null) return refreshUpdateWindow()
+        val status = label("", 14, MUTED).apply { tag = UPDATE_WINDOW_STATUS_TAG; setPadding(0, dp(12), 0, 0) }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(ACCENT)
+            indeterminateTintList = ColorStateList.valueOf(ACCENT)
+        }
+        val start = button(getString(R.string.update_window_start), true) { availableUpdate?.let(::updateNow) }
+        val body = column().apply {
+            tag = UPDATE_WINDOW_TAG
+            setPadding(dp(24), dp(8), dp(24), dp(20))
+            addView(label(getString(R.string.update_window_installed, GeelyUpdates.shownVersion(version())), 14, MUTED))
+            if (release.notes.isNotBlank()) {
+                val room = (resources.configuration.screenHeightDp - UPDATE_WINDOW_REST_DP)
+                    .coerceIn(UPDATE_WINDOW_NOTES_MIN_DP, UPDATE_WINDOW_NOTES_MAX_DP)
+                addView(LimitedScrollView(this@DiPlayActivity, dp(room)).apply {
+                    addView(label(releaseNotes(release), 16, TEXT))
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            }
+            addView(status)
+            addView(progress, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                listOf(button(getString(R.string.update_window_later), false) { updateLater() }, start).forEach {
+                    it.setPadding(dp(20), 0, dp(20), 0)
+                    addView(it, LinearLayout.LayoutParams(-2, dp(56)).apply { marginStart = dp(12) })
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+        }
+        val dialog = appDialogBuilder()
+            .setTitle(getString(R.string.update_window_title, release.tagName.removePrefix("v")))
+            .setView(body)
+            .setOnCancelListener { updateLater() }
+            .show()
+        styleDetailsDialog(dialog, appDialogTheme() == R.style.Theme_Xcertplay_Dialog_Dark)
+        // Long lines would stretch the window over the whole wide screen.
+        dialog.window?.setLayout(dp(minOf(UPDATE_WINDOW_WIDTH_DP, resources.configuration.screenWidthDp)),
+            ViewGroup.LayoutParams.WRAP_CONTENT)
+        updateWindow = UpdateWindow(release.tagName, dialog, status, progress, start)
+        refreshUpdateWindow()
+    }
+
+    private fun refreshUpdateWindow() {
+        val shown = updateWindow ?: return
+        val release = availableUpdate
+        if (release?.tagName != shown.tagName) {
+            closeUpdateWindow()
+            // A still newer release turned up: its own changes; none at all: there is nothing to update to.
+            return if (release != null) showUpdateWindow() else Unit
+        }
+        val text = updateStatus()
+        shown.status.text = text.orEmpty()
+        shown.status.visibility = if (text == null) View.GONE else View.VISIBLE
+        val busy = updateBusy()
+        val percent = updateProgress.takeIf { updateStage == UpdateStage.DOWNLOADING && !quietInstallRunning }
+        shown.progress.visibility = if (busy) View.VISIBLE else View.GONE
+        shown.progress.isIndeterminate = percent == null
+        shown.progress.progress = percent ?: 0
+        shown.start.text = getString(updateAction(release))
+        // Nothing to press twice while it downloads or installs.
+        shown.start.isEnabled = !busy
+        shown.start.alpha = if (busy) .4f else 1f
+    }
+
+    /** "Later" only hides the window: a download goes on, and the bar shows it. */
+    private fun updateLater() {
+        updateWindow?.let { UpdateAvailability.announce(this, it.tagName) }
+        closeUpdateWindow()
+        refreshUpdateBar()
+    }
+
+    private fun closeUpdateWindow() {
+        val shown = updateWindow ?: return
+        updateWindow = null
+        shown.dialog.dismiss()
+    }
+
+    private fun updateBusy() = quietInstallRunning || updateFromWindow && updateLoading()
+
+    private fun updateReady(release: UpdateRelease) = updateStage == UpdateStage.READY && rollbackRelease == null &&
+        updateRelease?.tagName == release.tagName && updateFile?.isFile == true
+
+    private fun updateAction(release: UpdateRelease): Int = when {
+        updateFromWindow && (updateStage == UpdateStage.FAILED || updateInstallFailed) -> R.string.update_bar_retry
+        updateReady(release) -> R.string.update_window_install
+        else -> R.string.update_window_start
+    }
+
+    /**
+     * "A new version is out", on the home page and in Settings: the way back to the window after "Later", with the
+     * progress of a hidden download. "Hide" removes the bar until a newer release; the home page's "Update
+     * available" and About still offer it. Null without one.
      */
     private fun updateBar(): View? {
         val release = availableUpdate ?: return null
-        if (!updateFromBar && UpdateAvailability.postponed(this, release.tagName)) return null
-        val busy = quietInstallRunning || updateFromBar && updateLoading()
+        if (!updateFromWindow && UpdateAvailability.postponed(this, release.tagName)) return null
         return column().apply {
             background = rounded(RAIL_SELECTED, RAIL_SELECTED_BORDER)
             setPadding(dp(20), dp(10), dp(12), dp(10))
             tag = UPDATE_BAR_TAG
             val texts = column().apply {
                 addView(label(getString(R.string.update_bar_title, release.tagName.removePrefix("v")), 16, TEXT, true))
-                updateBarStatus()?.let { addView(label(it, 14, MUTED).apply { tag = UPDATE_BAR_STATUS_TAG }) }
+                updateStatus()?.let { addView(label(it, 14, MUTED).apply { tag = UPDATE_BAR_STATUS_TAG }) }
             }
             // On a narrow screen the buttons take their own row under the text.
             val narrow = resources.configuration.screenWidthDp < UPDATE_BAR_ONE_ROW_DP
@@ -4115,56 +4226,46 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 fun action(text: Int, primary: Boolean, click: () -> Unit) =
                     addView(button(getString(text), primary, click).apply { setPadding(dp(20), 0, dp(20), 0) },
                         LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
-                if (release.notes.isNotBlank()) {
-                    action(if (updateBarNotes) R.string.update_bar_notes_hide else R.string.update_bar_notes_show, false) {
-                        updateBarNotes = !updateBarNotes
-                        refreshUpdateBar()
-                    }
-                }
-                // Nothing to press while it downloads or installs.
-                if (!busy) {
-                    action(R.string.update_bar_later, false) {
-                        updateFromBar = false
+                if (updateBusy()) {
+                    if (rollbackRelease == null) action(R.string.update_bar_open, false) { showUpdateWindow() }
+                } else {
+                    action(R.string.update_bar_hide, false) {
+                        updateFromWindow = false
                         UpdateAvailability.postpone(this@DiPlayActivity, release.tagName)
                         render()
                     }
-                    if (updateFromBar && (updateStage == UpdateStage.FAILED || updateInstallFailed)) {
-                        action(R.string.update_bar_retry, true) { updateNow(release) }
-                    } else {
-                        action(R.string.update_bar_now, true) { updateNow(release) }
+                    when (val next = updateAction(release)) {
+                        R.string.update_window_start -> action(R.string.update_bar_now, true) { showUpdateWindow() }
+                        else -> action(next, true) { updateNow(release) }
                     }
                 }
             })
-            if (updateBarNotes && release.notes.isNotBlank()) {
-                // The bar stays on screen above the scrolled page, so long notes scroll inside it.
-                addView(LimitedScrollView(this@DiPlayActivity, dp(UPDATE_BAR_NOTES_DP)).apply {
-                    addView(label(releaseNotes(release), 14, MUTED))
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-            }
         }
     }
 
-    private fun updateBarStatus(): String? = when {
+    private fun updateStatus(): String? = when {
         // The older version's install runs: its progress is not this release's, and About shows it.
         quietInstallRunning && rollbackRelease != null -> null
-        !updateFromBar && !quietInstallRunning -> getString(R.string.update_bar_hint).takeIf { GeelyUpdates.active }
-        updateMessage != null -> updateMessage
-        updateStage == UpdateStage.DOWNLOADING -> getString(R.string.update_downloading, updateProgress ?: 0)
-        updateStage == UpdateStage.VERIFYING -> getString(R.string.update_verifying)
-        else -> null
+        (updateFromWindow || quietInstallRunning) && updateMessage != null -> updateMessage
+        updateFromWindow && updateStage == UpdateStage.DOWNLOADING -> getString(R.string.update_downloading, updateProgress ?: 0)
+        updateFromWindow && updateStage == UpdateStage.VERIFYING -> getString(R.string.update_verifying)
+        availableUpdate?.let(::updateReady) == true -> getString(R.string.update_ready)
+        else -> getString(R.string.update_bar_hint).takeIf { GeelyUpdates.active }
     }
 
-    /** The download moved on: only the bar's text changes, so open notes keep their scroll and the button its focus. */
+    /** The download moved on: only the texts change, so the notes keep their scroll and the buttons their focus. */
     private fun refreshUpdateBarStatus() {
         // A download started in About shows there; the bar does not change with it.
-        if (!updateFromBar) return
+        if (!updateFromWindow) return
+        refreshUpdateWindow()
         val shown = window?.decorView?.findViewWithTag<TextView>(UPDATE_BAR_STATUS_TAG)
-        val text = updateBarStatus()
+        val text = updateStatus()
         if (shown != null && text != null) shown.text = text else refreshUpdateBar()
     }
 
-    /** Redraws only the bar: a render on every percent would throw the page's scroll and focus away. */
+    /** Redraws only the window and the bar: a render on every percent would throw the page's scroll and focus away. */
     private fun refreshUpdateBar() {
+        refreshUpdateWindow()
         val shown = window?.decorView?.findViewWithTag<View>(UPDATE_BAR_TAG) ?: return
         val parent = shown.parent as? ViewGroup ?: return
         val next = updateBar() ?: return render()
@@ -4174,18 +4275,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         parent.addView(next, index, params)
     }
 
-    /** Downloads [release] and installs it when it is ready, from the bar or the overview, without opening About. */
+    /** Downloads [release] and installs it when it is ready, from the window or the bar. */
     private fun updateNow(release: UpdateRelease) {
         // One install or download at a time. A rollback's download gives way.
         if (quietInstallRunning) return
+        UpdateAvailability.announce(this, release.tagName)
         if (updateLoading()) {
-            // About started this download: the bar shows it from now on, and the install follows.
-            updateFromBar = true
+            // About started this download: the window shows it from now on, and the install follows.
+            updateFromWindow = true
             return render()
         }
         leaveRollback()
-        updateFromBar = true
-        val ready = updateStage == UpdateStage.READY && updateRelease?.tagName == release.tagName && updateFile?.isFile == true
+        updateFromWindow = true
+        val ready = updateReady(release)
         updateRelease = release
         if (ready) installUpdate() else downloadUpdate()
     }
@@ -4259,9 +4361,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 outcome.fold(
                     { file ->
                         if (file == null) {
+                            // The window closes with its release; say why.
+                            if (updateWindow != null) toast(getString(R.string.update_up_to_date))
                             UpdateAvailability.clear(this)
                             availableUpdate = null
-                            updateFromBar = false
+                            updateFromWindow = false
                             updateRelease = null
                             updateMessage = getString(R.string.update_up_to_date)
                             updateStage = UpdateStage.IDLE
@@ -4281,7 +4385,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                                 availableUpdate = UpdateAvailability.save(this, found)
                             }
                         }
-                        if (file != null && updateFromBar && rollback == null) installUpdate() else render()
+                        // An install restarts CarPlay: with the window out of sight it waits for the driver.
+                        val watched = updateWindow != null && appearanceUpdatesResumed
+                        if (file != null && updateFromWindow && rollback == null && (watched || !carPlayRunning())) installUpdate()
+                        else render()
                     },
                     { failure ->
                         Log.w("DiPlay-Update", "update download failed", failure)
@@ -7877,7 +7984,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val dialog = appDialogBuilder()
             .setTitle(getString(R.string.settings_cluster_map_howto))
             .setMessage(place + "\n\n" + getString(R.string.settings_cluster_map_howto_message,
-                GeelyClusterMap.ACTION_SHOW, GeelyClusterMap.ACTION_HIDE, GeelyClusterMap.ACTION_TOGGLE, packageName))
+                GeelyClusterMap.ACTION_SHOW, GeelyClusterMap.ACTION_HIDE, GeelyClusterMap.ACTION_TOGGLE, packageName,
+                GeelyClusterMap.STOCK_KEY_COMMAND))
             .setPositiveButton(getString(R.string.settings_cluster_map_howto_try)) { _, _ ->
                 SessionLogLines.append(applicationContext, "Cluster map: open or close asked from the how-to")
                 GeelyClusterMap.toggle()
@@ -8373,7 +8481,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val UPDATE_BAR_TAG = "update_bar"
         private const val UPDATE_BAR_STATUS_TAG = "update_bar_status"
         /** About eight lines of notes: the page below the bar stays in view on the 656 px high car screen. */
-        private const val UPDATE_BAR_NOTES_DP = 180
+        private const val UPDATE_WINDOW_TAG = "update_window"
+        private const val UPDATE_WINDOW_STATUS_TAG = "update_window_status"
+        private const val UPDATE_WINDOW_WIDTH_DP = 720
+        /** Everything in the window but the changes; they take the rest of the screen's height, within bounds. */
+        private const val UPDATE_WINDOW_REST_DP = 280
+        private const val UPDATE_WINDOW_NOTES_MIN_DP = 72
+        private const val UPDATE_WINDOW_NOTES_MAX_DP = 280
         private const val UPDATE_BAR_ONE_ROW_DP = 720
         private const val SETTINGS_SEARCH_BUTTON_TAG = "settings_search_button"
         private const val SETTINGS_HEADER_COMPACT_GAP_DP = 8

@@ -17,12 +17,15 @@ class CarWifiWatch internal constructor(
     private val hotspot: () -> String,
     /** Asked when the driver does not tell the hotspot's frequency; null leaves the driver's answer. */
     private val adb: HotspotChannelAdb? = null,
+    /** Told every poll, for [CarWifiReturn]. */
+    private val onPoll: (CarWifiClientState.Snapshot, Long) -> Unit = { _, _ -> },
 ) : Closeable {
-    constructor(context: Context, log: (String) -> Unit) : this(
+    constructor(context: Context, onPoll: (CarWifiClientState.Snapshot, Long) -> Unit, log: (String) -> Unit) : this(
         log,
         { CarWifiClientState.read(context.applicationContext) },
         { CarWifiClientState.hotspotFrequency(context.applicationContext) },
         HotspotChannelAdb(context.applicationContext),
+        onPoll,
     )
 
     private data class Key(
@@ -49,6 +52,7 @@ class CarWifiWatch internal constructor(
     @Synchronized
     internal fun tick(nowNs: Long) {
         val snapshot = read()
+        onPoll(snapshot, nowNs)
         val fromDriver = hotspot()
         val hotspotFrequency = if (adb == null || !fromDriver.startsWith("unknown(")) fromDriver
             else adb.current(nowNs).let { if (it.first().isDigit()) "${it.substringBefore(',')}(ADB)" else "$fromDriver; $it" }

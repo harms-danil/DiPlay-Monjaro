@@ -59,4 +59,15 @@ class CarWifiWatchTest {
         assertEquals(true, lines.last().endsWith("hotspotFreq=5745(ADB)"))
         watch.close()
     }
+
+    @Test fun everyPollReachesTheReturn() {
+        val polls = mutableListOf<Pair<Boolean?, Long>>()
+        val watch = CarWifiWatch({ lines += it }, { snapshot }, { hotspot }, null, { seen, at -> polls += seen.connected to at })
+        watch.tick(0)
+        snapshot = snapshot.copy(connected = false)
+        watch.tick(5 * second)
+        watch.tick(10 * second)
+        assertEquals(listOf(true to 0L, false to 5 * second, false to 10 * second), polls)
+        watch.close()
+    }
 }

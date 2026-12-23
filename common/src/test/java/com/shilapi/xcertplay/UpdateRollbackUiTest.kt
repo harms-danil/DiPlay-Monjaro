@@ -57,12 +57,11 @@ class UpdateRollbackUiTest {
         assertTrue(shown(screen, screen.getString(R.string.update_check)))
     }
 
-    /** An update opened from Home is the update flow again, not the rollback. */
-    @Test fun anUpdateOpenedFromHomeLeavesTheRollback() {
+    /** An update started from its window is the update flow again, not the rollback. */
+    @Test fun anUpdateStartedFromItsWindowLeavesTheRollback() {
         val screen = about(repository = "harms-danil/DiPlay-Monjaro")
         pick(screen, release("v1.0.16"))
-        ReflectionHelpers.callInstanceMethod<Unit>(screen, "openAvailableUpdate",
-            ClassParameter(UpdateRelease::class.java, release("v1.0.19")))
+        startUpdate(screen, release("v1.0.19"))
         assertNull(ReflectionHelpers.getField<UpdateRelease?>(screen, "rollbackRelease"))
         assertFalse(shown(screen, screen.getString(R.string.settings_rollback_note)))
     }
@@ -80,13 +79,12 @@ class UpdateRollbackUiTest {
         assertTrue(shown(screen, screen.getString(R.string.settings_rollback_open)))
     }
 
-    @Test fun anUpdateOpenedFromHomeDropsARollbackDownload() {
+    @Test fun anUpdateStartedFromItsWindowDropsARollbackDownload() {
         val screen = about(repository = "harms-danil/DiPlay-Monjaro")
         pick(screen, release("v1.0.16"))
         ReflectionHelpers.setField(screen, "updateFile", File("DiPlay-1.0.16-geely.apk"))
         val generation = ReflectionHelpers.getField<Int>(screen, "updateGeneration")
-        ReflectionHelpers.callInstanceMethod<Unit>(screen, "openAvailableUpdate",
-            ClassParameter(UpdateRelease::class.java, release("v1.0.19")))
+        startUpdate(screen, release("v1.0.19"))
         assertNull(ReflectionHelpers.getField<File?>(screen, "updateFile"))
         assertTrue(ReflectionHelpers.getField<Int>(screen, "updateGeneration") > generation)
     }
@@ -297,6 +295,11 @@ class UpdateRollbackUiTest {
     private fun shown(screen: DiPlayActivity, text: String) = texts(screen).any { it.text.toString() == text }
 
     private fun texts(screen: DiPlayActivity) = descendants(screen.window.decorView).filterIsInstance<TextView>()
+
+    private fun startUpdate(screen: DiPlayActivity, update: UpdateRelease) {
+        screen.findUpdate = { throw IOException("offline") }
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "updateNow", ClassParameter(UpdateRelease::class.java, update))
+    }
 
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)

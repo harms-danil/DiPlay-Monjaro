@@ -47,7 +47,8 @@ import com.shilapi.xcertplay.hud.ClusterTurnGuidance
  * start after a process that died with the map shown (without END: nothing is listening then).
  * When something else gives the cluster its stock view back (MConfig+'s own toggle, the cluster
  * menu, the car), the global NaviMode setting changes, the window closes too and END is sent, so
- * DiPlay does not keep a map the cluster no longer shows. While the window is not shown the iPhone
+ * DiPlay does not keep a map the cluster no longer shows. It also leaves the cluster when the driver calls the
+ * navigator there by its key ([STOCK_KEY_COMMAND]). While the window is not shown the iPhone
  * is asked not to draw the cluster map (stopUI). [ACTION_LAYOUT] moves or resizes the window (extras x, y, w, h);
  * the stream follows at the next connection.
  *
@@ -73,6 +74,13 @@ internal object GeelyClusterMap {
     const val ACTION_HUD_END = "hud.AAMAP_HUD_END"
     const val ACTION_TOGGLE = "com.shilapi.xcertplay.GEELY_CLUSTER_MAP_TOGGLE"
     const val ACTION_LAYOUT = "com.shilapi.xcertplay.GEELY_CLUSTER_MAP_LAYOUT"
+    /**
+     * What the firmware itself does at a press of the WeChat key (code 200400): it sets this flag, and the app that owns
+     * the key's action clears it and acts. MConfig+ can run it for one press once the default action is off for
+     * all of them. Checked in the car on 2026-12-23: the navigator went to the cluster and back.
+     */
+    const val STOCK_KEY_COMMAND = "settings put global handle_we_chat_action 1"
+    private const val STOCK_KEY_SETTING = "handle_we_chat_action"
     /**
      * `--ez on` turns the HUD map on or off (left out: the saved choice, off until set); `--ez auto` (default false) opens the window by
      * itself while a route is guided instead of by SRC, `--ez always` (default false) while CarPlay is connected;
@@ -128,6 +136,8 @@ internal object GeelyClusterMap {
     private const val HUD_REOPEN_MILLIS = 120_000L
     /** A SHOW or HIDE this soon after the map moved answers its broadcasts, not the driver's finger. */
     private const val MOVE_ECHO_MILLIS = 700L
+    /** The navigator's key this soon after the map came to the cluster belongs to the same double press. */
+    private const val STOCK_KEY_ECHO_MILLIS = 1_500L
     /** Set while DiPlay holds the cluster in map mode, so a killed process is undone at the next start. */
     private const val KEY_HELD = "dim_held"
     /** ECARX names every extra display "HDMI", so the canvas that reaches the cluster is found by id. */
@@ -151,6 +161,9 @@ internal object GeelyClusterMap {
     /** Main thread: a HUD session whose open map a press took to the cluster; [activeHud] is false meanwhile. */
     private var movedToCluster = false
     private var movedAt = 0L // main thread, elapsedRealtime; 0 before the first move
+    private var clusterShownAt = 0L // main thread, elapsedRealtime the map last opened on the cluster
+    private var stockKeyAt = 0L // main thread, elapsedRealtime the stock key's flag was seen set; 0 when it is not
+    private var leftForStockKeyAt = 0L // main thread, elapsedRealtime that key made the map leave the cluster; 0 when used
     // main thread: the "CarPlay map on instrument cluster" setting, latched per session. Off, the host
     // requests no cluster stream, so SRC and the HUD route must not open a black window or flip the DIM.
     private var mapEnabled = false
@@ -387,6 +400,12 @@ internal object GeelyClusterMap {
                     }
                 })
         }.onFailure { Log.w(TAG, "cannot watch the cluster's navigation mode", it) }
+        runCatching {
+            app.contentResolver.registerContentObserver(Settings.Global.getUriFor(STOCK_KEY_SETTING), false,
+                object : ContentObserver(main) {
+                    override fun onChange(selfChange: Boolean) = onStockKeyFlag()
+                })
+        }.onFailure { Log.w(TAG, "cannot watch the navigator's key", it) }
         activeHud = hudMode(app)
         hudAuto = hudAuto(app)
         hudAlways = hudAlways(app)
@@ -496,6 +515,38 @@ internal object GeelyClusterMap {
         if (mode == EcarxDim.NAVI_MODE_FULL) return@Runnable
         Log.i(TAG, "the cluster left map mode (NaviMode $mode) without DiPlay; closing the map window")
         experimentDetail("the cluster left map mode (naviMode $mode) on its own; closing the map window")
+        leaveCluster()
+    }
+
+    /**
+     * The key's own action moves the navigator between the center screen and the cluster, where it would lie unseen
+     * under the map: whichever was called last is shown. The firmware sets the flag and the app that moves the
+     * navigator clears it, so a flag nobody clears changes nothing. Main thread.
+     */
+    private fun onStockKeyFlag() {
+        val app = context ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (runCatching { Settings.Global.getInt(app.contentResolver, STOCK_KEY_SETTING, 0) }.getOrDefault(0) != 0) {
+            stockKeyAt = now
+            return
+        }
+        // A flag cleared at once may never be seen set.
+        val pressedAt = if (stockKeyAt != 0L) stockKeyAt else now
+        stockKeyAt = 0L
+        if (activeHud || root == null) return
+        // With the key's usual action left on, the double press that brought the map here sets the flag too.
+        if (pressedAt - clusterShownAt < STOCK_KEY_ECHO_MILLIS) {
+            experimentDetail("the navigator's key ignored: the same press brought the map to the cluster")
+            return
+        }
+        Log.i(TAG, "the navigator was called by its key; the map leaves the cluster")
+        experimentDetail("the navigator was called by its key; the map leaves the cluster")
+        leaveCluster()
+        leftForStockKeyAt = now
+    }
+
+    /** The cluster is someone else's now: its mode is left as it is, and a map that came from the HUD goes back there. */
+    private fun leaveCluster() {
         wanted = false
         control(false)
         close(restoreCluster = false)
@@ -528,6 +579,7 @@ internal object GeelyClusterMap {
 
     /** The wheel key: MConfig+ sends SHOW and HIDE by turns, a plain broadcast action TOGGLE. Main thread. */
     internal fun onMapKey(action: String?) {
+        if (action != ACTION_TOGGLE && samePressTookTheMapAway()) return
         when (action) {
             ACTION_SHOW -> if (!moveByKey()) showRequested()
             ACTION_HIDE -> if (!moveByKey()) hideRequested()
@@ -535,8 +587,21 @@ internal object GeelyClusterMap {
         }
     }
 
+    /**
+     * With the key's usual action left on, a double press meant to put the map away does so by the flag already;
+     * the map action that follows must not bring the map back.
+     */
+    private fun samePressTookTheMapAway(): Boolean {
+        val left = leftForStockKeyAt
+        leftForStockKeyAt = 0L
+        if (left == 0L || SystemClock.elapsedRealtime() - left >= STOCK_KEY_ECHO_MILLIS) return false
+        experimentDetail("a map press ignored: the same press already took the map off the cluster")
+        return true
+    }
+
     /** Shows the map when it is hidden and hides it, or moves it ([hudKeyMoves]), when it is shown. Main thread. */
     fun toggle() {
+        if (samePressTookTheMapAway()) return
         if (moveByKey()) return
         if (wanted) hideRequested() else showRequested()
     }
@@ -863,6 +928,7 @@ internal object GeelyClusterMap {
             window = manager
             root = frame
             turnCard = cardView
+            clusterShownAt = SystemClock.elapsedRealtime()
             applyTurnCard()
             applyCall()
             // A cluster dashboard (mSpeed, Monjaro Dashboard) may already hold map mode to draw on display 2.

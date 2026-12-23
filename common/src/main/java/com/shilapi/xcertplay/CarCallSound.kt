@@ -158,7 +158,8 @@ internal object CarCallSound {
         }
     }
 
-    internal const val MAX_DROPS = 3
+    /** An ordinary incoming call takes three: the ring and twice after the answer (2026-12-23 20:28). */
+    internal const val MAX_DROPS = 6
     internal const val MAX_RETURNS = 3
     internal const val SILENT_CHECKS = 3
     internal const val HEARD_CHECKS = 2

@@ -17,6 +17,7 @@ internal object UpdateAvailability {
     private const val LAST_INSTALL = "last_install"
     private const val LAST_INSTALL_MILLIS = "last_install_millis"
     private const val POSTPONED_TAG = "postponed_tag"
+    private const val ANNOUNCED_TAG = "announced_tag"
 
     /** The background check runs every hour; a little less here, so a run that comes early is not skipped. */
     internal const val CHECK_INTERVAL_MILLIS = 55L * 60 * 1000
@@ -31,7 +32,15 @@ internal object UpdateAvailability {
         preferences(context).edit().putBoolean(BACKGROUND_CHECKS, enabled).apply()
     }
 
-    /** "Later" on the update bar: that release is not offered by the bar again; a newer one is. */
+    /** The driver answered the update window: it does not open by itself for that release again. */
+    fun announce(context: Context, tagName: String) {
+        preferences(context).edit().putString(ANNOUNCED_TAG, tagName).apply()
+    }
+
+    fun announced(context: Context, tagName: String): Boolean =
+        preferences(context).getString(ANNOUNCED_TAG, null) == tagName
+
+    /** "Hide" on the update bar: that release is not offered by the bar again; a newer one is. */
     fun postpone(context: Context, tagName: String) {
         preferences(context).edit().putString(POSTPONED_TAG, tagName).apply()
     }

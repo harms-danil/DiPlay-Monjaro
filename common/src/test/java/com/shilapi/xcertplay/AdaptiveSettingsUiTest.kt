@@ -926,6 +926,11 @@ class AdaptiveSettingsUiTest {
                 return shadowOf(ShadowAlertDialog.getLatestAlertDialog()).message.toString()
             }
             assertTrue(howTo().startsWith(screen.getString(R.string.settings_cluster_map_howto_on_hud)))
+            // Each command stands alone on its line, to be copied into MConfig+ whole.
+            howTo().lines().let { lines ->
+                assertTrue(GeelyClusterMap.STOCK_KEY_COMMAND in lines)
+                assertTrue(lines.any { it.endsWith(": " + GeelyClusterMap.ACTION_TOGGLE) })
+            }
             val key = screen.getString(R.string.settings_hud_map_key)
             texts(screen).single { it.text.startsWith("$key · ") }.performClick()
             ShadowAlertDialog.getLatestAlertDialog().let {

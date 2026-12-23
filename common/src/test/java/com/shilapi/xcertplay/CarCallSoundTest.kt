@@ -143,6 +143,21 @@ class CarCallSoundTest {
         assertEquals(listOf("drop"), done)
     }
 
+    // 2026-12-23 20:28: the car opened the channel at the ring and twice after the answer, all in an ordinary call.
+    @Test fun anOrdinaryCallLeavesSpareDrops() {
+        phase = Phase.RINGING
+        mover.onVoice(true)
+        mover.onVoice(false)
+        phase = Phase.ACTIVE
+        repeat(2) { mover.onVoice(true); mover.onVoice(false) }
+        carPlay = true
+        repeat(10) { mover.check() }
+        repeat(2) { mover.onVoice(true); mover.onVoice(false) }
+        assertEquals(List(5) { "drop" }, done)
+        assertFalse(stays())
+        assertEquals(emptyList<String>(), notes)
+    }
+
     @Test fun aCarThatKeepsTakingTheSoundWins() {
         phase = Phase.ACTIVE
         repeat(CarCallSound.MAX_DROPS + 3) { mover.onVoice(true); mover.onVoice(false) }

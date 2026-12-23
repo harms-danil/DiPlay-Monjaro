@@ -15,7 +15,8 @@ import com.shilapi.xcertplay.adb.LocalAdb
  * - Forward block: the car hotspot would otherwise forward the iPhone's internet through the car and
  *   back into the iPhone's own hotspot, and the iPhone lost its internet. Dropping what the hotspot
  *   forwards leaves CarPlay alone (it ends at the car) and makes the iPhone use its cellular data.
- * - Wi-Fi rejoin: firmware that turns its Wi-Fi client off for the hotspot would leave the car offline.
+ * - Wi-Fi rejoin: firmware that turns its Wi-Fi client off for the hotspot would leave the car offline. The same
+ *   switch brings the client back when it loses the iPhone's hotspot during CarPlay; see [CarWifiReturn].
  */
 object CarHotspotCompanion {
     private const val PREFS = "diplay_car_hotspot"
@@ -29,6 +30,10 @@ object CarHotspotCompanion {
     // Was 10 s. A Monjaro log of 2026-12-13 shows the client never joined by itself in those 10 s after a
     // start, and every join after the request came 3–20 s later, so the request goes out sooner.
     private const val REJOIN_RECONNECT_AFTER_MILLIS = 3_000L
+    /** During CarPlay every search costs the sound a short gap, so a return gives up sooner. */
+    private const val RETURN_WAIT_MILLIS = 25_000L
+    /** Turning the search on over ADB takes seconds, and a request before that is lost: a second one follows. */
+    private const val RETURN_RECONNECT_AGAIN_MILLIS = 10_000L
 
     /**
      * How long CarPlay's StartSession waits for the rejoin; see [holdStartSession]. In the log of 2026-12-13
@@ -112,10 +117,7 @@ object CarHotspotCompanion {
     @Suppress("DEPRECATION")
     fun rejoinWifi(context: Context, cancelled: () -> Boolean, log: (String) -> Unit): Boolean {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return false
-        fun connected(): Boolean = runCatching {
-            wifi.isWifiEnabled && (wifi.connectionInfo?.networkId ?: -1) != -1
-        }.getOrDefault(false)
-        if (connected()) {
+        if (connected(wifi)) {
             rememberRejoin(context, true)
             log("car Wi-Fi rejoin: already connected ${clientRadio(context)}")
             return true
@@ -132,30 +134,57 @@ object CarHotspotCompanion {
             log("car Wi-Fi rejoin: client was off; turned on byApp=$byApp byShell=$byShell " +
                 "hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"}")
         }
+        val joined = awaitJoin(context, wifi, "car Wi-Fi rejoin", REJOIN_WAIT_MILLIS,
+            listOf(REJOIN_RECONNECT_AFTER_MILLIS), { connected(wifi) }, cancelled, log)
+        if (joined == true) rememberRejoin(context, true)
+        if (joined == false && !cancelled()) rememberRejoin(context, false)
+        return joined == true
+    }
+
+    /**
+     * Blocking, up to [RETURN_WAIT_MILLIS]: the client lost its network during CarPlay and the car's search is on
+     * again for this. A client that is off stays off, and the result does not count for [holdStartSession].
+     */
+    @Suppress("DEPRECATION")
+    fun returnWifi(context: Context, cancelled: () -> Boolean, log: (String) -> Unit): Boolean {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return false
+        if (!runCatching { wifi.isWifiEnabled }.getOrDefault(false)) return false
+        return awaitJoin(context, wifi, "car Wi-Fi return", RETURN_WAIT_MILLIS,
+            listOf(REJOIN_RECONNECT_AFTER_MILLIS, RETURN_RECONNECT_AGAIN_MILLIS),
+            { CarWifiClientState.read(context).joined }, cancelled, log) == true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun connected(wifi: WifiManager): Boolean = runCatching {
+        wifi.isWifiEnabled && (wifi.connectionInfo?.networkId ?: -1) != -1
+    }.getOrDefault(false)
+
+    /** Waits for the client to join, asking it to reconnect at each of [askAfter]. Null when interrupted. */
+    @Suppress("DEPRECATION")
+    private fun awaitJoin(context: Context, wifi: WifiManager, name: String, waitMillis: Long, askAfter: List<Long>,
+        joined: () -> Boolean, cancelled: () -> Boolean, log: (String) -> Unit): Boolean? {
         val started = System.nanoTime()
-        var reconnectAsked = false
+        var asked = 0
         while (!cancelled()) {
-            if (connected()) {
-                rememberRejoin(context, true)
-                log("car Wi-Fi rejoin: connected after ${(System.nanoTime() - started) / 1_000_000} ms " +
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+            if (joined()) {
+                log("$name: connected after $elapsed ms " +
                     "hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"} ${clientRadio(context)}")
                 return true
             }
-            val elapsed = (System.nanoTime() - started) / 1_000_000
-            if (elapsed >= REJOIN_WAIT_MILLIS) break
-            if (!reconnectAsked && elapsed >= REJOIN_RECONNECT_AFTER_MILLIS) {
-                reconnectAsked = true
-                log("car Wi-Fi rejoin: asking the client to reconnect accepted=${runCatching { wifi.reconnect() }.getOrDefault(false)}")
+            if (elapsed >= waitMillis) break
+            if (asked < askAfter.size && elapsed >= askAfter[asked]) {
+                asked += 1
+                log("$name: asking the client to reconnect accepted=${runCatching { wifi.reconnect() }.getOrDefault(false)}")
             }
             try {
                 Thread.sleep(REJOIN_POLL_MILLIS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
-                return false
+                return null
             }
         }
-        if (!cancelled()) rememberRejoin(context, false)
-        log("car Wi-Fi rejoin: not connected cancelled=${cancelled()} hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"} " +
+        log("$name: not connected cancelled=${cancelled()} hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"} " +
             clientRadio(context))
         return false
     }

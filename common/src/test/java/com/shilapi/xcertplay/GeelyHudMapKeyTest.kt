@@ -42,6 +42,9 @@ class GeelyHudMapKeyTest {
         set("connected", true)
         set("activeHud", true)
         set("movedAt", 0L)
+        set("clusterShownAt", 0L)
+        set("stockKeyAt", 0L)
+        set("leftForStockKeyAt", 0L)
         set("ownSwitchOff", false)
         set("hudRouteSeen", false)
         idle()
@@ -196,6 +199,79 @@ class GeelyHudMapKeyTest {
         assertEquals("the key still moves it", 1920, width())
     }
 
+    // The driver called the navigator to the cluster: it would lie unseen under the map (2026-12-23 20:24).
+    @Test fun theNavigatorCalledLastGetsTheCluster() {
+        press()
+        press()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        stockKey(1)
+        assertEquals("nobody has taken the press yet", 1920, width())
+        stockKey(0)
+        assertEquals(GeelyClusterMap.hudRect(app).width, width())
+        assertEquals(listOf(GeelyClusterMap.ACTION_END, GeelyClusterMap.ACTION_HUD_SHOWN), sent.takeLast(2))
+        assertFalse("map mode is the navigator's now", held())
+        assertFalse("the cluster was not switched back", get("ownSwitchOff"))
+        GeelyClusterMap.onMapKey(GeelyClusterMap.ACTION_HIDE)
+        assertEquals("an echo does not take the cluster again", GeelyClusterMap.hudRect(app).width, width())
+        press()
+        assertEquals("the key puts the map over the navigator", 1920, width())
+    }
+
+    // With the key's usual action left on, a double press also sets the flag, just before the map moves.
+    @Test fun theFlagOfThePressThatMovedTheMapDoesNotSendItBack() {
+        press()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+        stockKey(1)
+        GeelyClusterMap.toggle()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+        stockKey(0)
+        assertEquals(1920, width())
+    }
+
+    // The double press that puts the map away: the usual action clears the flag, then the map action arrives.
+    @Test fun theMapActionOfTheSamePressDoesNotBringTheMapBack() {
+        for (action in listOf(GeelyClusterMap.ACTION_TOGGLE, GeelyClusterMap.ACTION_SHOW)) {
+            set("activeHud", false)
+            press()
+            assertEquals(action, 1920, width())
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+            stockKey(1)
+            stockKey(0)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(900))
+            GeelyClusterMap.onMapKey(action)
+            idle()
+            assertNull(action, width())
+            press()
+            assertEquals("the next press opens it", 1920, width())
+            GeelyClusterMap.onMapKey(GeelyClusterMap.ACTION_HIDE)
+            idle()
+        }
+    }
+
+    @Test fun theNavigatorDoesNotTouchAMapOnTheHud() {
+        press()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        val before = sent
+        stockKey(1)
+        stockKey(0)
+        assertEquals(GeelyClusterMap.hudRect(app).width, width())
+        assertEquals(before, sent)
+    }
+
+    // Without the HUD there is no other place for the map: it closes, and its key opens it again.
+    @Test fun withoutTheHudTheMapClosesForTheNavigator() {
+        set("activeHud", false)
+        press()
+        assertEquals(1920, width())
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        stockKey(1)
+        stockKey(0)
+        assertNull(width())
+        assertEquals(GeelyClusterMap.ACTION_END, sent.last())
+        press()
+        assertEquals(1920, width())
+    }
+
     @Test fun turningTheHudOffKeepsTheMapOnTheCluster() {
         press()
         press()
@@ -209,6 +285,13 @@ class GeelyHudMapKeyTest {
     private fun press(action: String = GeelyClusterMap.ACTION_TOGGLE) {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
         GeelyClusterMap.onMapKey(action)
+        idle()
+    }
+
+    /** What the firmware (1) and the app that took the press (0) write. */
+    private fun stockKey(value: Int) {
+        Settings.Global.putInt(app.contentResolver, "handle_we_chat_action", value)
+        ReflectionHelpers.callInstanceMethod<Unit>(GeelyClusterMap, "onStockKeyFlag")
         idle()
     }
 
