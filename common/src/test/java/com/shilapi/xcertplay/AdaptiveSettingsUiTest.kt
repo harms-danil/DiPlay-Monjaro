@@ -920,6 +920,26 @@ class AdaptiveSettingsUiTest {
             val log = java.io.File(context.filesDir, "logs/diplay.log").readText()
             assertTrue(log, log.contains("Setting hud_map: off → on"))
 
+            // The how-to says where the key opens the map now, and the key's choice changes it.
+            fun howTo(): String {
+                texts(screen).single { it.text.toString() == screen.getString(R.string.settings_cluster_map_howto) }.performClick()
+                return shadowOf(ShadowAlertDialog.getLatestAlertDialog()).message.toString()
+            }
+            assertTrue(howTo().startsWith(screen.getString(R.string.settings_cluster_map_howto_on_hud)))
+            val key = screen.getString(R.string.settings_hud_map_key)
+            texts(screen).single { it.text.startsWith("$key · ") }.performClick()
+            ShadowAlertDialog.getLatestAlertDialog().let {
+                shadowOf(it).clickOnItem(1)
+                it.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(GeelyClusterMap.hudKeyMoves(context))
+            assertTrue(howTo().startsWith(screen.getString(R.string.settings_cluster_map_howto_moves)))
+            GeelyClusterMap.saveHudMode(context, false)
+            assertFalse("The key's choice is the HUD's", page(SettingsCategory.NAVIGATION).any { it.startsWith("$key · ") })
+            assertTrue(howTo().startsWith(screen.getString(R.string.settings_cluster_map_howto_on_cluster)))
+            GeelyClusterMap.saveHudMode(context, true)
+
             // Without the dashboard map the HUD has no window to take.
             AirPlayPersistence.saveClusterMapEnabled(context, false)
             assertFalse(page(SettingsCategory.NAVIGATION).hudRow() >= 0)

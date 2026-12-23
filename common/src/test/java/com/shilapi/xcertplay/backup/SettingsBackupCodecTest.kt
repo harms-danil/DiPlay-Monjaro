@@ -274,10 +274,12 @@ class SettingsBackupCodecTest {
     @Test
     fun theDashboardAndHudMapSettingsTravel() {
         prefs("geely_cluster_map").edit().clear().putBoolean("hud_mode", true).putBoolean("hud_always", true)
+            .putBoolean("hud_key_moves", true)
             .putInt("hud_y", 762).putString("hud_content", "MAP").putBoolean("dim_held", true).commit()
         val document = JSONObject(SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8))
         val saved = document.getJSONObject("settings").getJSONObject("geely_cluster_map")
         assertTrue(saved.getBoolean("hud_always"))
+        assertTrue(saved.getBoolean("hud_key_moves"))
         assertEquals(762, saved.getInt("hud_y"))
         assertFalse(saved.has("dim_held"))
 
@@ -297,11 +299,11 @@ class SettingsBackupCodecTest {
     @Test
     fun theCarBluetoothModeTravelsButNotTheRecordOfThePriorities() {
         listOf("xcertplay_airplay", "diplay_car_music_priority").forEach { prefs(it).edit().clear().commit() }
-        prefs("xcertplay_airplay").edit().putString("car_bluetooth_mode", "music_and_calls_off").commit()
+        prefs("xcertplay_airplay").edit().putString("car_bluetooth_mode", "music_off_calls_in_carplay").commit()
         prefs("diplay_car_music_priority").edit().putInt("previous_44:A7:F4:3D:E9:17", 100).commit()
         val export = SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8)
         val settings = JSONObject(export).getJSONObject("settings")
-        assertEquals("music_and_calls_off", settings.getJSONObject("xcertplay_airplay").getString("car_bluetooth_mode"))
+        assertEquals("music_off_calls_in_carplay", settings.getJSONObject("xcertplay_airplay").getString("car_bluetooth_mode"))
         assertFalse(settings.has("diplay_car_music_priority"))
         assertFalse(export.contains("44:A7"))
 

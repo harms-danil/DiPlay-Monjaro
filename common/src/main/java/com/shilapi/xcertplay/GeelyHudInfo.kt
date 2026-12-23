@@ -25,7 +25,8 @@ import kotlin.math.roundToInt
  * cluster's top 1920x720; MConfig+ draws its lines on the left and the head unit draws the speed at the
  * right centre, which a screenshot of display 2 does not show): the outside temperature, with a mark
  * when the road may be icy, and the range, but only when it is low. Both come from the car's own ECARX
- * sensors, as the cluster's do. It shows while a CarPlay session is connected.
+ * sensors, as the cluster's do. It shows while a CarPlay session is connected. Settings → Navigation switches
+ * each of the two off (2026-12-23 request); both are on until then.
  *
  * `am broadcast -a com.shilapi.xcertplay.GEELY_HUD_INFO -p com.shihab.diplay [--ez on false]
  * [--ei x 452 --ei y 828 --ei w 260 --ei h 78] [--ei rs 1]` switches it off or moves it (display 2
@@ -36,7 +37,10 @@ internal object GeelyHudInfo {
     private const val TAG = "DiPlay-GeelyHudInfo"
     const val ACTION = "com.shilapi.xcertplay.GEELY_HUD_INFO"
     private const val PREFS = "geely_hud_info"
+    /** Both at once, as the broadcast switches them; [KEY_TEMPERATURE] and [KEY_RANGE] are the Settings' switches. */
     private const val KEY_ON = "on"
+    private const val KEY_TEMPERATURE = "temperature"
+    private const val KEY_RANGE = "range"
     private const val KEY_X = "x"
     private const val KEY_Y = "y"
     private const val KEY_W = "w"
@@ -59,7 +63,6 @@ internal object GeelyHudInfo {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val worker by lazy { Handler(HandlerThread("diplay-geely-hud-info").apply { start() }.looper) }
     @Volatile private var context: Context? = null
-    @Volatile private var enabled = true
     private var window: WindowManager? = null // main thread
     private var view: HudInfoView? = null // main thread
     private var lastRaw: Pair<Float?, Float?>? = null // worker thread
@@ -76,7 +79,6 @@ internal object GeelyHudInfo {
         if (context != null) return
         val app = appContext.applicationContext
         context = app
-        enabled = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, true)
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action == ACTION) main.post { configure(intent) }
@@ -85,6 +87,25 @@ internal object GeelyHudInfo {
         ContextCompat.registerReceiver(app, receiver, IntentFilter(ACTION), GeelyClusterMap.SHELL_ONLY, null,
             ContextCompat.RECEIVER_EXPORTED)
         worker.post(tick)
+    }
+
+    fun showsTemperature(context: Context): Boolean = shows(context, KEY_TEMPERATURE)
+
+    fun showsRange(context: Context): Boolean = shows(context, KEY_RANGE)
+
+    fun setShowsTemperature(context: Context, on: Boolean) = save(context, temperature = on, range = showsRange(context))
+
+    fun setShowsRange(context: Context, on: Boolean) = save(context, temperature = showsTemperature(context), range = on)
+
+    private fun shows(context: Context, key: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).let { it.getBoolean(KEY_ON, true) && it.getBoolean(key, true) }
+
+    /** Writes both as they show, so turning one on after `--ez on false` does not bring the other back. */
+    private fun save(context: Context, temperature: Boolean, range: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, true)
+            .putBoolean(KEY_TEMPERATURE, temperature).putBoolean(KEY_RANGE, range).apply()
+        // Before the first session there is nothing on the HUD yet.
+        if (this.context != null) worker.post { refresh() }
     }
 
     private fun rect(app: Context): HudRect {
@@ -101,12 +122,17 @@ internal object GeelyHudInfo {
         val old = rect(app)
         val next = clampHudRect(intent.getIntExtra("x", old.x), intent.getIntExtra("y", old.y),
             intent.getIntExtra("w", old.width), intent.getIntExtra("h", old.height))
-        val on = if (intent.hasExtra("on")) intent.getBooleanExtra("on", true) else enabled
+        val asked = if (intent.hasExtra("on")) intent.getBooleanExtra("on", true) else null
+        val stored = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Switched on while Settings has both off: it means to see them. One left off there stays off.
+        if (asked == true && !stored.getBoolean(KEY_TEMPERATURE, true) && !stored.getBoolean(KEY_RANGE, true)) {
+            save(app, temperature = true, range = true)
+        }
+        val on = asked ?: stored.getBoolean(KEY_ON, true)
         val divisor = intent.getIntExtra("rs", rangeDivisor(app)).coerceIn(1, 1000)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on)
             .putInt(KEY_X, next.x).putInt(KEY_Y, next.y).putInt(KEY_W, next.width).putInt(KEY_H, next.height)
             .putInt(KEY_RANGE_DIVISOR, divisor).apply()
-        enabled = on
         hide()
         // Draw again at once, where it belongs now, instead of at the next tick.
         worker.post { refresh() }
@@ -125,7 +151,7 @@ internal object GeelyHudInfo {
     private fun refresh() {
         val app = context ?: return
         val lines = runCatching {
-            if (enabled && CarPlayGlance.snapshot().connected) {
+            if ((showsTemperature(app) || showsRange(app)) && CarPlayGlance.snapshot().connected) {
                 connectedTicks++
                 lines(app).takeIf { connectedTicks >= SETTLED_TICKS } ?: emptyList()
             } else {
@@ -162,14 +188,15 @@ internal object GeelyHudInfo {
             else -> hudInfoRangeShown(km, rangeShown)
         }
         rangeAlert = if (km == null || !rangeShown) false else hudInfoRangeAlert(km, rangeAlert)
-        val info = HudInfo(hudInfoTemperature(rawTemperature), km?.takeIf { rangeShown })
+        val info = HudInfo(hudInfoTemperature(rawTemperature).takeIf { showsTemperature(app) },
+            km?.takeIf { rangeShown && showsRange(app) })
         icy = info.temperatureCelsius?.let { hudInfoIcy(it.roundToInt(), icy) } ?: false
         return hudInfoLines(info, icy, rangeAlert, app.getString(R.string.hud_info_ice), app.getString(R.string.hud_info_km))
     }
 
     private fun render(lines: List<HudInfoLine>) {
         val app = context ?: return
-        if (!enabled || lines.isEmpty()) {
+        if (lines.isEmpty()) {
             hide()
             return
         }

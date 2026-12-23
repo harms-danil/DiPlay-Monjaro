@@ -59,13 +59,19 @@ class BluetoothSuspendSettingsTest {
         assertFalse(com.shilapi.xcertplay.media.CarPauseUndo.enabled(activity))
     }
 
-    // The music-and-calls mode needs neither ADB nor a reconnect, and leaves the Bluetooth pause alone.
-    @Test fun turningOffMusicAndCallsAppliesAtOnce() {
+    // 1.6.4 to 1.6.6 had a mode that dropped the hands-free link; whoever chose it gets the default.
+    @Test fun theRemovedCallsOffModeReadsAsMusicOff() {
+        prefs().edit().putString("car_bluetooth_mode", "music_and_calls_off").commit()
+        assertEquals(CarBluetoothMode.MUSIC_OFF, AirPlayPersistence.loadCarBluetoothMode(activity))
+    }
+
+    // Leaving the call sound to CarPlay needs neither ADB nor a reconnect, and leaves the Bluetooth pause alone.
+    @Test fun leavingCallsToCarPlayAppliesAtOnce() {
         withSession { session, _ ->
-            choose(CarBluetoothMode.CALLS_OFF)
-            assertEquals(CarBluetoothMode.CALLS_OFF, AirPlayPersistence.loadCarBluetoothMode(activity))
+            choose(CarBluetoothMode.CALLS_IN_CARPLAY)
+            assertEquals(CarBluetoothMode.CALLS_IN_CARPLAY, AirPlayPersistence.loadCarBluetoothMode(activity))
             assertFalse(prefs().getBoolean("bt_suspend_during_carplay", true))
-            assertTrue(text(R.string.car_bluetooth_mode_calls_off_short) in labels(controls()))
+            assertTrue(text(R.string.car_bluetooth_mode_calls_in_carplay_short) in labels(controls()))
             verify(session, never()).bluetoothSuspendSettingChanged()
             assertFalse(PendingReconnect.isPending(session))
         }

@@ -13,7 +13,6 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.shilapi.xcertplay.glance.CarPlayGlance
-import com.shilapi.xcertplay.compat.HiddenApiExemptions
 import com.shilapi.xcertplay.hud.CarProfilePriority
 import com.shilapi.xcertplay.hud.CarProfilePriority.CarProfile
 import java.lang.reflect.InvocationTargetException
@@ -70,8 +69,6 @@ internal object GeelyBluetoothMusic {
     /** Session count, so a late background write is skipped once its session has ended; main thread. */
     private var generation = 0
     @Volatile private var liveGeneration = -1
-    /** Whether the live session also keeps the calls profile off (the music-and-calls mode); main thread writes. */
-    @Volatile private var callsLive = false
     private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "diplay-car-music").apply { isDaemon = true } }
     /** The iPhone the running session named in `disableBluetooth`; set on the main thread, cleared when it ends. */
     @Volatile private var sessionPhone: String? = null
@@ -83,6 +80,9 @@ internal object GeelyBluetoothMusic {
             ?: sessionPhone?.let { it to SOURCE_REQUEST }
 
     private fun phone(app: Context): String? = phoneAndSource(app)?.first
+
+    /** The CarPlay iPhone's Bluetooth address, or null while it is not known; never for a log. */
+    fun sessionIphone(app: Context): String? = phone(app)
 
     private val macPattern = Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
@@ -177,12 +177,10 @@ internal object GeelyBluetoothMusic {
         generation += 1
         if (!next) {
             liveGeneration = -1
-            callsLive = false
             sessionPhone = null
             release("CarPlay ended")
         } else if (wanted(app)) {
             liveGeneration = generation
-            callsLive = callsWanted(app)
             start()
         } else {
             liveGeneration = -1
@@ -192,11 +190,8 @@ internal object GeelyBluetoothMusic {
 
     /** Whether Settings asks for the music profile to be off while CarPlay runs. */
     private fun wanted(app: Context) = AirPlayPersistence.loadCarBluetoothMode(app).let {
-        it == CarBluetoothMode.MUSIC_OFF || it == CarBluetoothMode.CALLS_OFF
+        it == CarBluetoothMode.MUSIC_OFF || it == CarBluetoothMode.CALLS_IN_CARPLAY
     }
-
-    /** Whether Settings asks for the calls profile to be off too. */
-    private fun callsWanted(app: Context) = AirPlayPersistence.loadCarBluetoothMode(app) == CarBluetoothMode.CALLS_OFF
 
     /**
      * Settings changed the mode: a running session follows at once. Turned on, the profile goes off as at the
@@ -207,32 +202,16 @@ internal object GeelyBluetoothMusic {
             val app = context ?: return@post
             if (!connected) return@post
             val on = wanted(app)
-            if (on && liveGeneration >= 0) {
-                // Between the two modes that keep the music profile off: only the calls profile follows.
-                val calls = callsWanted(app)
-                if (calls == callsLive) return@post
-                callsLive = calls
-                if (calls) {
-                    note(app, "calls profile turned off in Settings during CarPlay")
-                    phone(app)?.let { phone -> blockCallsInBackground(app, phone, generation) }
-                } else {
-                    note(app, "calls profile turned back on in Settings during CarPlay")
-                    restoreCallsInBackground(app)
-                }
-                return@post
-            }
             if (on == liveGeneration >= 0) return@post
             // A new generation, so the other state's late callbacks and writes are skipped.
             generation += 1
             if (on) {
                 note(app, "turned on in Settings during CarPlay")
                 liveGeneration = generation
-                callsLive = callsWanted(app)
                 start()
             } else {
                 liveGeneration = -1
-                callsLive = false
-                release("turned off in Settings during CarPlay; the profiles go back")
+                release("turned off in Settings during CarPlay; the profile goes back")
             }
         }
     }
@@ -242,7 +221,7 @@ internal object GeelyBluetoothMusic {
         drops = 0
         profileOff = false
         if (unavailable) {
-            note(app, "not dropped: this head unit refused it earlier in this process; only the profiles are turned off",
+            note(app, "not dropped: this head unit refused it earlier in this process; only the profile is turned off",
                 warn = true)
         }
         val source = phoneAndSource(app)?.second
@@ -250,8 +229,7 @@ internal object GeelyBluetoothMusic {
             note(app, "no iPhone known yet (none chosen in DiPlay, no Bluetooth start, no CarPlay request); left alone")
             return
         }
-        val what = if (callsLive) "the music and calls links" else "the link"
-        note(app, "dropping $what to the CarPlay iPhone while CarPlay runs (iPhone from: $source)")
+        note(app, "dropping the link to the CarPlay iPhone while CarPlay runs (iPhone from: $source)")
         val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
         val stateReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -324,7 +302,7 @@ internal object GeelyBluetoothMusic {
         // Off at the start counts too: Bluetooth that came on while the profile was awaited missed this restore.
         val offAtStart = BluetoothAdapter.getDefaultAdapter()?.isEnabled != true
         notes(app, CarProfilePriority.restorePending(app, open, CarProfile.MUSIC, ::sessionPhoneNow))
-        notes(app, CarProfilePriority.restorePending(app, null, CarProfile.CALLS, ::sessionCallsPhoneNow))
+        restoreCalls(app)
         val offNow = BluetoothAdapter.getDefaultAdapter()?.isEnabled != true
         if (CarProfilePriority.anyPending(app) && (offAtStart || offNow)) {
             main.post { if (liveGeneration < 0) awaitBluetoothOn(app) }
@@ -346,73 +324,9 @@ internal object GeelyBluetoothMusic {
     /** The running session's iPhone, read under the lease's lock: a session that started meanwhile keeps it off. */
     private fun sessionPhoneNow(): String? = if (liveGeneration >= 0) context?.let { phone(it) } else null
 
-    /** The same for the calls profile, which only the music-and-calls mode keeps off. */
-    private fun sessionCallsPhoneNow(): String? = if (callsLive) sessionPhoneNow() else null
-
-    /**
-     * Turns the calls profile off for [phone] while session [session] keeps it off, through a profile opened for
-     * it (or ADB), and drops the calls link once; the iPhone then rings in CarPlay only.
-     */
-    private fun blockCallsInBackground(app: Context, phone: String, session: Int) = onWorker(app, "calls profile change") {
-        val calls = CarProfilePriority.openProfile(app, CarProfile.CALLS)
-        try {
-            notes(app, CarProfilePriority.restore(app, calls, CarProfile.CALLS) { phone })
-            val (outcome, lines) = CarProfilePriority.block(app, calls, phone, CarProfile.CALLS) {
-                liveGeneration == session && callsLive
-            }
-            val unrecorded = outcome is CarProfilePriority.Block.AlreadyOff && !outcome.ours
-            notes(app, lines.map { it to (outcome is CarProfilePriority.Block.Failed || unrecorded) })
-            // Re-checked: a switch to another mode meanwhile must not drop a link it keeps.
-            if (calls != null && outcome !is CarProfilePriority.Block.Failed && liveGeneration == session && callsLive) {
-                dropCalls(app, calls, phone)
-            }
-        } finally {
-            calls?.let { CarProfilePriority.closeProfile(it, CarProfile.CALLS) }
-        }
-    }
-
-    /** Puts the calls profile back now, the music profile staying off. */
-    private fun restoreCallsInBackground(app: Context) = onWorker(app, "calls profile restore") {
-        notes(app, CarProfilePriority.restorePending(app, null, CarProfile.CALLS, ::sessionCallsPhoneNow))
-    }
-
-    /**
-     * On [worker]: drops the car's calls link to [phone] once, when it is up and carries no call's sound: a call on
-     * the cabin speakers keeps it, and the profile being off keeps the car from bringing it back once it drops.
-     */
-    private fun dropCalls(app: Context, calls: BluetoothProfile, phone: String) {
-        val line = try {
-            val device = calls.connectedDevices.orEmpty().firstOrNull { it.address.equals(phone, ignoreCase = true) }
-            if (device == null) "calls link to the CarPlay iPhone not up now"
-            else {
-                val audio = callAudioState(calls, device)
-                if (audio in 1..2) "calls link kept: a call's sound is in the car now (audio=$audio); it is not brought back once it drops"
-                else {
-                    val accepted = callsMethod(calls, "disconnect", BluetoothDevice::class.java).invoke(calls, device)
-                    "calls link to the CarPlay iPhone dropped accepted=$accepted (audio=${audio ?: "unknown"})"
-                }
-            }
-        } catch (error: Exception) {
-            "calls link not dropped (${rootCause(error).javaClass.simpleName}); the car keeps it until it reconnects"
-        }
-        main.post { note(app, line) }
-    }
-
-    /**
-     * The car's call sound through BluetoothHeadsetClient's hidden getAudioState: 0 none, 1 coming up, 2 on;
-     * null when unknown, which drops the link anyway (CarPlay carries the call's sound).
-     */
-    private fun callAudioState(calls: BluetoothProfile, device: BluetoothDevice): Int? = runCatching {
-        callsMethod(calls, "getAudioState", BluetoothDevice::class.java).invoke(calls, device) as? Int
-    }.getOrNull()
-
-    /** A hidden BluetoothHeadsetClient member, retried with an exemption as Android 9 may hide it. */
-    private fun callsMethod(calls: BluetoothProfile, name: String, vararg types: Class<*>): java.lang.reflect.Method = try {
-        calls.javaClass.getMethod(name, *types)
-    } catch (missing: NoSuchMethodException) {
-        if (!HiddenApiExemptions.add("Landroid/bluetooth/BluetoothHeadsetClient;->$name")) throw missing
-        calls.javaClass.getMethod(name, *types)
-    }
+    /** On [worker]: a calls profile that 1.6.4 to 1.6.6 turned off, in a mode removed since, goes back. */
+    private fun restoreCalls(app: Context) =
+        notes(app, CarProfilePriority.restorePending(app, null, CarProfile.CALLS) { null })
 
     /**
      * Turns the car's music profile off for the session's iPhone (and puts back another iPhone's), then drops the
@@ -432,8 +346,7 @@ internal object GeelyBluetoothMusic {
                     if (generation == session && outcome !is CarProfilePriority.Block.Failed) profileOff = true
                 }
             }
-            // Outside the music-and-calls mode a calls profile left off (head unit switched off mid-session) goes back.
-            if (callsLive) blockCallsInBackground(app, phone, session) else restoreCallsInBackground(app)
+            onWorker(app, "calls profile restore") { restoreCalls(app) }
         }
         dropLink()
     }
@@ -489,7 +402,6 @@ internal object GeelyBluetoothMusic {
         val app = context.applicationContext ?: context
         // The process ends next: a session change still queued must not turn the profile off again.
         liveGeneration = -1
-        callsLive = false
         val task = worker.submit<String> {
             if (!CarProfilePriority.anyPending(app)) return@submit "untouched"
             val lines = CarProfile.values().flatMap { CarProfilePriority.restorePending(app, null, it) { null } }

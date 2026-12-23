@@ -341,6 +341,9 @@ class AndroidMediaSink(
     /** Whether Siri or a call sounds now (CarPlay's main audio stream): the iPhone pauses its music for it by itself. */
     fun speaks(): Boolean = audioRenderers.keys.any { it.type == MAIN_AUDIO_STREAM && it.audioType != "media" }
 
+    /** Whether a call's own sound plays now: not its ringtone, not Siri. */
+    fun playsCall(): Boolean = audioRenderers.keys.any { it.type == MAIN_AUDIO_STREAM && it.audioType == "telephony" }
+
     /** The media-key session may own Android's current focus request for this same sink. */
     fun onMediaAudioFocusChanged(change: Int) {
         audioFocusCoordinator.onExternalFocusChange(change)

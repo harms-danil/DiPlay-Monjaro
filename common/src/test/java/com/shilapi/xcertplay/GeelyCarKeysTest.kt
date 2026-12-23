@@ -49,7 +49,7 @@ class GeelyCarKeysTest {
     @Before fun setUp() {
         ShadowBuild.setModel("KX11")
         `when`(controller.activeAirPlaySessionToken()).thenReturn(Any())
-        AirPlayPersistence.saveCarBluetoothMode(app, CarBluetoothMode.CALLS_OFF)
+        CarOutputSettings.setCarPlayCallControls(app, true)
     }
 
     @After fun tearDown() {
@@ -156,14 +156,6 @@ class GeelyCarKeysTest {
         assertFalse(CarPlayCallKeys.onWheelMediaKey(app, KeyEvent.KEYCODE_MEDIA_PREVIOUS, controller))
     }
 
-    // The mode's own keys are for the Geely wheel; elsewhere they need the switch.
-    @Test fun anotherCarsKeysAreNotTakenByTheMode() {
-        ShadowBuild.setModel("Pixel")
-        call(2)
-        assertFalse(CarPlayCallKeys.onWheelMediaKey(app, KeyEvent.KEYCODE_MEDIA_NEXT, controller))
-        verify(controller, never()).answerCall()
-    }
-
     // Outside a call the car sends next and previous as media keys; the flag alone skips nothing.
     @Test fun nextWithoutACallIsLeftToTheMediaKey() {
         keys.onSetting(app, controller, "handle_next_action", "1", 10_000)
@@ -171,8 +163,10 @@ class GeelyCarKeysTest {
         assertFalse(CarPlayCallKeys.onWheelMediaKey(app, KeyEvent.KEYCODE_MEDIA_NEXT, controller))
     }
 
-    @Test fun inTheOtherModesTheWheelKeysNeedTheirSwitch() {
-        AirPlayPersistence.saveCarBluetoothMode(app, CarBluetoothMode.MUSIC_OFF)
+    // In every Bluetooth mode, also the one that leaves a call's sound to CarPlay: there the car's phone answers.
+    @Test fun theWheelKeysNeedTheirSwitch() {
+        CarOutputSettings.setCarPlayCallControls(app, false)
+        AirPlayPersistence.saveCarBluetoothMode(app, CarBluetoothMode.CALLS_IN_CARPLAY)
         `when`(controller.iphonePlaying()).thenReturn(true)
         call(2)
         roller(10_000)

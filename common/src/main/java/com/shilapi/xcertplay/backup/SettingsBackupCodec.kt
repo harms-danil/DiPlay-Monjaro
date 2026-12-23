@@ -76,6 +76,7 @@ object SettingsBackupCodec {
      */
     private val CLUSTER_MAP_TYPES = mapOf(
         "hud_mode" to KeyType.BOOLEAN, "hud_auto" to KeyType.BOOLEAN, "hud_always" to KeyType.BOOLEAN,
+        "hud_key_moves" to KeyType.BOOLEAN,
         "hud_content" to KeyType.STRING,
     ) + listOf("x", "y", "w", "h", "hud_x", "hud_y", "hud_w", "hud_h", "hud_k", "hud_mx", "hud_my", "hud_sa")
         .associateWith { KeyType.INT }
@@ -90,6 +91,8 @@ object SettingsBackupCodec {
         "diplay_car_hotspot" to Policy.Allow(CAR_HOTSPOT_KEYS, types = CAR_HOTSPOT_KEYS.associateWith { KeyType.BOOLEAN }),
         "diplay_turn_hints" to Policy.Allow(setOf("mode")),
         "geely_cluster_map" to Policy.Allow(CLUSTER_MAP_TYPES.keys, types = CLUSTER_MAP_TYPES),
+        // What shows on the HUD; the window and the range's unit are set over ADB for one car.
+        "geely_hud_info" to typed("on" to KeyType.BOOLEAN, "temperature" to KeyType.BOOLEAN, "range" to KeyType.BOOLEAN),
         // The steering wheel keys: zoom, joystick, Siri and what each key was taught to be ("key_<ROLE>").
         "diplay_wheel_map_zoom" to typed(
             "enabled" to KeyType.BOOLEAN, "behaviour" to KeyType.STRING, "joystick" to KeyType.BOOLEAN,

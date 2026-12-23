@@ -29,7 +29,6 @@ class SettingsBackupFilesTest {
         "wheel_key_restore" to "the accessibility service's restore attempts",
         "carplay_wifi_p2p" to "the car's Wi-Fi Direct state",
         "carplay_wifi_p2p_success" to "the car's Wi-Fi Direct state",
-        "geely_hud_info" to "set over ADB only",
         "diplay_call_card" to "retired with the cluster call card",
         "diplay_launcher_bubble" to "where the driver dragged the bubble on this screen",
         "diplay_center_map" to "where the driver dragged the map on this screen",

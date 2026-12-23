@@ -126,6 +126,7 @@ internal enum class SettingsSection {
     AUDIO_ROUTING,
     LOCATION,
     DASHBOARD_MAP,
+    HUD_INFO,
     LAUNCHER_BUBBLE,
     DISPLAY_CHECK,
     PERMISSIONS_AND_HELP,
@@ -160,7 +161,8 @@ internal object SettingsInformationArchitecture {
             SettingsSection.DISPLAY_CHECK,
         ),
         SettingsCategory.AUDIO to setOf(SettingsSection.AUDIO_ROUTING),
-        SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.DASHBOARD_MAP),
+        SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.DASHBOARD_MAP,
+            SettingsSection.HUD_INFO),
         SettingsCategory.VEHICLE to setOf(
             SettingsSection.CAR_MAKE,
             SettingsSection.CARPLAY_CONTROLS,
@@ -274,6 +276,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     /** The APK check and the start through adbd of the car build; tests record them. */
     internal var apkCheck: (Context, File, Boolean) -> GeelyUpdates.ApkProblem? = GeelyUpdates::apkProblem
     internal var quietInstall: (Context, File, Boolean) -> Boolean = GeelyUpdates::installQuietly
+    /** Where a session starts [GeelyHudInfo]; elsewhere its switches would do nothing. Tests replace it. */
+    internal var hudInfoAvailable: () -> Boolean = { GeelyClusterMap.available(this) }
     @Volatile private var updateStage = UpdateStage.IDLE
     @Volatile private var backupServer: SettingsBackupServer? = null
     @Volatile private var backupEndpoint: SettingsBackupEndpoint? = null
@@ -292,6 +296,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var quietInstallRunning = false
     private var updateFile: File? = null
     private var updateMessage: String? = null
+    /** The driver pressed "Update now" on the bar: it shows the progress, and the install follows the download. */
+    private var updateFromBar = false
+    private var updateBarNotes = false
+    /** The downloaded file did not install: the bar offers another try, About keeps its Install button. */
+    private var updateInstallFailed = false
+    /** The newest release and its verified APK; tests replace the internet. */
+    internal var findUpdate: () -> UpdateRelease? = { latestRelease() }
+    internal var fetchUpdate: (UpdateRelease, UpdateDownloader.Listener) -> File = { release, listener ->
+        // The network is chosen again for each request: the car's Wi-Fi can come back as another network.
+        UpdateDownloader(File(cacheDir, "update"), { url -> internetConnection()(url) }).fetch(release, listener)
+    }
     private var carButtonCard: LinearLayout? = null
     private var headUnitAdbAccess: LocalAdb.Access? = null
     private var wifiSingleChannelCheck: com.shilapi.xcertplay.network.WifiSingleChannel.Check? = null
@@ -1937,7 +1952,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return when {
             release != null -> actionStrip(R.drawable.ic_dp_about,
                 getString(R.string.overview_update_available, current, release.tagName.removePrefix("v")),
-                getString(R.string.update_bar_now)) { openAvailableUpdate(release) }
+                getString(R.string.update_bar_now)) { updateNow(release) }
             updateStage == UpdateStage.CHECKING -> actionStrip(R.drawable.ic_dp_about,
                 getString(R.string.overview_update_current, current) + " · " + getString(R.string.update_checking), null) {}
             else -> actionStrip(R.drawable.ic_dp_about,
@@ -2896,6 +2911,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         filteredSection(content, SettingsSection.DASHBOARD_MAP,
             getString(R.string.settings_dashboard_map_card), R.drawable.ic_dp_dashboard) { card -> dashboardMapSettings(card) }
+        if (hudInfoAvailable()) filteredSection(content, SettingsSection.HUD_INFO,
+            getString(R.string.settings_hud_info), R.drawable.ic_dp_dashboard) { card ->
+            toggle(card, getString(R.string.settings_hud_info_temperature),
+                getString(R.string.settings_hud_info_temperature_short), GeelyHudInfo.showsTemperature(this)) {
+                logSettingChange("hud_info_temperature", it)
+                GeelyHudInfo.setShowsTemperature(this, it)
+            }
+            toggle(card, getString(R.string.settings_hud_info_range),
+                getString(R.string.settings_hud_info_range_short), GeelyHudInfo.showsRange(this)) {
+                logSettingChange("hud_info_range", it)
+                GeelyHudInfo.setShowsRange(this, it)
+            }
+        }
         // A launcher shortcut. Some head units' launchers list only their own cards, so a normally
         // installed app never appears on the home screen; this app draws its own way back instead (#650).
         filteredSection(content, SettingsSection.LAUNCHER_BUBBLE,
@@ -3066,6 +3094,20 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 opens.indexOf(GeelyClusterMap.hudOpen(this)), nextConnection = false) { saveHudOpen(opens[it], reason) }
             column.addView(detailedNote(getString(R.string.settings_hud_map_open_short),
                 getString(R.string.settings_hud_map_open_description), 14))
+        })
+    }
+
+    /** What the map key does with an open HUD map: closes it, or takes it to the cluster and back. */
+    private fun hudKeyChoice(card: LinearLayout) {
+        sideBySide(card, { column ->
+            choice(column, getString(R.string.settings_hud_map_key),
+                listOf(getString(R.string.settings_hud_map_key_closes), getString(R.string.settings_hud_map_key_moves)),
+                if (GeelyClusterMap.hudKeyMoves(this)) 1 else 0, nextConnection = false) {
+                logSettingChange("hud_key_moves", it == 1)
+                GeelyClusterMap.saveHudKeyMoves(this, it == 1)
+            }
+            column.addView(detailedNote(getString(R.string.settings_hud_map_key_short),
+                getString(R.string.settings_hud_map_key_description), 14))
         })
     }
 
@@ -3449,7 +3491,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             card.addView(space(12))
             // Where and when the map opens, one choice (2026-12-15): it was two switches that read as one setting.
             hudOpenChoice(card)
-            if (GeelyClusterMap.hudMode(this)) hudWindowControls(card)
+            if (GeelyClusterMap.hudMode(this)) {
+                hudKeyChoice(card)
+                hudWindowControls(card)
+            }
         }
         // Without it the map window does not open at all, and only the log says why.
         // Below the HUD rows, which belong right under the map.
@@ -3677,7 +3722,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         if (screenLook() != before) recreateAfterBackup = true
                         // The wheel keys' service keeps its timers and modes until told: the joystick and zoom follow now.
                         WheelKeyService.settingsChanged()
-                        // A running CarPlay session turns the car's music and calls profiles off or back as restored.
+                        // A running CarPlay session turns the car's music profile off or back as restored.
                         GeelyBluetoothMusic.settingChanged()
                     }
                 },
@@ -3837,6 +3882,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun beginPreviousVersions(): Int {
+        updateFromBar = false
         rollbackListRestore = UpdateRowState(updateStage, updateMessage, updateRelease, rollbackRelease, updateFile,
             updateSavedPath, updateSavedUri)
         rollbackLoading = true
@@ -3891,6 +3937,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** The chosen older release goes through the update row: notes, download, install. The saved copy needs no download. */
     private fun pickRollback(release: UpdateRelease) {
+        updateFromBar = false
         ++updateGeneration
         rollbackListRestore = null
         rollbackRelease = release
@@ -3920,15 +3967,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val release = updateRelease ?: return
         if (release.notes.isBlank()) return
         container.addView(label(getString(R.string.update_whats_new, release.tagName), 15, TEXT).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
-        val text = release.notes.lines().joinToString("\n") { line ->
-            val trimmed = line.trimStart()
-            when {
-                trimmed.startsWith("- ") || trimmed.startsWith("* ") -> "• " + trimmed.drop(2)
-                trimmed.startsWith("#") -> trimmed.trimStart('#').trim()
-                else -> line
-            }.replace("**", "").replace("`", "")
-        }
-        container.addView(label(text, 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
+        container.addView(label(releaseNotes(release), 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
+    }
+
+    private fun releaseNotes(release: UpdateRelease): String = release.notes.trim().lines().joinToString("\n") { line ->
+        val trimmed = line.trimStart()
+        when {
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> "• " + trimmed.drop(2)
+            trimmed.startsWith("#") -> trimmed.trimStart('#').trim()
+            else -> line
+        }.replace("**", "").replace("`", "")
     }
 
     private fun rollbackNote(container: LinearLayout) {
@@ -3953,6 +4001,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun checkForUpdates() {
+        updateFromBar = false
         rollbackRelease = null
         rollbackLoading = false
         rollbackListRestore = null
@@ -4005,19 +4054,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun openAvailableUpdate(release: UpdateRelease) {
-        if (rollbackRelease != null || rollbackLoading) {
-            // A rollback download or list still running must not come back into the update flow.
-            ++updateGeneration
-            rollbackLoading = false
-            rollbackListRestore = null
-            updateFile = null
-            updateSavedPath = null
-            updateSavedUri = null
+        // An install or this update's download goes on, and About shows it; a rollback's download gives way.
+        if (!quietInstallRunning && !updateLoading()) {
+            leaveRollback()
+            updateFromBar = false
+            updateRelease = release
+            updateMessage = null
+            updateStage = UpdateStage.AVAILABLE
         }
-        rollbackRelease = null
-        updateRelease = release
-        updateMessage = null
-        updateStage = UpdateStage.AVAILABLE
         page = "settings"
         settingsCategory = SettingsCategory.ABOUT
         render()
@@ -4045,24 +4089,123 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }, "diplay-update-on-open").start()
     }
 
-    /** "A new version is out": update now or later; later hides the bar until a newer release. Null without one. */
+    /**
+     * "A new version is out": update now or later; later hides the bar until a newer release. "Update now" downloads
+     * and installs right from here, with the progress on the bar, and "What's new" opens the notes in it (2026-12-23
+     * request). Null without a newer release.
+     */
     private fun updateBar(): View? {
         val release = availableUpdate ?: return null
-        if (UpdateAvailability.postponed(this, release.tagName)) return null
-        return row().apply {
-            gravity = Gravity.CENTER_VERTICAL
+        if (!updateFromBar && UpdateAvailability.postponed(this, release.tagName)) return null
+        val busy = quietInstallRunning || updateFromBar && updateLoading()
+        return column().apply {
             background = rounded(RAIL_SELECTED, RAIL_SELECTED_BORDER)
             setPadding(dp(20), dp(10), dp(12), dp(10))
             tag = UPDATE_BAR_TAG
-            addView(label(getString(R.string.update_bar_title, release.tagName.removePrefix("v")), 16, TEXT, true),
-                LinearLayout.LayoutParams(0, -2, 1f))
-            addView(button(getString(R.string.update_bar_later), false) {
-                UpdateAvailability.postpone(this@DiPlayActivity, release.tagName)
-                render()
-            }.apply { setPadding(dp(24), 0, dp(24), 0) }, LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
-            addView(button(getString(R.string.update_bar_now), true) { openAvailableUpdate(release) }
-                .apply { setPadding(dp(24), 0, dp(24), 0) }, LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
+            val texts = column().apply {
+                addView(label(getString(R.string.update_bar_title, release.tagName.removePrefix("v")), 16, TEXT, true))
+                updateBarStatus()?.let { addView(label(it, 14, MUTED).apply { tag = UPDATE_BAR_STATUS_TAG }) }
+            }
+            // On a narrow screen the buttons take their own row under the text.
+            val narrow = resources.configuration.screenWidthDp < UPDATE_BAR_ONE_ROW_DP
+            if (narrow) addView(texts)
+            addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                if (!narrow) addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+                fun action(text: Int, primary: Boolean, click: () -> Unit) =
+                    addView(button(getString(text), primary, click).apply { setPadding(dp(20), 0, dp(20), 0) },
+                        LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
+                if (release.notes.isNotBlank()) {
+                    action(if (updateBarNotes) R.string.update_bar_notes_hide else R.string.update_bar_notes_show, false) {
+                        updateBarNotes = !updateBarNotes
+                        refreshUpdateBar()
+                    }
+                }
+                // Nothing to press while it downloads or installs.
+                if (!busy) {
+                    action(R.string.update_bar_later, false) {
+                        updateFromBar = false
+                        UpdateAvailability.postpone(this@DiPlayActivity, release.tagName)
+                        render()
+                    }
+                    if (updateFromBar && (updateStage == UpdateStage.FAILED || updateInstallFailed)) {
+                        action(R.string.update_bar_retry, true) { updateNow(release) }
+                    } else {
+                        action(R.string.update_bar_now, true) { updateNow(release) }
+                    }
+                }
+            })
+            if (updateBarNotes && release.notes.isNotBlank()) {
+                // The bar stays on screen above the scrolled page, so long notes scroll inside it.
+                addView(LimitedScrollView(this@DiPlayActivity, dp(UPDATE_BAR_NOTES_DP)).apply {
+                    addView(label(releaseNotes(release), 14, MUTED))
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            }
         }
+    }
+
+    private fun updateBarStatus(): String? = when {
+        // The older version's install runs: its progress is not this release's, and About shows it.
+        quietInstallRunning && rollbackRelease != null -> null
+        !updateFromBar && !quietInstallRunning -> getString(R.string.update_bar_hint).takeIf { GeelyUpdates.active }
+        updateMessage != null -> updateMessage
+        updateStage == UpdateStage.DOWNLOADING -> getString(R.string.update_downloading, updateProgress ?: 0)
+        updateStage == UpdateStage.VERIFYING -> getString(R.string.update_verifying)
+        else -> null
+    }
+
+    /** The download moved on: only the bar's text changes, so open notes keep their scroll and the button its focus. */
+    private fun refreshUpdateBarStatus() {
+        // A download started in About shows there; the bar does not change with it.
+        if (!updateFromBar) return
+        val shown = window?.decorView?.findViewWithTag<TextView>(UPDATE_BAR_STATUS_TAG)
+        val text = updateBarStatus()
+        if (shown != null && text != null) shown.text = text else refreshUpdateBar()
+    }
+
+    /** Redraws only the bar: a render on every percent would throw the page's scroll and focus away. */
+    private fun refreshUpdateBar() {
+        val shown = window?.decorView?.findViewWithTag<View>(UPDATE_BAR_TAG) ?: return
+        val parent = shown.parent as? ViewGroup ?: return
+        val next = updateBar() ?: return render()
+        val index = parent.indexOfChild(shown)
+        val params = shown.layoutParams
+        parent.removeViewAt(index)
+        parent.addView(next, index, params)
+    }
+
+    /** Downloads [release] and installs it when it is ready, from the bar or the overview, without opening About. */
+    private fun updateNow(release: UpdateRelease) {
+        // One install or download at a time. A rollback's download gives way.
+        if (quietInstallRunning) return
+        if (updateLoading()) {
+            // About started this download: the bar shows it from now on, and the install follows.
+            updateFromBar = true
+            return render()
+        }
+        leaveRollback()
+        updateFromBar = true
+        val ready = updateStage == UpdateStage.READY && updateRelease?.tagName == release.tagName && updateFile?.isFile == true
+        updateRelease = release
+        if (ready) installUpdate() else downloadUpdate()
+    }
+
+    /** The update itself downloads, not an older version. */
+    private fun updateLoading() = rollbackRelease == null &&
+        (updateStage == UpdateStage.DOWNLOADING || updateStage == UpdateStage.VERIFYING)
+
+    private fun leaveRollback() {
+        if (rollbackRelease != null || rollbackLoading) {
+            // A rollback download or list still running must not come back into the update flow.
+            ++updateGeneration
+            rollbackLoading = false
+            rollbackListRestore = null
+            updateFile = null
+            updateSavedPath = null
+            updateSavedUri = null
+            updateStage = UpdateStage.AVAILABLE
+        }
+        rollbackRelease = null
     }
 
     private fun scheduleBackgroundUpdateChecks() {
@@ -4072,6 +4215,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun downloadUpdate() {
         if (updateRelease == null) return
+        updateInstallFailed = false
         updateStage = UpdateStage.DOWNLOADING
         updateSavedPath = null
         updateSavedUri = null
@@ -4105,10 +4249,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             var release: UpdateRelease? = null
             val outcome = runCatching {
                 // The cached release can be an hour old. Download the newest one, or the older one chosen to roll back to.
-                val latest = rollback ?: latestRelease() ?: return@runCatching null
+                val latest = rollback ?: findUpdate() ?: return@runCatching null
                 release = latest
-                // The network is chosen again for each request: the car's Wi-Fi can come back as another network.
-                UpdateDownloader(File(cacheDir, "update"), { url -> internetConnection()(url) }).fetch(latest, listener)
+                fetchUpdate(latest, listener)
             }
             val saved = outcome.getOrNull()?.let { UpdateApkExport.copy(applicationContext, it) }
             runOnUiThread {
@@ -4117,6 +4260,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     { file ->
                         if (file == null) {
                             UpdateAvailability.clear(this)
+                            availableUpdate = null
+                            updateFromBar = false
                             updateRelease = null
                             updateMessage = getString(R.string.update_up_to_date)
                             updateStage = UpdateStage.IDLE
@@ -4127,8 +4272,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                             updateSavedUri = saved?.uri
                             updateMessage = null
                             updateStage = UpdateStage.READY
+                            // The bar names what is installed: a release newer than the one found an hour ago too.
+                            // One found without GitHub's API has no notes: those of the same release stay.
+                            val found = release
+                            if (rollback == null && found != null &&
+                                (found.tagName != availableUpdate?.tagName || found.notes.isNotBlank())) {
+                                // Saved too: the screen reads it again each time it comes back.
+                                availableUpdate = UpdateAvailability.save(this, found)
+                            }
                         }
-                        render()
+                        if (file != null && updateFromBar && rollback == null) installUpdate() else render()
                     },
                     { failure ->
                         Log.w("DiPlay-Update", "update download failed", failure)
@@ -4145,6 +4298,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         // No unknown-sources pre-check: some head units answer its settings page with "Not supported yet".
         // The chosen installer asks for that permission itself.
         val file = updateFile ?: return
+        updateInstallFailed = false
         if (!GeelyUpdates.active) return installApk(file)
         // The private car build installs through adbd without a dialog; the installer is the fallback.
         val generation = updateGeneration
@@ -4165,6 +4319,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 quietInstallRunning = false
                 if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 if (problem != null) {
+                    updateInstallFailed = true
                     UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "refused=${problem.diagnostic}")
                     updateMessage = getString(when (problem) {
                         GeelyUpdates.ApkProblem.NOT_NEWER -> R.string.update_apk_not_newer
@@ -4207,13 +4362,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     quietInstallRunning = false
                     if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
                     UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "adb failed=$failure")
+                    updateInstallFailed = true
                     updateMessage = "${getString(R.string.update_failed)}: $failure"
                     render()
                 }
                 return@Runnable
             }
             // Still running after the watch: offer the row's controls again.
-            runOnUiThread { quietInstallRunning = false }
+            runOnUiThread {
+                quietInstallRunning = false
+                if (!isFinishing && !isDestroyed) refreshUpdateBar()
+            }
         })
     }
 
@@ -4249,6 +4408,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         } catch (failure: RuntimeException) {
             Log.w("DiPlay-Update", "install failed to start: $outcome", failure)
             UpdateAvailability.recordInstall(applicationContext, System.currentTimeMillis(), "$outcome failed=${failure.javaClass.simpleName}")
+            updateInstallFailed = true
             updateMessage = getString(R.string.update_failed)
             render()
         }
@@ -4261,8 +4421,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun refreshUpdateUi(generation: Int) {
         runOnUiThread {
-            if (generation != updateGeneration || isFinishing || isDestroyed || !(page == "settings" && settingsCategory == SettingsCategory.ABOUT)) return@runOnUiThread
-            render()
+            if (generation != updateGeneration || isFinishing || isDestroyed) return@runOnUiThread
+            if (page == "settings" && settingsCategory == SettingsCategory.ABOUT) render() else refreshUpdateBarStatus()
         }
     }
 
@@ -6117,8 +6277,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     /**
      * One choice since 1.6.4, so the ways can be tried one after the other: the music profile only (Geely, no
      * ADB, calls stay on the car), the whole Bluetooth over generic local ADB (svc bluetooth; calls in CarPlay
-     * only), nothing touched and the car's pause undone, or the music and calls profiles both off (as wireless
-     * CarPlay's disableBluetooth asks). Pairing never changes. A running session follows at once.
+     * only), nothing touched and the car's pause undone, or the music profile off with a call's sound left to
+     * CarPlay. Pairing never changes. A running session follows at once.
      */
     private fun carBluetoothControls(card: LinearLayout) {
         val modes = CarBluetoothMode.values().toList()
@@ -6153,8 +6313,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 R.string.settings_bt_suspend_during_carplay_short to R.string.bt_suspend_during_carplay_description
             CarBluetoothMode.UNDO_PAUSE ->
                 R.string.car_bluetooth_mode_undo_pause_short to R.string.car_bluetooth_mode_undo_pause_description
-            CarBluetoothMode.CALLS_OFF ->
-                R.string.car_bluetooth_mode_calls_off_short to R.string.car_bluetooth_mode_calls_off_description
+            CarBluetoothMode.CALLS_IN_CARPLAY ->
+                R.string.car_bluetooth_mode_calls_in_carplay_short to R.string.car_bluetooth_mode_calls_in_carplay_description
         }
         card.addView(detailedNote(getString(short), getString(details), 14))
         card.addView(space(12))
@@ -6173,7 +6333,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         CarBluetoothMode.MUSIC_OFF -> R.string.car_bluetooth_mode_music_off
         CarBluetoothMode.SUSPEND -> R.string.car_bluetooth_mode_suspend
         CarBluetoothMode.UNDO_PAUSE -> R.string.car_bluetooth_mode_undo_pause
-        CarBluetoothMode.CALLS_OFF -> R.string.car_bluetooth_mode_calls_off
+        CarBluetoothMode.CALLS_IN_CARPLAY -> R.string.car_bluetooth_mode_calls_in_carplay
     }
 
     private fun bluetoothSuspendSettingChanged() {
@@ -7708,9 +7868,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     /** Where MConfig+ 49 sets the SRC key to open the map, as its own menus name it, and the commands DiPlay takes. */
     private fun showClusterMapHowTo() {
+        // Which place the key opens now comes first: with the HUD chosen, the cluster stayed empty (2026-12-23).
+        val place = getString(when {
+            !GeelyClusterMap.hudMode(this) -> R.string.settings_cluster_map_howto_on_cluster
+            GeelyClusterMap.hudKeyMoves(this) -> R.string.settings_cluster_map_howto_moves
+            else -> R.string.settings_cluster_map_howto_on_hud
+        })
         val dialog = appDialogBuilder()
             .setTitle(getString(R.string.settings_cluster_map_howto))
-            .setMessage(getString(R.string.settings_cluster_map_howto_message,
+            .setMessage(place + "\n\n" + getString(R.string.settings_cluster_map_howto_message,
                 GeelyClusterMap.ACTION_SHOW, GeelyClusterMap.ACTION_HIDE, GeelyClusterMap.ACTION_TOGGLE, packageName))
             .setPositiveButton(getString(R.string.settings_cluster_map_howto_try)) { _, _ ->
                 SessionLogLines.append(applicationContext, "Cluster map: open or close asked from the how-to")
@@ -8205,6 +8371,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val LANGUAGE_BUTTON_TAG = "app_language_button"
         private const val OVERVIEW_TILE_HEIGHT_DP = 150
         private const val UPDATE_BAR_TAG = "update_bar"
+        private const val UPDATE_BAR_STATUS_TAG = "update_bar_status"
+        /** About eight lines of notes: the page below the bar stays in view on the 656 px high car screen. */
+        private const val UPDATE_BAR_NOTES_DP = 180
+        private const val UPDATE_BAR_ONE_ROW_DP = 720
         private const val SETTINGS_SEARCH_BUTTON_TAG = "settings_search_button"
         private const val SETTINGS_HEADER_COMPACT_GAP_DP = 8
         private const val SETTINGS_HEADER_GAP_DP = 12

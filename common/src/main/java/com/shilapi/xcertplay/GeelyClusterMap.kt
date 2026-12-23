@@ -59,8 +59,8 @@ import com.shilapi.xcertplay.hud.ClusterTurnGuidance
  * itself instead, and with `always` it opens with the session. The cluster's map mode is never touched (mSpeed may hold it). An open window is announced
  * with [ACTION_HUD_SHOWN] and a closed one with [ACTION_HUD_END], so MConfig+ 48.3+ sends HIDE at the
  * next SRC press; mSpeed does not follow them. On HUD_SHOWN MConfig+ adds its own HUD window again, opaque
- * and above ours, so DiPlay lays its HUD windows over it once more shortly after. The cluster map itself
- * is not available in this mode.
+ * and above ours, so DiPlay lays its HUD windows over it once more shortly after. With [hudKeyMoves] each press
+ * takes the open map to the whole cluster and back instead of closing it (2026-12-23 request), on the same stream.
  */
 internal object GeelyClusterMap {
     private const val TAG = "DiPlay-GeelyClusterMap"
@@ -101,6 +101,7 @@ internal object GeelyClusterMap {
     private const val KEY_HUD_MODE = "hud_mode"
     private const val KEY_HUD_AUTO = "hud_auto"
     private const val KEY_HUD_ALWAYS = "hud_always"
+    private const val KEY_HUD_KEY_MOVES = "hud_key_moves"
     private const val KEY_HUD_X = "hud_x"
     private const val KEY_HUD_Y = "hud_y"
     private const val KEY_HUD_W = "hud_w"
@@ -125,6 +126,8 @@ internal object GeelyClusterMap {
      * until SRC was pressed again, and the picture seemed lost.
      */
     private const val HUD_REOPEN_MILLIS = 120_000L
+    /** A SHOW or HIDE this soon after the map moved answers its broadcasts, not the driver's finger. */
+    private const val MOVE_ECHO_MILLIS = 700L
     /** Set while DiPlay holds the cluster in map mode, so a killed process is undone at the next start. */
     private const val KEY_HELD = "dim_held"
     /** ECARX names every extra display "HDMI", so the canvas that reaches the cluster is found by id. */
@@ -145,6 +148,9 @@ internal object GeelyClusterMap {
     @Volatile private var wanted = false
     /** The mode of the current session, set when it connects; Settings may switch it during it ([switchHudLive]). */
     @Volatile private var activeHud = false
+    /** Main thread: a HUD session whose open map a press took to the cluster; [activeHud] is false meanwhile. */
+    private var movedToCluster = false
+    private var movedAt = 0L // main thread, elapsedRealtime; 0 before the first move
     // main thread: the "CarPlay map on instrument cluster" setting, latched per session. Off, the host
     // requests no cluster stream, so SRC and the HUD route must not open a black window or flip the DIM.
     private var mapEnabled = false
@@ -166,6 +172,9 @@ internal object GeelyClusterMap {
     private var testPattern: EmulatorCluster.TestPattern? = null // main thread: emulator only, until a stream comes
     private var card = TurnCard(null, 0, 0, 0, 0, false) // main thread
     private var ownSwitchAt = 0L // main thread, elapsedRealtime of DiPlay's last DIM switch
+    private var ownSwitchOff = false // main thread: that switch gave the cluster its stock view back
+    /** Tests replace it to make a window fail. */
+    internal var addWindow: (WindowManager, View, WindowManager.LayoutParams) -> Unit = { manager, view, params -> manager.addView(view, params) }
     private var ownsDim = false // main thread: DiPlay switched the cluster to map mode for this window
     private var hudAnnounced = false // main thread: HUD_SHOWN was sent for the open HUD window
     /** elapsedRealtime until which a HUD window closed by a reconnect opens again; 0 for none. */
@@ -218,6 +227,15 @@ internal object GeelyClusterMap {
 
     private fun hudAlways(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HUD_ALWAYS, false)
+
+    /** Whether the key takes an open HUD map to the cluster and back instead of closing it (off by default). */
+    fun hudKeyMoves(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HUD_KEY_MOVES, false)
+
+    /** Applies from the next press. */
+    fun saveHudKeyMoves(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HUD_KEY_MOVES, on).apply()
+    }
 
     /**
      * When the map goes to the HUD, as one choice (2026-12-15: two switches, "HUD instead of the cluster" and
@@ -343,9 +361,7 @@ internal object GeelyClusterMap {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
-                    ACTION_SHOW -> showRequested()
-                    ACTION_HIDE -> hideRequested()
-                    ACTION_TOGGLE -> toggle()
+                    ACTION_SHOW, ACTION_HIDE, ACTION_TOGGLE -> onMapKey(intent.action)
                     ACTION_LAYOUT -> relayout(intent)
                     ACTION_HUD_MODE -> setHudMode(intent)
                 }
@@ -392,7 +408,8 @@ internal object GeelyClusterMap {
     private val hudTick = object : Runnable {
         override fun run() {
             val app = context ?: return
-            if (activeHud && (hudAuto || hudAlways) && mapEnabled) {
+            // A map the key took to the cluster still ends with its route.
+            if ((activeHud || movedToCluster) && (hudAuto || hudAlways) && mapEnabled) {
                 // Edge-triggered, so SRC stays an override: the route starting opens the map, the route
                 // ending closes it, and nothing in between fights a press of the key.
                 // A route without turns counts too: Yandex Navigator sends none, and its map still belongs on the HUD.
@@ -483,6 +500,15 @@ internal object GeelyClusterMap {
         control(false)
         close(restoreCluster = false)
         send(ACTION_END)
+        // The driver took the cluster back, not the map away: it returns to the HUD it came from.
+        if (movedToCluster) {
+            movedToCluster = false
+            activeHud = true
+            wanted = true
+            // An answer of MConfig+ to these broadcasts must not take the cluster again.
+            movedAt = SystemClock.elapsedRealtime()
+            if (!show()) wanted = false
+        }
     }
 
     /**
@@ -500,9 +526,62 @@ internal object GeelyClusterMap {
         }
     }
 
-    /** Shows the map when it is hidden and hides it when it is shown. Main thread. */
+    /** The wheel key: MConfig+ sends SHOW and HIDE by turns, a plain broadcast action TOGGLE. Main thread. */
+    internal fun onMapKey(action: String?) {
+        when (action) {
+            ACTION_SHOW -> if (!moveByKey()) showRequested()
+            ACTION_HIDE -> if (!moveByKey()) hideRequested()
+            ACTION_TOGGLE -> toggle()
+        }
+    }
+
+    /** Shows the map when it is hidden and hides it, or moves it ([hudKeyMoves]), when it is shown. Main thread. */
     fun toggle() {
+        if (moveByKey()) return
         if (wanted) hideRequested() else showRequested()
+    }
+
+    /**
+     * A press on an open HUD map while [hudKeyMoves] is on: the map goes to the cluster, or back. MConfig+ hears END
+     * for the place it left and SHOWN for the new one, so its next press comes too. False when the press is to open
+     * or close the map as usual.
+     */
+    private fun moveByKey(): Boolean {
+        val app = context ?: return false
+        if (!wanted || root == null || !(activeHud || movedToCluster)) return false
+        // Back from the cluster also after the choice was changed meanwhile: closing it there would lose the HUD map.
+        if (!hudKeyMoves(app) && !movedToCluster) return false
+        val now = SystemClock.elapsedRealtime()
+        if (movedAt != 0L && now - movedAt < MOVE_ECHO_MILLIS) {
+            experimentDetail("a press ${now - movedAt} ms after the map moved ignored")
+            return true
+        }
+        movedAt = now
+        // Whoever opened the map, the route or the driver, still decides when it closes.
+        val auto = hudAutoOpened
+        val toCluster = activeHud
+        hide("taken off the ${if (toCluster) "HUD" else "cluster"} by the map key")
+        if (toCluster) {
+            activeHud = false
+            movedToCluster = true
+        }
+        wanted = true
+        var shown = show()
+        if (!shown && toCluster) {
+            close()
+            movedToCluster = false
+            activeHud = true
+            shown = show()
+        }
+        wanted = shown
+        hudAutoOpened = auto && shown
+        experimentDetail("map key: " + when {
+            !shown -> "the map could not be moved and is closed"
+            toCluster && !movedToCluster -> "the cluster did not take the map; it stays on the HUD"
+            toCluster -> "map moved from the HUD to the cluster"
+            else -> "map moved back to the HUD"
+        })
+        return true
     }
 
     private fun showRequested() {
@@ -536,14 +615,21 @@ internal object GeelyClusterMap {
         if (root != null) send(ACTION_SHOWN) else if (!show()) wanted = false
     }
 
-    private fun hideRequested() {
+    private fun hideRequested() = hide("hidden")
+
+    private fun hide(event: String) {
         hudAutoOpened = false
         if (!wanted) return
-        experimentEvent("hidden")
+        experimentEvent(event)
         wanted = false
         control(false)
         close()
         if (!activeHud) send(ACTION_END)
+        // The next map of this session opens on the HUD again.
+        if (movedToCluster) {
+            movedToCluster = false
+            activeHud = true
+        }
     }
 
     private fun relayout(intent: Intent) {
@@ -562,8 +648,10 @@ internal object GeelyClusterMap {
             runCatching { manager.updateViewLayout(frame, windowParams(next.x, next.y, next.width, next.height)) }
                 .onSuccess { testPattern?.moveTo(next.x, next.y) }
         }
-        Log.i(TAG, "cluster map window $old -> $next; the stream size follows at the next connection")
-        ExperimentLog.detail(app, ExperimentKeys.CLUSTER_MAP, "window $old → $next, applies at the next connection")
+        Log.i(TAG, "cluster map window $old -> $next; " +
+            if (movedToCluster) "the stream keeps the HUD window's shape" else "the stream size follows at the next connection")
+        ExperimentLog.detail(app, ExperimentKeys.CLUSTER_MAP, "window $old → $next, " +
+            if (movedToCluster) "the stream keeps the HUD window's shape" else "applies at the next connection")
     }
 
     /** A process killed while it held the cluster leaves it on display 2's last frame or black. */
@@ -617,9 +705,11 @@ internal object GeelyClusterMap {
         wanted = false
         reopenHudAuto = shown && hudAutoOpened
         hudAutoOpened = false
-        reopenHudUntil = if (shown && activeHud) SystemClock.elapsedRealtime() + HUD_REOPEN_MILLIS else 0L
+        reopenHudUntil = if (shown && (activeHud || movedToCluster)) SystemClock.elapsedRealtime() + HUD_REOPEN_MILLIS else 0L
         close()
         if (shown && !activeHud) send(ACTION_END)
+        if (movedToCluster) activeHud = true
+        movedToCluster = false
     }
 
     /** Main thread, when the stream starts: opens the HUD window again that the last disconnect closed. */
@@ -693,6 +783,13 @@ internal object GeelyClusterMap {
      */
     fun switchHudLive(on: Boolean): Boolean {
         if (!connected || !mapEnabled) return false
+        if (movedToCluster && !on) {
+            // The map is on the cluster already, where it belongs from now on.
+            movedToCluster = false
+            hudAutoOpened = false
+            hudRouteSeen = false
+            return true
+        }
         if (activeHud == on) return true
         // A map the route or the session opened belongs to the HUD: turning the HUD off closes it, SRC opens the cluster's.
         val closed = wanted && hudAutoOpened && !on
@@ -746,7 +843,7 @@ internal object GeelyClusterMap {
                 hudCall = HudCallPlate(displayContext, rect.height).also { frame.addView(it,
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
                 applyCall()
-                manager.addView(frame, windowParams(rect.x, rect.y, rect.width, rect.height, touchable = false))
+                addWindow(manager, frame, windowParams(rect.x, rect.y, rect.width, rect.height, touchable = false))
                 window = manager
                 root = frame
                 ownsDim = false
@@ -762,7 +859,7 @@ internal object GeelyClusterMap {
             frame.addView(cardView,
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             val layout = layout(app)
-            manager.addView(frame, windowParams(layout.x, layout.y, layout.width, layout.height))
+            addWindow(manager, frame, windowParams(layout.x, layout.y, layout.width, layout.height))
             window = manager
             root = frame
             turnCard = cardView
@@ -770,10 +867,14 @@ internal object GeelyClusterMap {
             applyCall()
             // A cluster dashboard (mSpeed, Monjaro Dashboard) may already hold map mode to draw on display 2.
             // Then DiPlay only lays its window over it and leaves the mode alone on hide, as MConfig+ does.
-            ownsDim = naviMode(app) != EcarxDim.NAVI_MODE_FULL
+            // Right after DiPlay's own switch back the setting may still read map mode: that is not another app's.
+            val releasing = movedToCluster && ownSwitchOff &&
+                SystemClock.elapsedRealtime() - ownSwitchAt < OWN_SWITCH_GRACE_MILLIS
+            ownsDim = releasing || naviMode(app) != EcarxDim.NAVI_MODE_FULL
             if (ownsDim) {
                 setHeld(app, true)
                 ownSwitchAt = SystemClock.elapsedRealtime()
+                ownSwitchOff = false
                 EcarxDim.switch(app, true)
             }
             send(ACTION_SHOWN)
@@ -889,6 +990,7 @@ internal object GeelyClusterMap {
         context?.let { app ->
             if (restoreCluster && owned) {
                 ownSwitchAt = SystemClock.elapsedRealtime()
+                ownSwitchOff = true
                 EcarxDim.switch(app, false)
             }
             setHeld(app, false)

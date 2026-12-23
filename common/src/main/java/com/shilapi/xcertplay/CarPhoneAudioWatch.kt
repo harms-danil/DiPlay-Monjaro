@@ -1,12 +1,14 @@
 package com.shilapi.xcertplay
 
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import androidx.core.content.IntentCompat
 import com.shilapi.xcertplay.media.CarPhoneCallGate
 import com.shilapi.xcertplay.orchestration.CarPlayController
 
@@ -39,6 +41,8 @@ internal object CarPhoneAudioWatch {
             if (voice || state != BluetoothProfile.STATE_CONNECTED) {
                 voiceOn = voice && state == BluetoothProfile.STATE_CONNECTED
                 updateGate(AirPlayPersistence.loadCarPhoneCallsOnly(context))
+                val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                controller?.let { CarCallSound.onVoice(context, it, device?.address, voiceOn) }
             }
         }
     }
@@ -84,6 +88,7 @@ internal object CarPhoneAudioWatch {
     fun stop() {
         voiceOn = false
         CarPhoneCallGate.silenceCarPlayCall = false
+        CarCallSound.stop()
         controller = null
         appContext?.let { runCatching { it.unregisterReceiver(receiver) } }
         appContext = null

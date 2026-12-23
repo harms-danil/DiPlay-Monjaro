@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.hud.CarPlayCallState
+import com.shilapi.xcertplay.hud.CarOutputSettings
 import com.shilapi.xcertplay.hud.CarPlayCalls
 import com.shilapi.xcertplay.iap2.message.Iap2Messages
 import com.shilapi.xcertplay.media.CarPlayNowPlaying
@@ -40,7 +41,7 @@ class GeelyCarKeysWatchTest {
         `when`(controller.activeAirPlaySessionToken()).thenReturn(Any())
         `when`(controller.sendMediaButton(anyInt())).thenReturn(true)
         `when`(controller.iphonePlaying()).thenReturn(true)
-        AirPlayPersistence.saveCarBluetoothMode(app, CarBluetoothMode.CALLS_OFF)
+        CarOutputSettings.setCarPlayCallControls(app, true)
         CarPlayMediaKeys.attach(app, controller)
         // The first reset seen may belong to a press from before the watch.
         flag("handle_play_pause", 0)
@@ -49,7 +50,7 @@ class GeelyCarKeysWatchTest {
     @After fun tearDown() {
         CarPlayMediaKeys.detach(controller)
         CarPlayCalls.end()
-        AirPlayPersistence.saveCarBluetoothMode(app, CarBluetoothMode.MUSIC_OFF)
+        CarOutputSettings.setCarPlayCallControls(app, false)
         shadowOf(Looper.getMainLooper()).idle()
     }
 

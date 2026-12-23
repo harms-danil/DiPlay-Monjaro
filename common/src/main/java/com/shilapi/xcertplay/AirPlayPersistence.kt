@@ -1412,8 +1412,8 @@ enum class CarBluetoothMode(val key: String) {
     /** The car's Bluetooth is left alone; DiPlay plays again after the car's pause ([CarPauseUndo]). */
     UNDO_PAUSE(CarPauseUndo.MODE_UNDO_PAUSE),
     /**
-     * The music and the calls profiles are off for the CarPlay iPhone ([GeelyBluetoothMusic]), as wireless CarPlay's
-     * own disableBluetooth asks: calls ring in CarPlay only, without ADB and with the rest of Bluetooth on.
+     * As [MUSIC_OFF], and a call's sound is left to CarPlay ([CarCallSound]); the iPhone stays connected to the car.
+     * 1.6.4 to 1.6.6 had "music_and_calls_off" here, which dropped the hands-free link; it now reads as the default.
      */
-    CALLS_OFF("music_and_calls_off"),
+    CALLS_IN_CARPLAY("music_off_calls_in_carplay"),
 }

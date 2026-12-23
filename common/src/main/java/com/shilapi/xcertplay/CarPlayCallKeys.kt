@@ -7,9 +7,7 @@ import android.view.KeyEvent
 import com.shilapi.xcertplay.hud.NavigationOutputs
 import com.shilapi.xcertplay.hud.CarOutputSettings
 import com.shilapi.xcertplay.hud.CarPlayCallKeyPolicy
-import com.shilapi.xcertplay.network.GeelyHeadUnit
 import com.shilapi.xcertplay.orchestration.CarPlayController
-import com.shilapi.xcertplay.setup.GeelyEcarxHeadUnit
 
 /**
  * The steering wheel's call keys during a CarPlay call (see [CarPlayCallKeyPolicy]): the call key answers,
@@ -30,13 +28,7 @@ internal object CarPlayCallKeys {
     private var lastPressSession: Any? = null
     private var lastPressAtMillis = 0L
 
-    /**
-     * On with its switch, and always while the car's phone is off for this iPhone (Geely only): nothing else can
-     * answer from the wheel then.
-     */
-    private fun enabled(context: Context): Boolean = CarOutputSettings.carPlayCallControls(context) ||
-        AirPlayPersistence.loadCarBluetoothMode(context) == CarBluetoothMode.CALLS_OFF &&
-        (GeelyHeadUnit.detected || GeelyEcarxHeadUnit.detected(context))
+    private fun enabled(context: Context): Boolean = CarOutputSettings.carPlayCallControls(context)
 
     /** Returns true when the key belongs to a CarPlay call and must not reach the car. */
     fun onKey(context: Context, keyCode: Int, down: Boolean, controller: CarPlayController? = currentController()): Boolean {
