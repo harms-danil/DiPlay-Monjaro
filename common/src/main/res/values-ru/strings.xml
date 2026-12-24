@@ -623,6 +623,14 @@
     <string name="update_whats_new">Что нового в %1$s</string>
     <string name="update_apk_not_newer">Скачанная сборка не новее установленной.</string>
     <string name="settings_rollback_not_older">Скачанная сборка не старее установленной.</string>
+    <string name="settings_author">Автор</string>
+    <string name="settings_about_short">CarPlay на Android-магнитоле, по проводу и без.</string>
+    <string name="settings_author_build">DiPlay для Geely Monjaro</string>
+    <string name="settings_author_copy">Копировать ссылку</string>
+    <string name="settings_author_copied">Ссылка скопирована</string>
+    <string name="settings_licenses">Лицензии</string>
+    <string name="settings_changes_open">Что нового</string>
+    <string name="settings_changes_none">В этой сборке нет списка изменений.</string>
     <string name="settings_rollback_open">Предыдущие версии</string>
     <string name="settings_rollback_loading">Ищем предыдущие версии…</string>
     <string name="settings_rollback_none">Более старых версий нет.</string>

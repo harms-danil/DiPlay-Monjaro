@@ -31,6 +31,27 @@ android {
     }
 }
 
+// DiPlay shows its own changes offline (About, "What's new"): CHANGELOG.md goes into the assets as it is.
+abstract class PackChangelog : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val changelog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun pack() {
+        changelog.get().asFile.copyTo(assets.get().file("CHANGELOG.md").asFile, overwrite = true)
+    }
+}
+androidComponents.onVariants { variant ->
+    val pack = tasks.register<PackChangelog>("pack${variant.name.replaceFirstChar(Char::uppercase)}Changelog") {
+        changelog.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(pack, PackChangelog::assets)
+}
+
 dependencies {
     api(project(":shared"))
     implementation(platform(libs.androidx.compose.bom))

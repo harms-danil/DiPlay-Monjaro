@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.shilapi.xcertplay.host.R
+import com.shilapi.xcertplay.update.Changelog
 import com.shilapi.xcertplay.update.GeelyUpdates
 import com.shilapi.xcertplay.update.UpdateAvailability
 import com.shilapi.xcertplay.update.UpdateRelease
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
@@ -67,6 +69,108 @@ class UpdateRollbackUiTest {
         scroll.layout(0, 0, scroll.measuredWidth, scroll.measuredHeight)
         assertTrue("${scroll.height}", scroll.height <= 160 * screen.resources.displayMetrics.density)
         assertTrue(scroll.canScrollVertically(1))
+    }
+
+    // Offline and with nothing to update to: the button only reads the list packed with the build.
+    @Test fun whatsNewListsTheChangesOfEachVersion() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        texts(screen).single { it.text == screen.getString(R.string.settings_changes_open) }.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val shown = descendants(dialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+        val versions = Changelog.load(screen)
+        for (version in versions) assertTrue("${version.number} in $shown", shown.any { it.startsWith("${version.number} · ") })
+        assertFalse("bullets, not dashes", shown.any { text -> text.lines().any { it.startsWith("- ") } })
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(dialog.isShowing)
+        assertEquals("IDLE", ReflectionHelpers.getField<Any>(screen, "updateStage").toString())
+
+        GeelyUpdates.configure(null)
+        openAbout(screen)
+        assertTrue(shown(screen, screen.getString(R.string.settings_changes_open)))
+    }
+
+    @Test fun aListInsideAListKeepsItsLevel() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        assertEquals("• One:\n    ◦ part\n• Two", ReflectionHelpers.callInstanceMethod<String>(screen, "releaseNotes",
+            ClassParameter(String::class.java, "- One:\n  - part\n- **Two**")))
+    }
+
+    @Test fun theAuthorCardCopiesTheLinkAndKeepsTheLicences() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        assertTrue(shown(screen, "Telegram: @harms"))
+        assertTrue(shown(screen, "GitHub: github.com/harms-danil/DiPlay-Monjaro"))
+        texts(screen).single { it.text == screen.getString(R.string.settings_author_copy) }.performClick()
+        val clip = screen.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+        assertEquals("https://github.com/harms-danil/DiPlay-Monjaro", clip.getItemAt(0).text.toString())
+
+        val licences = screen.getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay)
+        assertFalse("behind the button", shown(screen, licences))
+        texts(screen).single { it.text == screen.getString(R.string.settings_licenses) }.performClick()
+        assertTrue(licences in descendants(ShadowDialog.getLatestDialog().window!!.decorView)
+            .filterIsInstance<TextView>().map { it.text.toString() })
+
+        // A build without the fork's updates names no author, and the licences stay.
+        GeelyUpdates.configure(null)
+        openAbout(screen)
+        assertFalse(shown(screen, screen.getString(R.string.settings_author)))
+        assertTrue(shown(screen, licences))
+    }
+
+    // Real fonts, or every letter is one pixel wide. 853 dp is the narrowest window with two columns, 1300 the first with paired buttons.
+    @Test @Config(qualifiers = "ru-w853dp-h480dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aboutButtonsKeepTheirWordsOnTheNarrowestTwoColumns() = aboutButtonsFit(paired = false)
+
+    @Test @Config(qualifiers = "ru-w1300dp-h656dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aboutButtonsShareARowOnceTheirLabelsFit() = aboutButtonsFit(paired = true)
+
+    @Test @Config(qualifiers = "ru-w1760dp-h656dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aboutButtonsFitTheCarWithALargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        aboutButtonsFit(paired = true)
+    }
+
+    // The car reports 656 dp, but draws the page over all 720, the status bar on top: it stands whole, without scrolling.
+    @Test @Config(qualifiers = "ru-w1760dp-h656dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aboutFitsTheCarWindow() {
+        // After setup, as the repository: the first activity reads both from its manifest.
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        ReflectionHelpers.setField(GeelyUpdates, "upstreamBase", "0.2.22")
+        try {
+            openAbout(screen)
+            assertTrue(shown(screen, screen.getString(R.string.about_based_on, "0.2.22")))
+            laidOut(screen, height = 720)
+            var parent = texts(screen).single { it.text == screen.getString(R.string.settings_author_copy) }.parent
+            while (parent !is android.widget.ScrollView) parent = parent.parent
+            assertTrue("${parent.getChildAt(0).height} in ${parent.height}", parent.getChildAt(0).height <= parent.height)
+        } finally {
+            ReflectionHelpers.setField(GeelyUpdates, "upstreamBase", null)
+        }
+    }
+
+    private fun laidOut(screen: DiPlayActivity, height: Int = screen.resources.configuration.screenHeightDp) {
+        val exactly = { size: Int -> View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY) }
+        val root = screen.window.decorView
+        root.measure(exactly(screen.resources.configuration.screenWidthDp), exactly(height))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+    }
+
+    private fun aboutButtonsFit(paired: Boolean) {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        laidOut(screen)
+        val buttons = listOf(R.string.settings_changes_open, R.string.settings_rollback_open,
+            R.string.settings_author_copy, R.string.settings_licenses)
+            .map { id -> texts(screen).single { it.text == screen.getString(id) } }
+        for (button in buttons) {
+            val layout = button.layout
+            val ends = (0 until layout.lineCount - 1).map { layout.getLineEnd(it) }
+            assertTrue("${button.text} breaks inside a word at $ends", ends.all { button.text[it - 1].isWhitespace() })
+            if (paired) assertEquals("${button.text} in ${button.width} px", 1, layout.lineCount)
+            assertTrue("${button.text}", layout.height <= button.height)
+        }
+        val tops = buttons.map { button -> IntArray(2).also(button::getLocationInWindow)[1] }
+        assertEquals(paired, tops[0] == tops[1])
+        assertEquals(paired, tops[2] == tops[3])
     }
 
     /** An update started from its window is the update flow again, not the rollback. */

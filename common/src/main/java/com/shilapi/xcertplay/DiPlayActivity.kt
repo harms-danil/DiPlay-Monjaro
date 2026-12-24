@@ -85,6 +85,7 @@ import com.shilapi.xcertplay.network.WifiSingleChannel.State as WifiSingleChanne
 import com.shilapi.xcertplay.setup.CarMake
 import com.shilapi.xcertplay.setup.SetupGuide
 import com.shilapi.xcertplay.update.BackgroundUpdateScheduler
+import com.shilapi.xcertplay.update.Changelog
 import com.shilapi.xcertplay.update.UpdateApkExport
 import com.shilapi.xcertplay.update.UpdateAvailability
 import com.shilapi.xcertplay.update.UpdateChecksums
@@ -3662,8 +3663,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             right = content
         }
         section(left, getString(R.string.about_version, GeelyUpdates.shownVersion(version()))) { card ->
-            card.addView(label(getString(R.string.an_independent_carplay_receiver_for_android_head_units_wir),
-                if (wide) 15 else 17, TEXT))
+            card.addView(detailedNote(getString(R.string.settings_about_short),
+                getString(R.string.an_independent_carplay_receiver_for_android_head_units_wir), 14))
             GeelyUpdates.upstreamBase?.let { base ->
                 card.addView(label(getString(R.string.about_based_on, base), 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
             }
@@ -3671,7 +3672,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             // Only while nothing runs in the update row: a download or list in flight would keep writing it.
             if (GeelyUpdates.active && !quietInstallRunning &&
                 updateStage in setOf(UpdateStage.IDLE, UpdateStage.FAILED, UpdateStage.AVAILABLE, UpdateStage.READY)) {
-                card.addView(button(getString(R.string.settings_rollback_open), false) { openPreviousVersions() },
+                card.addView(space(CONTROL_GAP_DP))
+                aboutPair(card, button(getString(R.string.settings_changes_open), false) { showChanges() },
+                    button(getString(R.string.settings_rollback_open), false) { openPreviousVersions() })
+            } else {
+                card.addView(button(getString(R.string.settings_changes_open), false) { showChanges() },
                     matchButton(CONTROL_GAP_DP, 60))
             }
             toggle(card, getString(R.string.settings_background_update_checks),
@@ -3682,16 +3687,49 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         section(right, getString(R.string.backup_title)) { card ->
             card.addView(button(getString(R.string.backup_open), false) { openBackup() }, matchButton(0, 60))
             card.addView(detailedNote(getString(R.string.settings_backup_open_short),
-                getString(R.string.backup_open_description), 14).apply { setPadding(0, dp(10), 0, 0) })
+                getString(R.string.backup_open_description), 14))
         }
-        section(right, getString(R.string.made_possible_by_open_source)) { card ->
-            card.addView(label(getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay),
+        val repository = GeelyUpdates.repository
+        section(right, getString(if (repository != null) R.string.settings_author else R.string.made_possible_by_open_source)) { card ->
+            if (repository != null) authorControls(card, repository)
+            else card.addView(label(getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay),
                 if (wide) 14 else 16, MUTED))
         }
         // Both columns end on one line: the version card and the last right card take the height left over.
         if (wide) listOf(left.getChildAt(0), right.getChildAt(right.childCount - 1)).forEach { card ->
             (card.layoutParams as LinearLayout.LayoutParams).apply { height = 0; weight = 1f; bottomMargin = 0 }
         }
+    }
+
+    /** Two buttons in one row where both labels fit on one line, else one under the other. */
+    private fun aboutPair(card: LinearLayout, first: Button, second: Button) {
+        val configuration = resources.configuration
+        val paired = isExpandedSettingsLayout &&
+            configuration.screenWidthDp >= ABOUT_PAIR_MIN_WIDTH_DP * configuration.fontScale.coerceAtLeast(1f)
+        if (paired) {
+            sideBySide(card, { it.addView(first, matchButton(0, 60)) }, { it.addView(second, matchButton(0, 60)) })
+        } else {
+            card.addView(first, matchButton(0, 60))
+            card.addView(second, matchButton(CONTROL_GAP_DP, 60))
+        }
+    }
+
+    /** Who makes this build and where, and the open source it stands on behind a button. */
+    private fun authorControls(card: LinearLayout, repository: String) {
+        val link = "github.com/$repository"
+        card.addView(label(getString(R.string.settings_author_build), 15, TEXT))
+        for (line in listOf("Telegram: $AUTHOR_TELEGRAM", "GitHub: $link")) {
+            card.addView(label(line, 15, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
+        }
+        card.addView(space(CONTROL_GAP_DP))
+        aboutPair(card, button(getString(R.string.settings_author_copy), false) {
+            getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("DiPlay", "https://$link"))
+            toast(getString(R.string.settings_author_copied))
+        }, button(getString(R.string.settings_licenses), false) {
+            showDetails(getString(R.string.made_possible_by_open_source),
+                getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay))
+        })
     }
 
     private enum class UpdateStage { IDLE, CHECKING, AVAILABLE, DOWNLOADING, VERIFYING, READY, FAILED }
@@ -3981,18 +4019,53 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (release.notes.isBlank()) return
         container.addView(label(getString(R.string.update_whats_new, release.tagName), 15, TEXT).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
         // They scroll on their own: long ones would push the buttons under them off the screen.
-        container.addView(LimitedScrollView(this, dp(ABOUT_NOTES_MAX_DP)).apply { addView(label(releaseNotes(release), 14, MUTED)) },
+        container.addView(LimitedScrollView(this, dp(ABOUT_NOTES_MAX_DP)).apply { addView(label(releaseNotes(release.notes), 14, MUTED)) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(NOTE_ATTACH_GAP_DP) })
     }
 
-    private fun releaseNotes(release: UpdateRelease): String = release.notes.trim().lines().joinToString("\n") { line ->
+    private fun releaseNotes(notes: String): String = notes.trim().lines().joinToString("\n") { line ->
         val trimmed = line.trimStart()
         when {
-            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> "• " + trimmed.drop(2)
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") ->
+                (if (trimmed.length < line.length) "    ◦ " else "• ") + trimmed.drop(2)
             trimmed.startsWith("#") -> trimmed.trimStart('#').trim()
             else -> line
         }.replace("**", "").replace("`", "")
     }
+
+    /** "What's new": the installed version's changes and those before it, without the internet and without an update. */
+    private fun showChanges() {
+        val versions = Changelog.load(this)
+        val body = column().apply {
+            tag = CHANGES_WINDOW_TAG
+            setPadding(dp(24), dp(8), dp(24), 0)
+            val room = (resources.configuration.screenHeightDp - CHANGES_WINDOW_REST_DP).coerceAtLeast(UPDATE_WINDOW_NOTES_MIN_DP)
+            addView(LimitedScrollView(this@DiPlayActivity, dp(room)).apply {
+                addView(column().apply {
+                    versions.forEachIndexed { index, version ->
+                        addView(label(listOf(version.number, changesDate(version.date)).filter(String::isNotEmpty).joinToString(" · "),
+                            18, TEXT, true).apply { setPadding(0, dp(if (index == 0) 0 else SETTINGS_BLOCK_GAP_DP), 0, 0) })
+                        addView(label(releaseNotes(version.notes), 16, if (index == 0) TEXT else MUTED)
+                            .apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
+                    }
+                    if (versions.isEmpty()) addView(label(getString(R.string.settings_changes_none), 16, MUTED))
+                })
+            })
+        }
+        val dialog = appDialogBuilder().setTitle(getString(R.string.settings_changes_open)).setView(body)
+            .setPositiveButton(getString(R.string.close), null).show()
+        styleDetailsDialog(dialog, appDialogTheme() == R.style.Theme_Xcertplay_Dialog_Dark)
+        // As the update window: long lines would stretch it over the whole wide screen.
+        dialog.window?.setLayout(dp(minOf(UPDATE_WINDOW_WIDTH_DP, resources.configuration.screenWidthDp)),
+            ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    /** In the language of the texts around it: any system language but Russian reads the English ones. */
+    private fun changesDate(date: String): String = runCatching {
+        val locale = resources.configuration.locales[0].takeIf { it.language == "ru" } ?: java.util.Locale.ENGLISH
+        java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, locale)
+            .format(java.sql.Date.valueOf(date))
+    }.getOrDefault(date)
 
     private fun rollbackNote(container: LinearLayout) {
         if (rollbackRelease == null) return
@@ -4137,7 +4210,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 val room = (resources.configuration.screenHeightDp - UPDATE_WINDOW_REST_DP)
                     .coerceIn(UPDATE_WINDOW_NOTES_MIN_DP, UPDATE_WINDOW_NOTES_MAX_DP)
                 addView(LimitedScrollView(this@DiPlayActivity, dp(room)).apply {
-                    addView(label(releaseNotes(release), 16, TEXT))
+                    addView(label(releaseNotes(release.notes), 16, TEXT))
                 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
             }
             addView(status)
@@ -8573,6 +8646,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val UPDATE_WINDOW_WIDTH_DP = 720
         /** Everything in the window but the changes; they take the rest of the screen's height, within bounds. */
         private const val UPDATE_WINDOW_REST_DP = 280
+        /** Half a card of the About page holds "Копировать ссылку" on one line from this window width on. */
+        private const val ABOUT_PAIR_MIN_WIDTH_DP = 1300
+        private const val AUTHOR_TELEGRAM = "@harms"
+        private const val CHANGES_WINDOW_TAG = "changes_window"
+        /** The window's title, its button and the margins around it. */
+        private const val CHANGES_WINDOW_REST_DP = 190
         private const val UPDATE_WINDOW_NOTES_MIN_DP = 72
         private const val UPDATE_WINDOW_NOTES_MAX_DP = 280
         private const val UPDATE_BAR_ONE_ROW_DP = 720

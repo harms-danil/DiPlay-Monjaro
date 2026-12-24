@@ -68,6 +68,9 @@ internal object GeelyUpdates {
 
     val active: Boolean get() = repo != null
 
+    /** The fork on GitHub as the driver reads it, `owner/name`; null in a build without the fork's updates. */
+    val repository: String? get() = repo
+
     /** Ten releases, so a few drafts and pre-releases on top do not hide the newest published one. */
     fun releasesUrl(): String =
         repo?.let { "https://api.github.com/repos/$it/releases?per_page=10" } ?: UpdateClient.RELEASES_URL

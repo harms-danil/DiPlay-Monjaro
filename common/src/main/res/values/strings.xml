@@ -706,6 +706,14 @@
     <string name="update_whats_new">What\'s new in %1$s</string>
     <string name="update_apk_not_newer">The downloaded build is not newer than this one.</string>
     <string name="settings_rollback_not_older">The downloaded build is not older than this one.</string>
+    <string name="settings_author">Author</string>
+    <string name="settings_about_short">CarPlay on an Android head unit, with or without a cable.</string>
+    <string name="settings_author_build">DiPlay for Geely Monjaro</string>
+    <string name="settings_author_copy">Copy link</string>
+    <string name="settings_author_copied">Link copied</string>
+    <string name="settings_licenses">Licenses</string>
+    <string name="settings_changes_open">What\'s new</string>
+    <string name="settings_changes_none">The list of changes is not in this build.</string>
     <string name="settings_rollback_open">Previous versions</string>
     <string name="settings_rollback_loading">Looking for previous versions…</string>
     <string name="settings_rollback_none">There are no older versions.</string>
