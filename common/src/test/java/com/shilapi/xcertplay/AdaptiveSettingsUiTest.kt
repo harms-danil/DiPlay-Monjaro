@@ -1058,7 +1058,7 @@ class AdaptiveSettingsUiTest {
     @Test
     @Config(qualifiers = "en-w1000dp-h700dp")
     fun anExperimentSwitchWritesItsChangeToTheSessionLogAndUpdatesTheCount() {
-        val lines = mutableListOf<String>()
+        val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
         SessionLogLines.sink = { lines += it }
         try {
             val screen = openSettings()
@@ -1071,7 +1071,8 @@ class AdaptiveSettingsUiTest {
                 .single { it.contentDescription == screen.getString(R.string.settings_external_controller) }
                 .performClick()
             assertTrue(AirPlayPersistence.loadExternalController(context))
-            assertEquals(listOf("exp external_controller: off → on"), lines)
+            // The read of the car's hotspot at launch writes its own line whenever it ends.
+            assertEquals(listOf("exp external_controller: off → on"), lines.filter { it.startsWith("exp ") })
             // The page's count, "Turn off all" and the rail badge follow the switch at once.
             assertEquals(screen.getString(R.string.settings_experiments_enabled, before + 1),
                 (view(DiPlayActivity.EXPERIMENTS_ENABLED_TAG) as TextView).text.toString())

@@ -104,6 +104,17 @@ CHANGES="$(awk -v v="$VERSION" '$0 ~ "^# DiPlay " v "( |$)" {on=1; next} on && /
   | sed -e '/./,$!d')"
 [[ -n "$CHANGES" ]] || { echo "В CHANGELOG.md нет раздела «# DiPlay $VERSION — дата»" >&2; exit 1; }
 
+# Описание обрезает та версия DiPlay, что уже стоит на машине, поэтому лимит берётся из последнего релиза.
+LAST_TAG="$(gh release view -R "$REPO" --json tagName --jq .tagName 2>/dev/null || true)"
+if [[ -n "$LAST_TAG" ]]; then
+  git -C "$HERE" fetch -q origin "refs/tags/$LAST_TAG:refs/tags/$LAST_TAG" 2>/dev/null || true
+  notes_limit="$({ git -C "$HERE" show "$LAST_TAG:common/src/main/java/com/shilapi/xcertplay/update/UpdateCatalog.kt" 2>/dev/null || true; } \
+    | sed -nE 's/.*MAXIMUM_NOTES = ([0-9_]+).*/\1/p' | tr -d _)"
+  notes_length="$(printf '%s' "$CHANGES" | LC_ALL=en_US.UTF-8 wc -m | tr -d ' ')"
+  [[ -z "$notes_limit" || "$notes_length" -le "$notes_limit" ]] \
+    || echo "Внимание: в описании $notes_length символов, а DiPlay ${LAST_TAG#v} покажет первые $notes_limit" >&2
+fi
+
 # DiPlay показывает водителю текст до строки «---»; ниже — подробности для установки.
 NOTES="$CHANGES
 

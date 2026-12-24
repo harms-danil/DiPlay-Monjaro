@@ -170,9 +170,12 @@ class UpdateCatalogTest {
     }
 
     @Test
-    fun longNotesAreCut() {
-        val notes = UpdateCatalog.notes("x".repeat(5_000))
-        assertEquals(1_200, notes.length)
+    fun onlyRunawayNotesAreCut() {
+        val long = List(60) { "- A change that takes a line of its own, number $it" }.joinToString("\n")
+        assertEquals(long, UpdateCatalog.notes(long))
+        val notes = UpdateCatalog.notes("x".repeat(50_000))
+        assertEquals(20_000, notes.length)
+        assertEquals('…', notes.last())
         assertEquals("", UpdateCatalog.notes(""))
         assertEquals("one", UpdateCatalog.notes("\n\none\n---\ntwo"))
     }

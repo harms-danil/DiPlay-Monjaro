@@ -11,6 +11,7 @@ import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.update.GeelyUpdates
 import com.shilapi.xcertplay.update.UpdateAvailability
 import com.shilapi.xcertplay.update.UpdateChecksumException
+import com.shilapi.xcertplay.update.UpdateCatalog
 import com.shilapi.xcertplay.update.UpdateRelease
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -91,6 +92,25 @@ class UpdateHomeAvailabilityTest {
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "onResume")
         assertEquals(activity.getString(R.string.update_window_title, "99.0.1"), title(activity))
         assertTrue(bar(activity) != null)
+    }
+
+    // As long as the real CHANGELOG sections get: the whole text is in the window, and it scrolls to its last line.
+    @Test @Config(qualifiers = "w1173dp-h437dp-land-hdpi") fun longChangesScrollToTheirEnd() = withUpdate { activity ->
+        pressWindow(activity, R.string.update_window_later)
+        val changes = List(40) { "- Change number $it takes the best part of a whole line in the update window." }.joinToString("\n")
+        UpdateAvailability.save(application, carRelease("v99.0.1").copy(notes = UpdateCatalog.notes(changes)))
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "onPause")
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "onResume")
+        val scroll = descendants(window(activity)!!).filterIsInstance<LimitedScrollView>().single()
+        val text = scroll.getChildAt(0) as TextView
+        assertTrue(text.text.toString(), text.text.endsWith("• Change number 39 takes the best part of a whole line in the update window."))
+        val spec = { size: Int, mode: Int -> View.MeasureSpec.makeMeasureSpec(size, mode) }
+        scroll.measure(spec(900, View.MeasureSpec.EXACTLY), spec(0, View.MeasureSpec.UNSPECIFIED))
+        scroll.layout(0, 0, scroll.measuredWidth, scroll.measuredHeight)
+        assertTrue(scroll.canScrollVertically(1))
+        scroll.scrollTo(0, text.height)
+        assertFalse(scroll.canScrollVertically(1))
+        assertTrue("the last line is in view", text.layout.getLineBottom(text.lineCount - 1) <= scroll.scrollY + scroll.height)
     }
 
     // CarPlay came in front before the driver answered: that was not "Later".

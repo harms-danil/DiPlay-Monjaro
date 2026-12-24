@@ -21,7 +21,8 @@ internal object UpdateCatalog {
     internal const val CHECKSUMS_FILE = "SHA256SUMS.txt"
     /** The release notes DiPlay shows stop at this line; scripts/publish-release.sh puts the install details below it. */
     internal const val NOTES_END = "---"
-    private const val MAXIMUM_NOTES = 1_200
+    /** Far above any description: only a runaway one is cut. scripts/publish-release.sh reads this line. */
+    private const val MAXIMUM_NOTES = 20_000
     private const val DOWNLOAD_HOST = "github.com"
     // The name becomes a file in the cache folder, so it can hold no path.
     private val APK_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]*\\.apk")

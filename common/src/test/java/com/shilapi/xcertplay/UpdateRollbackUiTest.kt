@@ -57,6 +57,18 @@ class UpdateRollbackUiTest {
         assertTrue(shown(screen, screen.getString(R.string.update_check)))
     }
 
+    @Test fun longNotesScrollAndLeaveTheButtonsInPlace() {
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        pick(screen, release("v1.0.16").copy(notes = List(60) { "- A change that takes a line of its own, number $it" }.joinToString("\n")))
+        val notes = texts(screen).single { it.text.endsWith("• A change that takes a line of its own, number 59") }
+        val scroll = notes.parent as LimitedScrollView
+        val spec = { size: Int, mode: Int -> View.MeasureSpec.makeMeasureSpec(size, mode) }
+        scroll.measure(spec(600, View.MeasureSpec.EXACTLY), spec(0, View.MeasureSpec.UNSPECIFIED))
+        scroll.layout(0, 0, scroll.measuredWidth, scroll.measuredHeight)
+        assertTrue("${scroll.height}", scroll.height <= 160 * screen.resources.displayMetrics.density)
+        assertTrue(scroll.canScrollVertically(1))
+    }
+
     /** An update started from its window is the update flow again, not the rollback. */
     @Test fun anUpdateStartedFromItsWindowLeavesTheRollback() {
         val screen = about(repository = "harms-danil/DiPlay-Monjaro")

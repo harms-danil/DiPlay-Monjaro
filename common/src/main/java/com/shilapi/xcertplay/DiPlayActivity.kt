@@ -3980,7 +3980,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val release = updateRelease ?: return
         if (release.notes.isBlank()) return
         container.addView(label(getString(R.string.update_whats_new, release.tagName), 15, TEXT).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
-        container.addView(label(releaseNotes(release), 14, MUTED).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0) })
+        // They scroll on their own: long ones would push the buttons under them off the screen.
+        container.addView(LimitedScrollView(this, dp(ABOUT_NOTES_MAX_DP)).apply { addView(label(releaseNotes(release), 14, MUTED)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(NOTE_ATTACH_GAP_DP) })
     }
 
     private fun releaseNotes(release: UpdateRelease): String = release.notes.trim().lines().joinToString("\n") { line ->
@@ -8590,6 +8592,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         private const val GROUP_GAP_DP = 20
         private const val NOTE_LINE_GAP_DP = 4
         private const val NOTE_ATTACH_GAP_DP = 6
+        private const val ABOUT_NOTES_MAX_DP = 160
         private const val SETTINGS_BLOCK_GAP_DP = 16
         /** Above and below a note under a row of buttons. */
         private const val NOTE_AIR_DP = 16
