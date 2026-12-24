@@ -3,14 +3,26 @@ package com.shilapi.xcertplay
 import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.widget.TextView
 import android.view.ContextThemeWrapper
+import android.view.WindowManager
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.doOnNextLayout
 import com.shilapi.xcertplay.host.R
 
 internal interface AppAppearanceOwner {
     val currentAppNight: Boolean
+}
+
+/** A screen that hides system bars: which ones it wants hidden now, whatever the system shows at the moment. */
+internal interface SystemBarsOwner {
+    /** [WindowInsetsCompat.Type] bits, 0 for none. */
+    val hiddenSystemBars: Int
+    fun applyFullscreenMode()
 }
 
 internal fun Context.appDialogTheme(): Int = if (
@@ -23,9 +35,45 @@ internal fun Context.appDialogTheme(): Int = if (
 
 internal fun Context.appDialogContext(): Context = ContextThemeWrapper(this, appDialogTheme())
 
-internal fun Context.appDialogBuilder(): AlertDialog.Builder = AlertDialog.Builder(this, appDialogTheme())
+internal fun Context.appDialogBuilder(theme: Int = appDialogTheme()): AlertDialog.Builder =
+    object : AlertDialog.Builder(this, theme) {
+        override fun create(): AlertDialog = super.create().also { it.keepSystemBarsOf(this@appDialogBuilder) }
+    }
 
-internal fun Context.appDialog(): Dialog = Dialog(this, appDialogTheme())
+internal fun Context.appDialog(): Dialog = object : Dialog(this, appDialogTheme()) {
+    // Not on creation: the caller may still ask for window features, which must come before the window's views.
+    override fun show() {
+        keepSystemBarsOf(this@appDialog)
+        super.show()
+    }
+}
+
+/**
+ * A dialog is a window of its own: without this it brings back the bars its screen hides, and the whole screen
+ * under it moves down by the status bar (car, 2026-12-24). A bar the screen shows stays as it is.
+ */
+internal fun Dialog.keepSystemBarsOf(owner: Context) {
+    val screen = generateSequence(owner) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? SystemBarsOwner }
+    val hidden = screen?.hiddenSystemBars ?: 0
+    val dialog = window ?: return
+    if (screen == null || hidden == 0) return
+    // A foreign window, such as a permission request, clears the screen's flags until it has the focus again.
+    screen.applyFullscreenMode()
+    WindowInsetsControllerCompat(dialog, dialog.decorView).apply {
+        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        hide(hidden)
+    }
+    // The system learns this with the first layout, but gives a new window the focus before it, and in between it
+    // brings the bars back and clears the screen's own flags. So the dialog takes the focus only once laid out.
+    dialog.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+    dialog.decorView.doOnNextLayout {
+        dialog.attributes = dialog.attributes.apply {
+            flags = flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            // show() gave this bit to the window only once, and new attributes drop it: the keyboard opens by it.
+            softInputMode = softInputMode or WindowManager.LayoutParams.SOFT_INPUT_IS_FORWARD_NAVIGATION
+        }
+    }
+}
 
 /**
  * The "i" explanation of a setting. The head unit's ROM restyles the stock alert: a title dark on dark, a large

@@ -2831,19 +2831,20 @@ class CarPlayController(
     /**
      * One attempt of [CarWifiReturn]. Our own pause of the car's search is what keeps the client from joining, so
      * the search runs for the attempt and is paused again after it. With no pause of ours the car joins by itself.
+     * Null when there was nothing to do.
      */
-    private fun returnCarWifi(): Boolean {
-        val backend = rejoinBackend ?: return false
+    private fun returnCarWifi(waitMillis: Long): Boolean? {
+        val backend = rejoinBackend ?: return null
         val generation = wirelessGeneration.get()
         synchronized(wirelessResourceLock) {
-            if (isStaleWirelessRun(generation)) return false
-            val pause = wifiScanPause ?: return false
+            if (isStaleWirelessRun(generation)) return null
+            val pause = wifiScanPause ?: return null
             wifiScanPause = null
             pause.close()
         }
         debugLog("car Wi-Fi return: the client lost its network, searching for it")
         return try {
-            com.shilapi.xcertplay.network.CarHotspotCompanion.returnWifi(appContext,
+            com.shilapi.xcertplay.network.CarHotspotCompanion.returnWifi(appContext, waitMillis,
                 cancelled = { isStaleWirelessRun(generation) || activeSession == null || callMusicPause.callActive },
                 log = ::debugLog)
         } finally {

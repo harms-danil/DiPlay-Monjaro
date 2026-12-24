@@ -30,10 +30,11 @@ object CarHotspotCompanion {
     // Was 10 s. A Monjaro log of 2026-12-13 shows the client never joined by itself in those 10 s after a
     // start, and every join after the request came 3–20 s later, so the request goes out sooner.
     private const val REJOIN_RECONNECT_AFTER_MILLIS = 3_000L
-    /** During CarPlay every search costs the sound a short gap, so a return gives up sooner. */
-    private const val RETURN_WAIT_MILLIS = 25_000L
-    /** Turning the search on over ADB takes seconds, and a request before that is lost: a second one follows. */
-    private const val RETURN_RECONNECT_AGAIN_MILLIS = 10_000L
+    /**
+     * One search takes a Monjaro 4.3 s. In the log of 2026-12-24 no search emptied the music's buffer, even at one
+     * every 5 s, and the iPhone's hotspot was still silent 3.5 minutes after a call.
+     */
+    private const val RETURN_ASK_EVERY_MILLIS = 15_000L
 
     /**
      * How long CarPlay's StartSession waits for the rejoin; see [holdStartSession]. In the log of 2026-12-13
@@ -135,33 +136,40 @@ object CarHotspotCompanion {
                 "hotspot=${CarHotspotStatus.isEnabled(context) ?: "unknown"}")
         }
         val joined = awaitJoin(context, wifi, "car Wi-Fi rejoin", REJOIN_WAIT_MILLIS,
-            listOf(REJOIN_RECONNECT_AFTER_MILLIS), { connected(wifi) }, cancelled, log)
+            { asked -> REJOIN_RECONNECT_AFTER_MILLIS.takeIf { asked == 0 } }, { connected(wifi) }, cancelled, log)
         if (joined == true) rememberRejoin(context, true)
         if (joined == false && !cancelled()) rememberRejoin(context, false)
         return joined == true
     }
 
     /**
-     * Blocking, up to [RETURN_WAIT_MILLIS]: the client lost its network during CarPlay and the car's search is on
-     * again for this. A client that is off stays off, and the result does not count for [holdStartSession].
+     * Blocking, up to [waitMillis], until the client joins, [cancelled] or it is switched off: the client lost its
+     * network during CarPlay and the car's search is on again for this. A client that is off stays off, and the
+     * result does not count for [holdStartSession].
      */
     @Suppress("DEPRECATION")
-    fun returnWifi(context: Context, cancelled: () -> Boolean, log: (String) -> Unit): Boolean {
+    fun returnWifi(context: Context, waitMillis: Long, cancelled: () -> Boolean, log: (String) -> Unit): Boolean {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return false
-        if (!runCatching { wifi.isWifiEnabled }.getOrDefault(false)) return false
-        return awaitJoin(context, wifi, "car Wi-Fi return", RETURN_WAIT_MILLIS,
-            listOf(REJOIN_RECONNECT_AFTER_MILLIS, RETURN_RECONNECT_AGAIN_MILLIS),
-            { CarWifiClientState.read(context).joined }, cancelled, log) == true
+        val off = { !runCatching { wifi.isWifiEnabled }.getOrDefault(false) }
+        if (off()) return false
+        return awaitJoin(context, wifi, "car Wi-Fi return", waitMillis, ::returnAskAfterMillis,
+            { CarWifiClientState.read(context).joined }, { cancelled() || off() }, log) == true
     }
+
+    /** When a return asks for a search again after [asked] of them, from its start. */
+    internal fun returnAskAfterMillis(asked: Int): Long = REJOIN_RECONNECT_AFTER_MILLIS + asked * RETURN_ASK_EVERY_MILLIS
 
     @Suppress("DEPRECATION")
     private fun connected(wifi: WifiManager): Boolean = runCatching {
         wifi.isWifiEnabled && (wifi.connectionInfo?.networkId ?: -1) != -1
     }.getOrDefault(false)
 
-    /** Waits for the client to join, asking it to reconnect at each of [askAfter]. Null when interrupted. */
+    /**
+     * Waits for the client to join, up to [waitMillis]. [askAfter] says when to ask it to reconnect, by how many
+     * times it was asked; null for no more. Null when interrupted.
+     */
     @Suppress("DEPRECATION")
-    private fun awaitJoin(context: Context, wifi: WifiManager, name: String, waitMillis: Long, askAfter: List<Long>,
+    private fun awaitJoin(context: Context, wifi: WifiManager, name: String, waitMillis: Long, askAfter: (Int) -> Long?,
         joined: () -> Boolean, cancelled: () -> Boolean, log: (String) -> Unit): Boolean? {
         val started = System.nanoTime()
         var asked = 0
@@ -173,7 +181,7 @@ object CarHotspotCompanion {
                 return true
             }
             if (elapsed >= waitMillis) break
-            if (asked < askAfter.size && elapsed >= askAfter[asked]) {
+            if (askAfter(asked)?.let { elapsed >= it } == true) {
                 asked += 1
                 log("$name: asking the client to reconnect accepted=${runCatching { wifi.reconnect() }.getOrDefault(false)}")
             }

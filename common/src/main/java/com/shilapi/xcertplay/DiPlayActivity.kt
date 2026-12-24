@@ -201,7 +201,7 @@ internal object SettingsInformationArchitecture {
 }
 
 /** DiAuto's visual language, with a connection flow for an independent CarPlay receiver. */
-class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
+class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner {
     private val handler = Handler(Looper.getMainLooper())
     private var appNight = true
     override val currentAppNight: Boolean get() = appNight
@@ -717,18 +717,23 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (hasFocus && enforceInterfaceSize()) render()
     }
 
-    private fun applyFullscreenMode() {
-        val multiWindow = Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode
+    override val hiddenSystemBars: Int
+        get() = if (Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode) 0 else
+            (if (AirPlayPersistence.loadHideTopBar(this)) WindowInsetsCompat.Type.statusBars() else 0) or
+                (if (AirPlayPersistence.loadHideBottomBar(this)) WindowInsetsCompat.Type.navigationBars() else 0)
+
+    override fun applyFullscreenMode() {
+        val hidden = hiddenSystemBars
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = palette.systemBarIconsAreDark
             isAppearanceLightNavigationBars = palette.systemBarIconsAreDark
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (AirPlayPersistence.loadHideTopBar(this@DiPlayActivity) && !multiWindow) {
+            if (hidden and WindowInsetsCompat.Type.statusBars() != 0) {
                 hide(WindowInsetsCompat.Type.statusBars())
             } else {
                 show(WindowInsetsCompat.Type.statusBars())
             }
-            if (AirPlayPersistence.loadHideBottomBar(this@DiPlayActivity) && !multiWindow) {
+            if (hidden and WindowInsetsCompat.Type.navigationBars() != 0) {
                 hide(WindowInsetsCompat.Type.navigationBars())
             } else {
                 show(WindowInsetsCompat.Type.navigationBars())
@@ -5189,7 +5194,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     else -> {
                         carHotspotConfigStatus = null
                         render()
-                        AlertDialog.Builder(this)
+                        appDialogBuilder()
                             .setTitle(getString(R.string.settings_car_hotspot_config_dialog_title))
                             .setMessage(getString(
                                 // With nothing saved yet the write creates the details, so the warning
@@ -5934,7 +5939,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         markReconnectNeeded()
         val fromCar = importedCarHotspot == CarHotspotSavedCredentials(ssid, password, security)
         if (CarHotspotConfigWrite.supported() && CarHotspotSettings.configWrite(this) && !fromCar) {
-            AlertDialog.Builder(this)
+            appDialogBuilder()
                 .setTitle(getString(R.string.settings_car_hotspot_config_dialog_title))
                 .setMessage(getString(R.string.settings_car_hotspot_config_dialog_save_message))
                 .setPositiveButton(getString(R.string.settings_car_hotspot_config_dialog_confirm)) { _, _ -> writeCarHotspotConfigNow() }
@@ -7270,7 +7275,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     control.text = labelFor(updatedMinute)
                     handler.post(::checkForAppearanceChange)
                 }
-            }, selected / 60, selected % 60, true).show()
+            }, selected / 60, selected % 60, true).apply { keepSystemBarsOf(this@DiPlayActivity) }.show()
         }
         parent.addView(control, matchButton(0, 60))
         parent.addView(space(12))

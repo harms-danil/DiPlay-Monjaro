@@ -9,35 +9,60 @@ class CarWifiReturnTest {
         frequencyMHz = 5220, rssi = -55, uptimeSeconds = 100)
     private val lost = on.copy(connected = false, supplicant = "DISCONNECTED", frequencyMHz = null, rssi = null)
     private var call = false
-    private var attempts = 0
+    private val waits = mutableListOf<Long>()
+    private val attempts get() = waits.size
     private var launch: (() -> Unit) -> Unit = { it() }
     private val memory = CarWifiReturn.Memory()
     private var back = controller()
-    private var joins = false
+    private var joins: Boolean? = false
+    /** Attempts that go on, as on a car whose iPhone is still silent. */
+    private val searching = mutableListOf<() -> Unit>()
     private var now = 0L
 
     /** The host makes a new controller for every reconnect. */
-    private fun controller() = CarWifiReturn({ call }, { attempts += 1; joins }, { now }, { launch(it) }, memory)
+    private fun controller() = CarWifiReturn({ call }, { waits += it; joins }, { now }, { launch(it) }, memory)
 
     /** Polls every 5 s as [CarWifiWatch] does, from [from] to [to] seconds. */
     private fun poll(snapshot: CarWifiClientState.Snapshot, from: Int, to: Int = from) {
         for (at in from..to step 5) back.onPoll(snapshot, at * second)
     }
 
-    @Test fun aLostNetworkIsTriedAfterFiveSecondsAMinuteAndThreeAndThenLeft() {
+    @Test fun aLostNetworkIsSearchedForAfterFiveSecondsByOneAttemptThatGoesOn() {
+        launch = { searching += it }
         poll(on, 0)
         poll(lost, 5)
-        assertEquals("a moment for the car itself", 0, attempts)
+        assertEquals("a moment for the car itself", 0, searching.size)
         poll(lost, 10)
-        assertEquals(1, attempts)
-        poll(lost, 15, 60)
-        assertEquals(1, attempts)
-        poll(lost, 65)
+        assertEquals(1, searching.size)
+        poll(lost, 15, 600)
+        assertEquals(1, searching.size)
+        searching.single()()
+        assertEquals("ten minutes after the loss", listOf(595_000L), waits)
+    }
+
+    @Test fun afterTenMinutesItIsAShortAttemptOnceAMinute() {
+        launch = { searching += it }
+        poll(on, 0)
+        poll(lost, 5, 600)
+        searching.single()()
+        launch = { it() }
+        poll(lost, 605)
+        assertEquals(listOf(595_000L, 12_000L), waits)
+        poll(lost, 610, 660)
         assertEquals(2, attempts)
-        poll(lost, 70, 185)
-        assertEquals(3, attempts)
-        poll(lost, 190, 2000)
-        assertEquals(3, attempts)
+        poll(lost, 665, 784)
+        assertEquals(listOf(12_000L, 12_000L), waits.drop(2))
+        poll(lost, 785, 4000)
+        assertEquals("never ends", 4 + 54, attempts)
+    }
+
+    @Test fun anAttemptThatEndsEarlyIsRepeatedAfter15Seconds() {
+        poll(on, 0)
+        poll(lost, 5, 20)
+        assertEquals(1, attempts)
+        poll(lost, 25)
+        assertEquals(2, attempts)
+        assertEquals("for the rest of the ten minutes", listOf(595_000L, 580_000L), waits)
     }
 
     // 2026-12-23 20:28: lost 19 s into the call. A search would cut the talk, which goes over the car's own Wi-Fi.
@@ -53,18 +78,19 @@ class CarWifiReturnTest {
         assertEquals(1, attempts)
     }
 
-    @Test fun aNewCallAndANewLossStartTheCountAgain() {
+    @Test fun aNewCallAndANewLossStartAnew() {
         poll(on, 0)
-        poll(lost, 5, 400)
-        assertEquals(3, attempts)
+        poll(lost, 5, 10)
+        assertEquals(1, attempts)
         call = true
-        poll(lost, 405, 420)
+        poll(lost, 15, 20)
         call = false
-        poll(lost, 425, 430)
-        assertEquals(4, attempts)
-        poll(on, 435)
-        poll(lost, 440, 445)
-        assertEquals(5, attempts)
+        poll(lost, 25, 30)
+        assertEquals(2, attempts)
+        poll(on, 35)
+        poll(lost, 40, 45)
+        assertEquals(3, attempts)
+        assertEquals("ten minutes from each", 1, waits.toSet().size)
     }
 
     @Test fun aCarThatWasNotOnANetworkOrIsSwitchedOffIsLeftAlone() {
@@ -72,8 +98,19 @@ class CarWifiReturnTest {
         assertEquals("never joined in this session", 0, attempts)
         poll(on, 305)
         poll(lost.copy(enabled = false), 310, 600)
-        poll(lost, 605, 900)
-        assertEquals("switched off meanwhile", 0, attempts)
+        assertEquals("switched off", 0, attempts)
+    }
+
+    // The driver switches Wi-Fi off and on to repair it, and our pause would keep it from joining by itself.
+    @Test fun wifiSwitchedOffAndOnAgainIsSearchedForAgain() {
+        poll(on, 0)
+        poll(lost, 5, 10)
+        poll(lost.copy(enabled = false), 15, 20)
+        assertEquals(1, attempts)
+        poll(lost, 25)
+        assertEquals("a moment for the car itself", 1, attempts)
+        poll(lost, 30)
+        assertEquals(2, attempts)
     }
 
     // Android names the network while the client still joins it: a join that fails must not start the count again.
@@ -82,11 +119,13 @@ class CarWifiReturnTest {
         poll(lost, 5, 300)
         assertEquals("never got on it", 0, attempts)
         poll(on, 305)
-        for (at in 310..2000 step 10) {
+        poll(lost, 310, 315)
+        assertEquals(1, attempts)
+        for (at in 320..350 step 10) {
             poll(lost, at)
             poll(on.copy(supplicant = "ASSOCIATING"), at + 5)
         }
-        assertEquals(3, attempts)
+        assertEquals("the count goes on", listOf(595_000L, 580_000L, 560_000L), waits)
     }
 
     @Test fun aSessionThatDropsRightAfterAReturnEndsTheReturns() {
@@ -106,6 +145,27 @@ class CarWifiReturnTest {
         assertEquals(2, attempts)
     }
 
+    @Test fun aJoinJustAfterAnAttemptEndedCountsAsAReturn() {
+        poll(on, 0)
+        poll(lost, 5, 10)
+        assertEquals(1, attempts)
+        poll(on.copy(supplicant = "ASSOCIATING"), 15)
+        poll(on, 20, 25)
+        now = 30 * second
+        assertEquals(true, back.onSessionEnded())
+    }
+
+    // The rejoin of a new session still runs, and returns must stay on when CarPlay drops after its join.
+    @Test fun aJoinWithoutASearchOfOursIsNotAReturn() {
+        joins = null
+        poll(on, 0)
+        poll(lost, 5, 10)
+        assertEquals(1, attempts)
+        poll(on, 15)
+        now = 25 * second
+        assertEquals(false, back.onSessionEnded())
+    }
+
     // CarPlay reconnects during the call that took the network away.
     @Test fun aNewControllerKnowsTheCarWasOnANetworkButCountsAnew() {
         poll(on, 0)
@@ -118,7 +178,7 @@ class CarWifiReturnTest {
         call = false
         poll(lost, 525)
         assertEquals("the delays start from the end of the call", 0, attempts)
-        poll(lost, 530, 580)
+        poll(lost, 530, 540)
         assertEquals(1, attempts)
     }
 
@@ -129,18 +189,17 @@ class CarWifiReturnTest {
         back.onSessionEnded()
         poll(lost, 900)
         assertEquals("not at once", 1, attempts)
-        poll(lost, 905, 950)
+        poll(lost, 905, 915)
         assertEquals(2, attempts)
     }
 
     @Test fun anAttemptStillRunningIsNotStartedTwice() {
-        val pending = mutableListOf<() -> Unit>()
-        launch = { pending += it }
+        launch = { searching += it }
         poll(on, 0)
         poll(lost, 5, 120)
-        assertEquals(1, pending.size)
-        pending.single()()
+        assertEquals(1, searching.size)
+        searching.single()()
         poll(lost, 125)
-        assertEquals(2, pending.size)
+        assertEquals(2, searching.size)
     }
 }

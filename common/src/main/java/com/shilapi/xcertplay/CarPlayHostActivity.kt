@@ -149,7 +149,7 @@ import kotlin.math.roundToInt
  *
  * Apple devices are discovered by vendor ID; CH341 uses the configured VID/PID below.
  */
-open class CarPlayHostActivity : ComponentActivity() {
+open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private data class SettingsBaseline(
         val safeAreaRects: MutableMap<DisplaySize, SafeAreaRect?>,
         val customIconBytes: ByteArray?,
@@ -4257,7 +4257,7 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     /** The "i" of a menu row: its whole explanation, in the menu's light or dark palette. */
     private fun showSettingsDetails(title: String, text: String) {
-        AlertDialog.Builder(this, if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
+        appDialogBuilder(if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
             .setTitle(title)
             .setMessage(text)
             .setPositiveButton(getString(R.string.close), null)
@@ -6198,7 +6198,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (!menuOpen) return
         if (menuSettingsSignature?.let { it != menuSettingsSignature() } == true) {
             // Follow the menu's light or dark palette, like DiPlay's other dialogs.
-            AlertDialog.Builder(this, if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
+            appDialogBuilder(if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
                 .setTitle(getString(R.string.settings_discard_pending_title))
                 .setMessage(getString(R.string.settings_discard_pending_message))
                 .setPositiveButton(getString(R.string.save_and_reconnect)) { _, _ -> saveSettingsAndReconnect() }
@@ -6641,7 +6641,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             }.fold({ "applied" }, { "error: ${ExperimentLog.errorName(it)}" })
             ScreenGestureAction.EXIT -> {
                 releaseCarPlayTouches()
-                AlertDialog.Builder(this, if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
+                appDialogBuilder(if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
                     .setTitle(getString(R.string.settings_screen_gesture_exit_confirm))
                     .setPositiveButton(getString(R.string.home_exit)) { _, _ -> exitApplication() }
                     .setNegativeButton(getString(R.string.cancel), null)
@@ -6998,19 +6998,24 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
     }
 
-    private fun applyFullscreenMode() {
+    override val hiddenSystemBars: Int
+        get() = if (isMultiWindowActive() || temporarySystemBarsVisible) 0 else
+            (if (hideTopBar) WindowInsetsCompat.Type.statusBars() else 0) or
+                (if (hideBottomBar) WindowInsetsCompat.Type.navigationBars() else 0)
+
+    override fun applyFullscreenMode() {
         val multiWindow = isMultiWindowActive()
         val hideTop = hideTopBar && !multiWindow
         val hideBottom = hideBottomBar && !multiWindow
         WindowCompat.setDecorFitsSystemWindows(window, !(hideTop && hideBottom))
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        val peek = temporarySystemBarsVisible && !multiWindow
-        if (hideTop && !peek) {
+        val hidden = hiddenSystemBars
+        if (hidden and WindowInsetsCompat.Type.statusBars() != 0) {
             controller.hide(WindowInsetsCompat.Type.statusBars())
         } else {
             controller.show(WindowInsetsCompat.Type.statusBars())
         }
-        if (hideBottom && !peek) {
+        if (hidden and WindowInsetsCompat.Type.navigationBars() != 0) {
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } else {
             controller.show(WindowInsetsCompat.Type.navigationBars())

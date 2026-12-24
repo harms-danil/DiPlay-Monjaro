@@ -7,6 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CarHotspotCompanionTest {
+    // 2026-12-24: the iPhone's hotspot was silent for minutes after a call, and three searches were not enough.
+    @Test fun aReturnSearchesEvery15Seconds() {
+        assertEquals(listOf(3_000L, 18_000L, 33_000L, 48_000L), (0..3).map(CarHotspotCompanion::returnAskAfterMillis))
+    }
+
     @Test fun theBlockDropsWhatTheHotspotForwardsForBothFamiliesWithoutStackingRules() {
         val command = CarHotspotCompanion.forwardBlockCommand("wlan1")
         assertEquals(

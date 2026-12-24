@@ -8,21 +8,27 @@ import java.util.concurrent.atomic.AtomicBoolean
  * On a Monjaro (2026-12-19 to 12-23) the iPhone's hotspot went silent 19-32 s into every call longer than about
  * 25 s, and the car then stayed offline: DiPlay pauses its search for networks during CarPlay, so it does not
  * join by itself. The driver had to open the car's Wi-Fi page, which searches every 5 s and makes the music
- * stutter. This decides only when to try: a search costs the sound a short gap each, so never during a call,
- * and only [DELAYS_NS] times for one loss. A new call starts the count again, as its end may bring the hotspot back.
+ * stutter. This decides only when to start: a search costs the sound a short gap, so never during a call, and
+ * [START_AFTER_NS] after the loss or the call. The hotspot may be silent for minutes after a call (2026-12-24: three
+ * tries in the first 3 minutes all came too early), so the first attempt goes on for [OFTEN_NS]. An iPhone whose
+ * hotspot stays off for the whole drive is not worth that: after it, one short attempt a minute, with the car's own
+ * search paused in between.
  * CarPlay may reconnect in the same call that took the network away, with a new controller: [memory] outlives it.
  */
 internal class CarWifiReturn(
     private val callActive: () -> Boolean,
-    /** One blocking attempt, whether the client joined; runs through [launch]. */
-    private val attempt: () -> Boolean,
+    /**
+     * Blocking for as many milliseconds, or until the client joined, a call began or the session ended; whether it
+     * joined, null when it did not search at all. Runs through [launch].
+     */
+    private val attempt: (Long) -> Boolean?,
     private val nanoTime: () -> Long = System::nanoTime,
     private val launch: (() -> Unit) -> Unit = { work ->
         Thread(work, "diplay-car-wifi-return").apply { isDaemon = true }.start()
     },
     private val memory: Memory = PROCESS,
 ) {
-    /** What the next controller must know. Not the count and its clock: those belong to one session's loss. */
+    /** What the next controller must know. Not the clocks: those belong to one session's loss. */
     class Memory {
         @Volatile var wasConnected = false
         @Volatile var joinedAtNs: Long? = null
@@ -31,15 +37,23 @@ internal class CarWifiReturn(
 
     private val running = AtomicBoolean(false)
     private var lostSinceNs: Long? = null
-    private var tries = 0
+    private var startedNs: Long? = null
+    /** An attempt for this loss searched and ended without a join. */
+    @Volatile private var searched = false
 
     /** Each poll of [CarWifiWatch], on its thread. */
     @Synchronized
     fun onPoll(snapshot: CarWifiClientState.Snapshot, nowNs: Long) {
         when {
-            // Switched off by the driver or the car: not ours to bring back.
-            snapshot.enabled == false -> { memory.wasConnected = false; startAgain() }
-            snapshot.joined -> { memory.wasConnected = true; startAgain() }
+            // Switched off by the driver or the car: not ours to switch on. Off and on again is how a driver
+            // repairs it by hand, and our pause would keep the client from joining then, so the search goes on after.
+            snapshot.enabled == false -> startAgain()
+            snapshot.joined -> {
+                memory.wasConnected = true
+                // A short attempt may end while the client still joins: [onSessionEnded] must know of that join too.
+                if (searched) memory.joinedAtNs = nowNs
+                startAgain()
+            }
             // Still joining, or unknown: neither a loss nor a success.
             snapshot.connected != false -> Unit
             // A client that has not been on a network has nothing to go back to.
@@ -47,12 +61,20 @@ internal class CarWifiReturn(
             callActive() -> startAgain()
             else -> {
                 val since = lostSinceNs ?: nowNs.also { lostSinceNs = it }
-                if (tries >= DELAYS_NS.size || nowNs - since < DELAYS_NS[tries]) return
+                if (nowNs - since < START_AFTER_NS) return
+                val often = nowNs - since < OFTEN_NS
+                val again = if (often) AGAIN_AFTER_NS else RARELY_AFTER_NS
+                if (startedNs?.let { nowNs - it < again } == true) return
                 if (!running.compareAndSet(false, true)) return
-                tries += 1
+                startedNs = nowNs
+                val waitMillis = if (often) maxOf((OFTEN_NS - (nowNs - since)) / 1_000_000, RARE_WAIT_MILLIS) else RARE_WAIT_MILLIS
                 launch {
                     try {
-                        if (attempt()) memory.joinedAtNs = nanoTime()
+                        when (attempt(waitMillis)) {
+                            true -> memory.joinedAtNs = nanoTime()
+                            false -> searched = true
+                            null -> Unit
+                        }
                     } finally {
                         running.set(false)
                     }
@@ -79,12 +101,20 @@ internal class CarWifiReturn(
 
     private fun startAgain() {
         lostSinceNs = null
-        tries = 0
+        startedNs = null
+        searched = false
     }
 
     internal companion object {
         /** After the loss, or the end of the call it happened in. */
-        val DELAYS_NS = longArrayOf(5_000_000_000L, 60_000_000_000L, 180_000_000_000L)
+        const val START_AFTER_NS = 5_000_000_000L
+        /** How long after the loss the search goes on without a break. */
+        const val OFTEN_NS = 600_000_000_000L
+        /** In that time, when an attempt ended early, such as before the car's search was paused at all. */
+        const val AGAIN_AFTER_NS = 15_000_000_000L
+        const val RARELY_AFTER_NS = 60_000_000_000L
+        /** Room for one search of a Monjaro: up to 2 s to switch it on over ADB, 4.3 s for it and 1 s to join. */
+        const val RARE_WAIT_MILLIS = 12_000L
         private val PROCESS = Memory()
         const val SESSION_DROP_NS = 20_000_000_000L
     }
