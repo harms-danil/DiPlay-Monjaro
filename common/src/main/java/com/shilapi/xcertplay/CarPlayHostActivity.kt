@@ -524,6 +524,14 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var activeDisplaySize: DisplaySize? = null
     private var pendingDisplaySize: DisplaySize? = null
     private var sessionDisplay: CarPlaySessionDisplay? = null
+    /** The session a restart replaces: its window may be larger than the one DiPlay has in the background. */
+    private var replacedDisplay: CarPlaySessionDisplay? = null
+    /** Height of the status bar on screen now, 0 when it is hidden or unknown; tests replace it. */
+    private var shownStatusBarHeight: () -> Int = {
+        ViewCompat.getRootWindowInsets(window.decorView)
+            ?.takeIf { it.isVisible(WindowInsetsCompat.Type.statusBars()) }
+            ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+    }
     private var touchOutsideContent = false
     private var displayScalePercent = 100
     private var displayScaleTenths = CarPlayDisplayScale.DEFAULT_TENTHS
@@ -5781,6 +5789,9 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val display = sessionDisplay ?: return false
         if (display.rotation != displayRotation()) return true
         if (display.hideTopBar != hideTopBar || display.hideBottomBar != hideBottomBar) return true
+        // Another app's status bar is not a picture-in-picture window, though on a wide screen it changes the shape as much.
+        if (newSize != null && !isMultiWindowActive() &&
+            shrunkByAnotherAppsStatusBar(display, newSize.width, newSize.height, shownStatusBarHeight())) return false
         if (newSize != null && newSize.width > 0 && newSize.height > 0 &&
             display.windowWidth > 0 && display.windowHeight > 0) {
             // The negotiated canvas may be square to support screen rotation; compare the
@@ -5883,7 +5894,18 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         ) {
             return
         }
-        startCarPlay(size)
+        startCarPlay(windowForReconnect(size))
+    }
+
+    /** The window CarPlay will be shown in, which is not the current one under another app's status bar. */
+    private fun windowForReconnect(size: DisplaySize): DisplaySize {
+        val replaced = replacedDisplay ?: return size
+        if (isMultiWindowActive() || replaced.rotation != displayRotation() || replaced.hideTopBar != hideTopBar ||
+            replaced.hideBottomBar != hideBottomBar ||
+            !shrunkByAnotherAppsStatusBar(replaced, size.width, size.height, shownStatusBarHeight())) return size
+        appendLog("Reconnecting for the full window ${replaced.windowWidth}x${replaced.windowHeight}: " +
+            "another app's status bar left ${size.width}x${size.height}")
+        return DisplaySize(replaced.windowWidth, replaced.windowHeight)
     }
 
     private fun reconnectAfterLoss(
@@ -6066,6 +6088,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         controller = null
         oldSink?.let(retiringSinks::add)
         sink = null
+        sessionDisplay?.let { replacedDisplay = it }
         sessionDisplay = null
         clearIphoneCornerMask()
         discardLastPicture()
@@ -7173,6 +7196,15 @@ internal fun statusBarHiddenByAnotherWindow(display: CarPlaySessionDisplay, widt
     statusBarShown: Boolean?): Boolean =
     !display.hideTopBar && display.statusBarShown == true && statusBarShown == false &&
         width == display.windowWidth && height > display.windowHeight
+
+/**
+ * DiPlay hides the status bar, and another app in front shows it: DiPlay's window is shorter by the bar until it
+ * comes back. A session started for that window was replaced as soon as DiPlay was on screen again.
+ */
+internal fun shrunkByAnotherAppsStatusBar(replaced: CarPlaySessionDisplay, width: Int, height: Int,
+    statusBarHeight: Int): Boolean =
+    replaced.hideTopBar && statusBarHeight > 0 && width == replaced.windowWidth &&
+        height + statusBarHeight == replaced.windowHeight
 
 /** Process-local hand-off for keeping the CarPlay session alive while no Activity is visible. */
 internal object CarPlayBackgroundSession {

@@ -30,6 +30,15 @@ class StatusBarHiddenByAnotherWindowTest {
         assertFalse(statusBarHiddenByAnotherWindow(session(statusBarShown = null), 1280, 720, statusBarShown = false))
     }
 
+    @Test fun onlyAShrinkByExactlyTheStatusBarIsAnotherAppsBar() {
+        val hidden = session(hideTopBar = true, statusBarShown = false)
+        assertTrue(shrunkByAnotherAppsStatusBar(hidden, 1280, 620, statusBarHeight = 40))
+        assertFalse(shrunkByAnotherAppsStatusBar(hidden, 1280, 600, statusBarHeight = 40))
+        assertFalse(shrunkByAnotherAppsStatusBar(hidden, 1200, 620, statusBarHeight = 40))
+        assertFalse(shrunkByAnotherAppsStatusBar(hidden, 1280, 660, statusBarHeight = 0))
+        assertFalse(shrunkByAnotherAppsStatusBar(session(hideTopBar = false), 1280, 620, statusBarHeight = 40))
+    }
+
     @Test fun onlyAHeightGrowthAtTheSameWidthCounts() {
         assertFalse(statusBarHiddenByAnotherWindow(session(), 1400, 720, statusBarShown = false))
         assertFalse(statusBarHiddenByAnotherWindow(session(), 1280, 660, statusBarShown = false))

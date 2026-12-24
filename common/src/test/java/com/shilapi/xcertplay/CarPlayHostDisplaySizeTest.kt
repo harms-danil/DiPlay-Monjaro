@@ -361,6 +361,67 @@ class CarPlayHostDisplaySizeTest {
         assertFalse(getField("handshakeResetInProgress") as Boolean)
     }
 
+    // Another app in front shows the status bar DiPlay hides, and CarPlay is lost and reconnects meanwhile.
+    @Test @Config(sdk = [30]) fun aReconnectUnderAnotherAppsStatusBarIsNotRepeatedOnReturn() {
+        allowStartup()
+        hideTheStatusBar()
+        startSession(windowHeight = 990)
+        applySize(1920, 926)
+        setField("shownStatusBarHeight", { 64 })
+
+        // Two losses in a row: the second one replaces a session that never came up.
+        repeat(2) {
+            restartCarPlay()
+            finishTeardown()
+            assertSessionSize(1920, 990)
+        }
+        val display = getField("sessionDisplay")
+        setField("shownStatusBarHeight", { 0 })
+        applySize(1920, 990)
+
+        assertSame("coming back must not start over", display, getField("sessionDisplay"))
+        assertEquals(2, getField("restartGeneration"))
+    }
+
+    // On 1760x720 a 64 px bar changes the shape by more than the 8% that mean a picture-in-picture window.
+    @Test fun anotherAppsStatusBarIsNotAPictureInPictureWindow() {
+        AirPlayPersistence.saveAdaptPipResolution(activity, true)
+        hideTheStatusBar()
+        val display = startSession(windowWidth = 1760, windowHeight = 720)
+        setField("shownStatusBarHeight", { 64 })
+        repeat(2) { applySize(1760, 656) }
+        scheduleSize(1760, 656)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        setField("shownStatusBarHeight", { 0 })
+        applySize(1760, 720)
+
+        assertSame(display, getField("sessionDisplay"))
+        assertEquals(0, getField("restartGeneration"))
+    }
+
+    @Test @Config(sdk = [30]) fun aReconnectInASmallerWindowOfItsOwnUsesThatWindow() {
+        allowStartup()
+        hideTheStatusBar()
+        startSession(windowHeight = 990)
+        applySize(1920, 926)
+        setField("shownStatusBarHeight", { 0 })
+
+        restartCarPlay()
+        finishTeardown()
+
+        assertSessionSize(1920, 926)
+    }
+
+    private fun hideTheStatusBar() {
+        AirPlayPersistence.saveHideTopBar(activity, true)
+        setField("hideTopBar", true)
+    }
+
+    private fun restartCarPlay() {
+        activity.javaClass.getDeclaredMethod("restartCarPlay", String::class.java)
+            .apply { isAccessible = true }.invoke(activity, "Test reconnect")
+    }
+
     @Test @Config(sdk = [30]) fun teardownWaitsForAPendingRotationToSettle() {
         allowStartup()
         startSession(windowWidth = 2250, windowHeight = 1080)
