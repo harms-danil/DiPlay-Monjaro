@@ -134,6 +134,14 @@
     <string name="cancel">Cancel</string>
     <string name="car_home">Car home</string>
     <string name="car_hotspot_details">Car hotspot details</string>
+    <string name="car_hotspot_not_the_iphone">This is the car’s own hotspot, not the iPhone’s.</string>
+    <string name="hotspot_already_on_offer">It is already on</string>
+    <string name="hotspot_auto_offer">Turn on automatically</string>
+    <string name="msg_car_hotspot_already_on">If it is already on, tap “Connect”: some cars wrongly report it as off.</string>
+    <string name="setup_left_title">Almost ready</string>
+    <string name="setup_left_description">Wireless CarPlay will not connect without this. You can open this guide again from Settings.</string>
+    <string name="setup_left_hotspot_details">The car hotspot’s name and password are not saved</string>
+    <string name="setup_left_hotspot_details_action">Enter name and password</string>
     <string name="car_hotspot_is_off">Car hotspot is off</string>
     <string name="car_marker_horizontal">Car marker · horizontal</string>
     <string name="car_marker_vertical">Car marker · vertical</string>
@@ -796,7 +804,7 @@
     <string name="connection_help_car_hotspot_details_differ">In Connection setup, tap Edit saved hotspot and copy the name and password from the car\'s hotspot settings, then retry.</string>
     <string name="hotspot_interface_not_found">The hotspot interface saved in DiPlay does not exist on this car</string>
     <string name="connection_help_hotspot_interface_not_found">In Connection setup, tap Edit saved hotspot, clear Hotspot interface (optional), then retry.</string>
-    <string name="connection_help_car_hotspot_off">Turn on the car hotspot in the car settings, then retry.</string>
+    <string name="connection_help_car_hotspot_off">This is the car’s own hotspot, not the iPhone’s. Turn it on in the car settings, then retry.</string>
     <string name="last_connection_attempt">Last connection attempt (%1$s): %2$s</string>
     <string name="connection_help_hotspot">Check that the car hotspot is on and its name and password match DiPlay settings. If available, use 5 GHz, then retry.</string>
     <string name="connection_help_iphone_wifi">Keep Wi-Fi and Bluetooth on. On the iPhone, join the car hotspot and enable Auto-Join, then retry. Save a diagnostic report if it still fails.</string>

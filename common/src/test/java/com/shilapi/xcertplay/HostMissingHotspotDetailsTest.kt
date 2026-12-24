@@ -19,6 +19,12 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+import android.view.View
+import com.shilapi.xcertplay.network.WirelessStartupFailure
+import com.shilapi.xcertplay.orchestration.CarPlayStatus
+import com.shilapi.xcertplay.orchestration.ConnectionFailureCause
 import java.lang.reflect.InvocationTargetException
 
 /**
@@ -71,6 +77,29 @@ class HostMissingHotspotDetailsTest {
         assertNull(missingStage())
     }
 
+    @Test @Config(shadows = [CarHotspotOffConnectTest.HotspotState::class])
+    fun comingBackFromTheHotspotSettingsRestartsOnce() {
+        CarHotspotOffConnectTest.HotspotState.on = false
+        val activity = startCarPlay()
+        ReflectionHelpers.setField(activity, "activeDisplaySize", displaySize())
+        ReflectionHelpers.setField(CarPlayBackgroundSession, "owner", activity)
+        ReflectionHelpers.callInstanceMethod<(CarPlayStatus) -> Unit>(activity, "createStatusReporter",
+            ClassParameter.from(Int::class.javaPrimitiveType, field(activity, "restartGeneration")))(CarPlayStatus.Failed("off",
+            startupFailure = WirelessStartupFailure.HOTSPOT_CONFIGURATION, knownCause = ConnectionFailureCause.CAR_HOTSPOT_OFF))
+        val actions = field(activity, "hotspotActions") as View
+        assertEquals(View.VISIBLE, actions.visibility)
+        val before = field(activity, "restartGeneration") as Int
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "leaveForHotspotScreen",
+            ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+        host!!.pause()
+        CarHotspotOffConnectTest.HotspotState.on = true
+        host!!.resume()
+        assertEquals(before + 1, field(activity, "restartGeneration"))
+        assertEquals(View.GONE, actions.visibility)
+        host!!.pause().resume()
+        assertEquals(before + 1, field(activity, "restartGeneration"))
+    }
+
     private fun missingStage(): Any? {
         host?.pause()?.stop()?.destroy()
         val activity = Robolectric.buildActivity(CarPlayHostActivity::class.java).setup().also { host = it }.get()
@@ -81,9 +110,8 @@ class HostMissingHotspotDetailsTest {
     private fun startCarPlay(): CarPlayHostActivity {
         val controller = Robolectric.buildActivity(CarPlayHostActivity::class.java).setup().also { host = it }
         val activity = controller.get()
-        val sizeClass = Class.forName("com.shilapi.xcertplay.CarPlayHostActivity\$DisplaySize")
-        val size = sizeClass.getDeclaredConstructor(Int::class.java, Int::class.java)
-            .apply { isAccessible = true }.newInstance(1920, 720)
+        val size = displaySize()
+        val sizeClass = size.javaClass
         try {
             CarPlayHostActivity::class.java.getDeclaredMethod("startCarPlay", sizeClass)
                 .apply { isAccessible = true }.invoke(activity, size)
@@ -92,6 +120,9 @@ class HostMissingHotspotDetailsTest {
         }
         return activity
     }
+
+    private fun displaySize(): Any = Class.forName("com.shilapi.xcertplay.CarPlayHostActivity\$DisplaySize")
+        .getDeclaredConstructor(Int::class.java, Int::class.java).apply { isAccessible = true }.newInstance(1920, 720)
 
     private fun field(activity: CarPlayHostActivity, name: String): Any? =
         CarPlayHostActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(activity)

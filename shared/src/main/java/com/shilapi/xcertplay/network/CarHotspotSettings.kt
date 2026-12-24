@@ -37,6 +37,9 @@ object CarHotspotSettings {
     fun setOffReportIgnored(context: Context, ignored: Boolean) =
         prefs(context).edit().putBoolean("ignore_off_report", ignored).apply()
 
+    /** The driver said the hotspot is on and Android still reports it off: starting it would only fail. */
+    fun onByDriver(context: Context): Boolean = offReportIgnored(context) && CarHotspotStatus.isEnabled(context) == false
+
     /**
      * Whether to treat the car hotspot as off, from Android's [state]. A report of "on" clears the driver's
      * choice, so a head unit whose report is right warns again the next time its hotspot really is off.

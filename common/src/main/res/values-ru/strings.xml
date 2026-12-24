@@ -129,6 +129,14 @@
     <string name="cancel">Отмена</string>
     <string name="car_home">Главная в автомобиле</string>
     <string name="car_hotspot_details">Данные точки доступа автомобиля</string>
+    <string name="car_hotspot_not_the_iphone">Нужна точка доступа самого автомобиля, а не iPhone.</string>
+    <string name="hotspot_already_on_offer">Она уже включена</string>
+    <string name="hotspot_auto_offer">Включать автоматически</string>
+    <string name="msg_car_hotspot_already_on">Если она уже включена, нажмите «Подключить»: некоторые автомобили ошибочно сообщают, что она выключена.</string>
+    <string name="setup_left_title">Почти готово</string>
+    <string name="setup_left_description">Без этого беспроводной CarPlay не подключится. Мастер можно снова открыть в настройках.</string>
+    <string name="setup_left_hotspot_details">Не сохранены имя и пароль точки доступа автомобиля</string>
+    <string name="setup_left_hotspot_details_action">Указать имя и пароль</string>
     <string name="car_hotspot_is_off">Точка доступа автомобиля выключена</string>
     <string name="car_marker_horizontal">Маркер автомобиля · по горизонтали</string>
     <string name="car_marker_vertical">Маркер автомобиля · по вертикали</string>
@@ -714,7 +722,7 @@
     <string name="connection_help_car_hotspot_details_differ">В разделе «Настройка подключения» нажмите «Изменить сохранённую точку доступа», скопируйте имя и пароль из настроек точки доступа автомобиля и повторите попытку.</string>
     <string name="hotspot_interface_not_found">Интерфейс точки доступа, сохранённый в DiPlay, отсутствует в этом автомобиле</string>
     <string name="connection_help_hotspot_interface_not_found">В разделе «Настройка подключения» нажмите «Изменить сохранённую точку доступа», очистите поле «Интерфейс точки доступа (необязательно)» и повторите попытку.</string>
-    <string name="connection_help_car_hotspot_off">Включите точку доступа автомобиля в настройках автомобиля и повторите попытку.</string>
+    <string name="connection_help_car_hotspot_off">Нужна точка доступа самого автомобиля, а не iPhone. Включите её в настройках автомобиля и повторите попытку.</string>
     <string name="last_connection_attempt">Последняя попытка подключения (%1$s): %2$s</string>
     <string name="connection_help_hotspot">Убедитесь, что точка доступа автомобиля включена, а имя и пароль совпадают с настройками DiPlay. Если возможно, выберите 5 ГГц и повторите попытку.</string>
     <string name="connection_help_iphone_wifi">Включите Wi-Fi и Bluetooth. Подключите iPhone к точке доступа автомобиля и включите автоподключение. Повторите попытку; при сбое сохраните отчёт.</string>

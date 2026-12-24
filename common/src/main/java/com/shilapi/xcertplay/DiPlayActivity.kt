@@ -356,7 +356,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         connect(notificationTransport)
     }
     private val tick = object : Runnable {
-        override fun run() { refreshStatus(); handler.postDelayed(this, 1000) }
+        override fun run() { refreshStatus(); refreshSetupLeft(); handler.postDelayed(this, 1000) }
     }
     private val appearancePoll = object : Runnable {
         override fun run() {
@@ -646,6 +646,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             hotspotStartupResult = null
             startupHotspotCancelled = false
             startCarHotspotOnLaunch()
+        }
+        // Back from the access screen that "Car hotspot is off" opened: go on with the connection the driver asked for.
+        if (connectAfterHotspotAccess) {
+            connectAfterHotspotAccess = false
+            if (CarHotspotTethering.permitted(this)) handler.post { if (!isFinishing && !isDestroyed) connect(true) }
         }
         // The background check runs two minutes after opening, usually while CarPlay is in front: what it
         // found shows when DiPlay comes back, not only after the activity is created again.
@@ -1150,6 +1155,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val startupProblem = hotspotStartupResult?.takeIf {
             it != CarHotspotTethering.Result.READY && it != CarHotspotTethering.Result.CANCELLED &&
                 CarHotspotSettings.shouldEnable(this, true, AirPlayPersistence.loadWirelessHotspotMode(this)) &&
+                !CarHotspotSettings.onByDriver(this) &&
                 com.shilapi.xcertplay.network.CarHotspotStatus.isEnabled(this) != true
         }
         if (startupProblem != null) {
@@ -3316,7 +3322,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 val result = CarHotspotRootSync.syncAtLaunch(app, claim)
                 // Only new details change what the screen shows; a render would also drop a search being typed.
                 if (result == CarHotspotRootSync.Result.UPDATED) runOnUiThread {
-                    if (!isFinishing && !isDestroyed && (page == "settings" || page == "connection")) render()
+                    if (!isFinishing && !isDestroyed && (page == "settings" || page == "connection" || page == "setup")) render()
                 }
             }, "diplay-hotspot-root-sync").start()
         } catch (failure: Throwable) {
@@ -4551,13 +4557,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val heading = getString(R.string.settings_car_hotspot_control)
             searchIndexSink?.add(heading)
             card.addView(label(heading, 18, TEXT, true).apply { setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0) })
-            toggle(card, getString(R.string.auto_car_hotspot_title),
-                getString(R.string.settings_auto_car_hotspot_system_description), CarHotspotSettings.enabled(this),
-                details = getString(R.string.settings_auto_car_hotspot_system_details)) { enabled ->
-                CarHotspotSettings.setEnabled(this, enabled)
-                if (!enabled) startupHotspotCancelled = true
-                else if (!CarHotspotTethering.permitted(this)) openWriteSettingsAccess()
-            }
+            autoCarHotspotToggle(card)
             // Read by the home screen's Exit button only, so it needs no reconnect.
             toggle(card, getString(R.string.settings_hotspot_off_on_exit),
                 getString(R.string.settings_hotspot_off_on_exit_description), CarHotspotSettings.disableOnExit(this),
@@ -4570,9 +4570,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
                 })
             } else {
-                inlineActionRow(card, getString(R.string.settings_write_settings_missing_short), MUTED,
-                    getString(R.string.settings_write_settings_allow),
-                    title = getString(R.string.settings_write_settings_title)) { openWriteSettingsAccess() }
+                writeSettingsMissingRow(card)
             }
             // For a car that also joins the iPhone's hotspot for its own internet; both need the next connection.
             // On by default on a Geely/ECARX head unit, as CarPlayController.startHotspotCompanions reads them.
@@ -4594,8 +4592,26 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
-    private fun openWriteSettingsAccess() =
-        openSystem(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+    private fun openWriteSettingsAccess() {
+        if (!CarHotspotHelp.openWriteAccess(this)) toast(getString(R.string.open_this_setting_from_your_car_s_settings_app))
+    }
+
+    /** The same switch in Settings and in the setup guide. */
+    private fun autoCarHotspotToggle(card: LinearLayout, changed: () -> Unit = {}) {
+        toggle(card, getString(R.string.auto_car_hotspot_title),
+            getString(R.string.settings_auto_car_hotspot_system_description), CarHotspotSettings.enabled(this),
+            details = getString(R.string.settings_auto_car_hotspot_system_details)) { enabled ->
+            CarHotspotHelp.setAutomatic(this, enabled)
+            if (!enabled) startupHotspotCancelled = true
+            else if (!CarHotspotTethering.permitted(this)) openWriteSettingsAccess()
+            changed()
+        }
+    }
+
+    private fun writeSettingsMissingRow(card: LinearLayout) =
+        inlineActionRow(card, getString(R.string.settings_write_settings_missing_short), MUTED,
+            getString(R.string.settings_write_settings_allow),
+            title = getString(R.string.settings_write_settings_title)) { openWriteSettingsAccess() }
 
     /** Without this card a Geely/ECARX driver never learns that network ADB lets DiPlay grant its own permissions. */
     /** ADB access, the last block of the permissions card: what it gives, its state and the check. */
@@ -5202,9 +5218,28 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         else -> R.string.hotspot_control_failed
     })
 
+    /** Android's access screen was opened from "Car hotspot is off": with the access allowed, connecting goes on. */
+    private var connectAfterHotspotAccess = false
+
     private fun carHotspotOffDialog() {
-        appDialogBuilder().setTitle(getString(R.string.car_hotspot_is_off))
-            .setMessage(getString(R.string.msg_car_hotspot_connect, AirPlayPersistence.loadManualHotspotSsid(this)))
+        var dialog: AlertDialog? = null
+        val auto = CarHotspotHelp.offer(this)?.let { offer ->
+            column().apply {
+                setPadding(dp(24), dp(12), dp(24), 0)
+                addView(button(getString(offer.label), true) {
+                    dialog?.dismiss()
+                    if (CarHotspotHelp.accept(this@DiPlayActivity)) connect(true)
+                    else {
+                        connectAfterHotspotAccess = true
+                        openWriteSettingsAccess()
+                    }
+                }, matchButton(0, 56))
+            }
+        }
+        dialog = appDialogBuilder().setTitle(getString(R.string.car_hotspot_is_off))
+            .setMessage(listOf(getString(R.string.msg_car_hotspot_connect, AirPlayPersistence.loadManualHotspotSsid(this)),
+                getString(R.string.car_hotspot_not_the_iphone), getString(R.string.msg_car_hotspot_already_on)).joinToString("\n\n"))
+            .setView(auto)
             .setPositiveButton(getString(R.string.open_car_settings)) { _, _ -> openCarWifiSettings() }
             .setNeutralButton(getString(R.string.connect)) { _, _ ->
                 // The driver sees the hotspot on: trust that over Android's report, or this dialog would
@@ -5261,11 +5296,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun openCarWifiSettings() {
-        val tether = "com.android.settings.WIFI_TETHER_SETTINGS"
-        // Without an app that answers the AOSP hotspot action, Wi-Fi settings are the nearest screen.
-        if (packageManager.resolveActivity(Intent(tether), 0) != null &&
-            runCatching { startActivity(Intent(tether)) }.isSuccess) return
-        openSystem(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+        if (!CarHotspotHelp.openHotspotSettings(this)) toast(getString(R.string.open_this_setting_from_your_car_s_settings_app))
     }
 
     private fun openCarClientWifiSettings() {
@@ -5369,6 +5400,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         setupTitle(content, R.string.setup_connection_title, getString(R.string.setup_connection_description))
         val card = card()
         wirelessLinkControls(card)
+        val carHotspot = pendingCarHotspotSetup || AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL
+        if (carHotspot && CarHotspotTethering.appStartSupported()) {
+            autoCarHotspotToggle(card) { render() }
+            if (CarHotspotHelp.offer(this) == CarHotspotHelp.Offer.ALLOW_ACCESS) writeSettingsMissingRow(card)
+        }
         content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
     }
 
@@ -5453,10 +5489,56 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             LinearLayout.LayoutParams(-2, -2).apply { if (childCount > 0) marginStart = dp(8) })
     }
 
-    private fun setupDoneStep(content: LinearLayout) {
-        setupTitle(content, R.string.setup_done_title, getString(R.string.setup_done_description))
+    private var setupHotspotOff = false
+
+    /** The car's hotspot takes seconds to come up, so the driver may be back before it is on. */
+    private fun refreshSetupLeft() {
+        if (page == "setup" && setupStep == SetupGuide.STEP_DONE && carHotspotOff() != setupHotspotOff) render()
+    }
+
+    /** What wireless CarPlay still lacks at the end of the guide, each with the button that settles it. */
+    private fun setupLeftCard(): LinearLayout? {
+        if (!AirPlayPersistence.loadWirelessEnabled(this)) return null
         val card = card()
-        card.addView(button(getString(R.string.connect_phone), true) { closeSetupGuide(connectNow = true) }, matchButton(0, 60))
+        fun item(text: String, vararg actions: Pair<String, () -> Unit>) {
+            card.addView(label(text, 18, WARNING, true).apply {
+                setPadding(0, if (card.childCount > 0) dp(SETTINGS_BLOCK_GAP_DP) else 0, 0, 0)
+            })
+            val wide = resources.configuration.screenWidthDp >= 850
+            val buttons = if (wide) row() else column()
+            actions.forEachIndexed { index, (title, click) ->
+                buttons.addView(button(title, false, click), if (wide) LinearLayout.LayoutParams(0, dp(60), 1f).apply {
+                    topMargin = dp(12); if (index > 0) marginStart = dp(12)
+                } else matchButton(12, 60))
+            }
+            card.addView(buttons)
+        }
+        if (AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL || pendingCarHotspotSetup) {
+            if (carHotspotDetailsMissing()) item(getString(R.string.setup_left_hotspot_details),
+                getString(R.string.setup_left_hotspot_details_action) to { setupStep = SetupGuide.STEP_CONNECTION; render() })
+            if (carHotspotOff()) item("${getString(R.string.car_hotspot_is_off)}. ${getString(R.string.car_hotspot_not_the_iphone)}",
+                *listOfNotNull<Pair<String, () -> Unit>>(
+                    getString(R.string.open_car_hotspot_settings) to { openCarWifiSettings() },
+                    CarHotspotHelp.offer(this)?.let { offer ->
+                        getString(offer.label) to { if (CarHotspotHelp.accept(this)) render() else openWriteSettingsAccess() }
+                    },
+                ).toTypedArray())
+        }
+        if (DiPlayPreferences.phoneAddress(this) == null) item(getString(R.string.setup_iphone_none),
+            getString(R.string.choose_iphone) to { choosePhone() })
+        return card.takeIf { it.childCount > 0 }
+    }
+
+    private fun setupDoneStep(content: LinearLayout) {
+        setupHotspotOff = carHotspotOff()
+        val left = setupLeftCard()
+        if (left == null) setupTitle(content, R.string.setup_done_title, getString(R.string.setup_done_description))
+        else {
+            setupTitle(content, R.string.setup_left_title, getString(R.string.setup_left_description))
+            content.addView(left, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+        }
+        val card = card()
+        card.addView(button(getString(R.string.connect_phone), left == null) { closeSetupGuide(connectNow = true) }, matchButton(0, 60))
         card.addView(button(getString(R.string.settings), false) {
             SetupGuide.markSeen(this)
             setupFromSettings = false
@@ -5537,6 +5619,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             val canRead = com.shilapi.xcertplay.network.CarHotspotRootRead.supported()
             // Details read from the car need no copying: one line instead of the steps.
             val readFromCar = canRead && !detailsMissing && CarHotspotRootSync.readFromCar
+            if (!readFromCar) parent.addView(label(getString(R.string.car_hotspot_not_the_iphone), 16, TEXT).apply {
+                setPadding(0, dp(8), 0, 0)
+            })
             parent.addView(label(
                 if (readFromCar) getString(R.string.settings_hotspot_read_from_car, storedSsid())
                 else getString(if (canRead) R.string.settings_hotspot_steps_root else R.string.s_1_open_car_hotspot_settings_turn_the_hotspot_on_and_sele),

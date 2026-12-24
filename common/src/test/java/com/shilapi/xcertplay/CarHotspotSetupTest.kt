@@ -40,6 +40,17 @@ class CarHotspotSetupTest {
         assertFalse(eligible())
     }
 
+    // #604: starting a hotspot that is on would time out, and the home page would call it a problem.
+    @Test @Config(shadows = [CarHotspotOffConnectTest.HotspotState::class])
+    fun aHotspotTheDriverCallsOnIsNotStarted() {
+        configureHotspot()
+        CarHotspotSettings.setEnabled(context, true)
+        CarHotspotOffConnectTest.HotspotState.on = false
+        assertTrue(eligible())
+        CarHotspotSettings.setOffReportIgnored(context, true)
+        assertFalse(eligible())
+    }
+
     @Test fun wiredModeNeverPreparesAHotspotEvenWhenTheChoiceIsSaved() {
         configureHotspot()
         CarHotspotSettings.setEnabled(context, true)

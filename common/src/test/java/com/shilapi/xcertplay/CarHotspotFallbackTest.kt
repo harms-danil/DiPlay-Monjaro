@@ -44,6 +44,7 @@ class CarHotspotFallbackTest {
     @Before fun setUp() {
         app.getSharedPreferences("diplay_byd_outputs", 0).edit().clear().commit()
         CarHotspotSettings.setEnabled(app, true)
+        CarHotspotSettings.setOffReportIgnored(app, false)
         CarHotspotAdbGrantTest.WritePermission.allowed = true
         ApState.enabled = null
         ManualAttachment.starts = 0
@@ -71,6 +72,17 @@ class CarHotspotFallbackTest {
             isAccessible = true
         }.set(app.getSystemService(ConnectivityManager::class.java), null)
         assertStartupFailure("This firmware does not support automatic hotspot startup")
+    }
+
+    // #604: the driver tapped "Connect" because the hotspot is on, whatever Android says.
+    @Test fun aHotspotTheDriverCallsOnIsAttachedWithoutStartingIt() {
+        ApState.enabled = false
+        for (allowed in listOf(false, true)) {
+            CarHotspotAdbGrantTest.WritePermission.allowed = allowed
+            CarHotspotSettings.setOffReportIgnored(app, true)
+            controller().use { assertEquals(WirelessHotspotBackend.MANUAL_HOTSPOT, start(it).backend) }
+        }
+        assertEquals(2, ManualAttachment.starts)
     }
 
     @Test fun missingControlPermissionIsStillReported() {

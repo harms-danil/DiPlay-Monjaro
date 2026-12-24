@@ -69,6 +69,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,6 +109,7 @@ import com.shilapi.xcertplay.network.CarPlayBonjour
 import com.shilapi.xcertplay.network.CarPlayVpnService
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import com.shilapi.xcertplay.orchestration.CarPlayRuntimeConfig
+import com.shilapi.xcertplay.network.CarHotspotStatus
 import com.shilapi.xcertplay.network.WirelessStartupFailure
 import com.shilapi.xcertplay.network.WirelessStartupPolicy
 import com.shilapi.xcertplay.orchestration.CarPlayStatus
@@ -183,6 +185,10 @@ open class CarPlayHostActivity : ComponentActivity() {
     // starts, a later failure of the same attempt (its cleanup) keeps that line.
     private var startupRetrySlow = false
     private var startupRetryButton: View? = null
+    private var hotspotActions: View? = null
+    private var hotspotAutoButton: TextView? = null
+    /** The driver left for the hotspot's or the access screen from here: coming back may connect at once. */
+    private var hotspotScreenOpened = false
     private var startupFailureGeneration = -1
     private lateinit var airPlayIdentity: AirPlayIdentity
     private var languagePreferenceAtCreate = AppLocale.SYSTEM
@@ -1294,6 +1300,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             hideTopBar = savedHideTopBar
             hideBottomBar = savedHideBottomBar
         }
+        returnedFromHotspotScreen()
         maybeStartCarPlay()
         applyFullscreenMode()
         if (systemBarsChanged) refreshDisplaySizeAfterLayout()
@@ -1691,6 +1698,7 @@ open class CarPlayHostActivity : ComponentActivity() {
     override fun onPause() {
         cancelTemporarySystemBars()
         cancelGestureLongPress()
+        mainHandler.removeCallbacks(watchHotspot)
         hostAppearanceResumed = false
         AppAppearanceRuntime.clearHost(this)
         nightModeController.pause()
@@ -1913,6 +1921,23 @@ open class CarPlayHostActivity : ComponentActivity() {
             visibility = View.GONE
         }
         panel.addView(help)
+        val hotspotSettings = DiPlayButton(this).apply {
+            text = getString(R.string.open_car_hotspot_settings)
+            setOnClickListener { leaveForHotspotScreen(CarHotspotHelp.openHotspotSettings(this@CarPlayHostActivity)) }
+        }
+        val hotspotAuto = DiPlayButton(this).apply {
+            setOnClickListener { acceptHotspotOffer() }
+            hotspotAutoButton = this
+        }
+        val hotspotRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            addView(hotspotSettings, LinearLayout.LayoutParams(dp(HOTSPOT_ACTION_WIDTH_DP), dp(64)))
+            addView(hotspotAuto, LinearLayout.LayoutParams(dp(HOTSPOT_ACTION_WIDTH_DP), dp(64)).apply { topMargin = dp(12) })
+            hotspotActions = this
+        }
+        panel.addView(hotspotRow, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
         val recovery = DiPlayButton(this).apply {
             text = getString(R.string.reset_carplay_wi_fi)
             visibility = View.GONE
@@ -1950,6 +1975,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             back.style(DiPlayButtonKind.PRIMARY, buttonPalette, overlay = false)
             retry.style(DiPlayButtonKind.SECONDARY, buttonPalette, overlay = false)
             recovery.style(DiPlayButtonKind.SECONDARY, buttonPalette, overlay = false)
+            hotspotSettings.style(DiPlayButtonKind.SECONDARY, buttonPalette, overlay = false)
+            hotspotAuto.style(DiPlayButtonKind.SECONDARY, buttonPalette, overlay = false)
         }
         paintWaitingScreen()
         viewport.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
@@ -1970,10 +1997,28 @@ open class CarPlayHostActivity : ComponentActivity() {
             fun size(short: Float, regular: Float) = short + (regular - short) * fraction
             fun spacing(short: Float, regular: Float) = dp(size(short, regular).toInt())
             val availableWidth = viewport.width - viewport.paddingLeft - viewport.paddingRight - dp(48)
-            val buttonWidth = minOf(dp(300), availableWidth.coerceAtLeast(dp(48)))
+            // A large font needs wider buttons: their height is fixed, and a second line would be cut off.
+            val fontScale = resources.configuration.fontScale.coerceAtLeast(1f)
+            fun fitted(widthDp: Int) = minOf((dp(widthDp) * fontScale).toInt(), availableWidth.coerceAtLeast(dp(48)))
+            val buttonWidth = fitted(300)
             for (button in listOf(back, recovery, retry)) {
                 if (button.layoutParams.width != buttonWidth) {
                     button.layoutParams = button.layoutParams.apply { width = buttonWidth }
+                }
+            }
+            // Side by side where they fit: one row more would shrink the whole panel on a low screen.
+            val gap = dp(12)
+            val actionWidth = fitted(HOTSPOT_ACTION_WIDTH_DP)
+            val beside = availableWidth >= 2 * actionWidth + gap
+            val direction = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            val actionParams = hotspotAuto.layoutParams as LinearLayout.LayoutParams
+            if (actionParams.width != actionWidth || hotspotRow.orientation != direction) {
+                hotspotRow.orientation = direction
+                hotspotSettings.layoutParams = hotspotSettings.layoutParams.apply { width = actionWidth }
+                hotspotAuto.layoutParams = actionParams.apply {
+                    width = actionWidth
+                    marginStart = if (beside) gap else 0
+                    topMargin = if (beside) 0 else gap
                 }
             }
             if (preparationHeight == height) return
@@ -1988,7 +2033,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             instructions.setPadding(0, spacing(8f, 14f), 0, spacing(12f, 24f))
             help.textSize = size(15f, 17f)
             help.setPadding(0, spacing(8f, 14f), 0, spacing(12f, 24f))
-            for (button in listOf(back, recovery, retry)) {
+            for (button in listOf(back, recovery, retry, hotspotSettings, hotspotAuto)) {
                 button.textSize = size(17f, 18f)
                 button.layoutParams = button.layoutParams.apply { this.height = spacing(50f, 64f) }
             }
@@ -1998,8 +2043,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         fun fitPreparationContent() {
             val availableHeight = viewport.height - viewport.paddingTop - viewport.paddingBottom
             if (panel.height <= 0 || availableHeight <= 0) return
-            val landscape = viewport.width - viewport.paddingLeft - viewport.paddingRight > availableHeight
-            val scale = if (landscape) minOf(1f, availableHeight.toFloat() / panel.height) else 1f
+            val scale = minOf(1f, availableHeight.toFloat() / panel.height)
             panel.scaleX = scale
             panel.scaleY = scale
         }
@@ -6004,6 +6048,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         pendingReconnect = null
         reconnectScheduled = false
         startupRetryButton?.visibility = View.GONE
+        showHotspotActions(false)
         appendLog(reason)
         activeScreenStreamTypes.clear()
         setConnectionStage(reason)
@@ -6759,6 +6804,84 @@ open class CarPlayHostActivity : ComponentActivity() {
             visibility = if (failure == null) View.GONE else View.VISIBLE
             if (failure != null) text = getString(ConnectionFailureGuidance.message(failure, wirelessEnabled, wirelessHotspotMode))
         }
+        // As the stage line: once the retries stopped, a later failure of the same attempt changes nothing here.
+        if (failure == null || !startupRetryStopped) showHotspotActions(failure != null && hotspotToBlame(failure))
+    }
+
+    private fun hotspotToBlame(failure: CarPlayStatus.Failed): Boolean =
+        wirelessEnabled && wirelessHotspotMode == WirelessHotspotMode.MANUAL && when (failure.knownCause) {
+            ConnectionFailureCause.CAR_HOTSPOT_OFF, ConnectionFailureCause.CAR_HOTSPOT_START_TIMED_OUT,
+            ConnectionFailureCause.CAR_HOTSPOT_START_FAILED -> true
+            // The automatic start lacks Android's access, or this firmware does not let DiPlay start the hotspot.
+            null -> failure.startupFailure == WirelessStartupFailure.HOTSPOT_CONFIGURATION &&
+                when (CarHotspotStatus.isEnabled(this)) {
+                    true -> false
+                    false -> true
+                    null -> CarHotspotHelp.offer(this) == CarHotspotHelp.Offer.ALLOW_ACCESS
+                }
+            else -> false
+        }
+
+    /** The offer the button shows: a tap acts on what the driver read, though the hotspot may have changed since. */
+    private var hotspotOffer: CarHotspotHelp.Offer? = null
+
+    private fun showHotspotActions(show: Boolean) {
+        hotspotActions?.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) {
+            mainHandler.removeCallbacks(watchHotspot)
+            return
+        }
+        val offer = CarHotspotHelp.offerAfterFailure(this)
+        hotspotOffer = offer
+        hotspotAutoButton?.visibility = if (offer == null) View.GONE else View.VISIBLE
+        offer?.let { hotspotAutoButton?.setText(it.label) }
+    }
+
+    private fun acceptHotspotOffer() {
+        if (hotspotOffer == null || hotspotOffer == CarHotspotHelp.Offer.ALREADY_ON) {
+            if (CarHotspotStatus.isEnabled(this) == false) {
+                CarHotspotSettings.setOffReportIgnored(this, true)
+                appendLog("car hotspot: Android reports it off; the driver says it is on")
+            }
+            retryStartupNow()
+            return
+        }
+        val ready = CarHotspotHelp.accept(this)
+        appendLog("car hotspot automatic start turned on from the connection screen; writeSettings=$ready")
+        if (ready) retryStartupNow() else leaveForHotspotScreen(CarHotspotHelp.openWriteAccess(this))
+    }
+
+    private fun leaveForHotspotScreen(opened: Boolean) {
+        // Also when it did not open: the message sends the driver to the same setting.
+        hotspotScreenOpened = true
+        if (!opened) Toast.makeText(this, R.string.open_this_setting_from_your_car_s_settings_app, Toast.LENGTH_LONG).show()
+        showHotspotActions(true)
+    }
+
+    /** Back from the hotspot's or the access screen: connect when the hotspot can work now, or show what is left. */
+    private fun returnedFromHotspotScreen() {
+        if (!hotspotScreenOpened) return
+        hotspotScreenOpened = false
+        // With nothing left to turn on, DiPlay's own start has failed or is not possible: only the hotspot itself counts.
+        hotspotStartedByDriver = hotspotOffer == null || hotspotOffer == CarHotspotHelp.Offer.ALREADY_ON
+        hotspotWatchesLeft = HOTSPOT_WATCHES
+        mainHandler.removeCallbacks(watchHotspot)
+        watchHotspot.run()
+    }
+
+    private var hotspotWatchesLeft = 0
+    private var hotspotStartedByDriver = false
+
+    /** The hotspot takes seconds to come up, so the driver may be back before it is on. */
+    private val watchHotspot = object : Runnable {
+        override fun run() {
+            if (hotspotActions?.visibility != View.VISIBLE || menuOpen) return
+            showHotspotActions(true)
+            val host = this@CarPlayHostActivity
+            val ready = if (hotspotStartedByDriver) CarHotspotStatus.isEnabled(host) != false else CarHotspotHelp.ready(host)
+            if (ready) retryStartupNow()
+            else if (--hotspotWatchesLeft > 0) mainHandler.postDelayed(this, HOTSPOT_WATCH_MILLIS)
+        }
     }
 
     /** [englishMessage] is [message] in English, which [friendlyStage] reads for its keywords. */
@@ -6996,6 +7119,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         const val SWIPE_CONTENT_TOP_PADDING_DP = 16
         const val SWIPE_CONTENT_BOTTOM_PADDING_DP = 36
         const val SWIPE_ACTION_HEIGHT_DP = 52
+        const val HOTSPOT_ACTION_WIDTH_DP = 330
+        const val HOTSPOT_WATCHES = 15
+        const val HOTSPOT_WATCH_MILLIS = 1_000L
         const val SWIPE_ACTION_GAP_DP = 8
         const val SWIPE_CATEGORY_ACTION_HEIGHT_DP = 48
         const val SWIPE_CATEGORY_RAIL_WIDTH_DP = 208
