@@ -21,6 +21,14 @@ class HotspotChannelAdbTest {
         assertNull(HotspotChannelAdb.frequency(""))
     }
 
+    @Test fun accessPointsInDifferentBandsAreUnknownUnlessAndroidReportsOne() {
+        val both = "channel 6 (2437 MHz), width: 20 MHz\nchannel 36 (5180 MHz), width: 80 MHz"
+        assertNull(HotspotChannelAdb.frequency(both))
+        assertNull(HotspotChannelAdb.frequency("mReportedFrequency: -1\n$both"))
+        assertEquals(5180, HotspotChannelAdb.frequency("mReportedFrequency: 5180\n$both"))
+        assertEquals(5180, HotspotChannelAdb.frequency("channel 36 (5180 MHz)\nchannel 149 (5745 MHz)"))
+    }
+
     @Test fun saysWhyItIsUnknown() {
         assertEquals("ADB no answer", HotspotChannelAdb({ null }).read())
         assertEquals("ADB: the car does not say", HotspotChannelAdb({ "" }).read())

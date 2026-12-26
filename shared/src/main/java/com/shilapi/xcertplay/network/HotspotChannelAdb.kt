@@ -55,10 +55,15 @@ internal class HotspotChannelAdb(
         /** Only the two lines with a frequency leave the shell: the dump also names networks and addresses. */
         const val COMMAND = "dumpsys wifi | grep mReportedFrequency; iw dev 2>/dev/null | grep -A8 'type AP' | grep channel"
 
-        /** SoftApManager's "mReportedFrequency: 5745", or iw's "channel 149 (5745 MHz)" for the access point. */
-        fun frequency(text: String): Int? =
-            (Regex("mReportedFrequency[:=]\\s*(\\d{4})").findAll(text) + Regex("\\((\\d{4})(?:\\.\\d+)? MHz\\)").findAll(text))
-                .map { it.groupValues[1].toInt() }
-                .firstOrNull { it in 2412..2484 || it in 5160..5885 }
+        /**
+         * SoftApManager's "mReportedFrequency: 5745", or iw's "channel 149 (5745 MHz)" for the access point. Access
+         * points in different bands say nothing: which of them carries CarPlay is not in the answer.
+         */
+        fun frequency(text: String): Int? {
+            fun all(pattern: String) = Regex(pattern).findAll(text).map { it.groupValues[1].toInt() }
+                .filter { it in 2412..2484 || it in 5160..5885 }.toList()
+            return all("mReportedFrequency[:=]\\s*(\\d{4})").firstOrNull()
+                ?: all("\\((\\d{4})(?:\\.\\d+)? MHz\\)").takeIf { found -> found.distinctBy { it < 5000 }.size == 1 }?.first()
+        }
     }
 }

@@ -795,7 +795,11 @@ class CarPlayController(
         val old = synchronized(wirelessResourceLock) {
             val previous = carWifiWatch
             carWifiWatch = if (on && !closed) {
-                com.shilapi.xcertplay.network.CarWifiWatch(appContext, carWifiReturn::onPoll) { debugLog(it) }.also { it.start() }
+                com.shilapi.xcertplay.network.CarWifiWatch(appContext, carWifiReturn::onPoll, { frequencyMHz ->
+                    // Only the car's own hotspot has a band the driver can change in the car.
+                    if (config.wirelessHotspotMode == WirelessHotspotMode.MANUAL)
+                        com.shilapi.xcertplay.network.CarHotspotBand.record(appContext, frequencyMHz)
+                }) { debugLog(it) }.also { it.start() }
             } else null
             previous
         }

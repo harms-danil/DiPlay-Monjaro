@@ -1044,6 +1044,9 @@
     <string name="overview_tile_hud">HUD</string>
     <string name="update_bar_title">A new version is out: %1$s</string>
     <string name="update_bar_now">Update</string>
+    <string name="hotspot_band_title">The car\'s hotspot is on 2.4 GHz</string>
+    <string name="hotspot_band_text">CarPlay may drop. Choose 5 GHz in its settings and connect CarPlay again: this warning then goes away.</string>
+    <string name="hotspot_band_open">Open settings</string>
     <string name="update_bar_hide">Hide</string>
     <string name="update_bar_open">Show</string>
     <string name="update_window_title">Update available: %1$s</string>

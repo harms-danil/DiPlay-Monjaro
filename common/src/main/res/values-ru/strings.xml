@@ -997,6 +997,9 @@
     <string name="overview_tile_hud">HUD</string>
     <string name="update_bar_title">Вышла новая версия: %1$s</string>
     <string name="update_bar_now">Обновить</string>
+    <string name="hotspot_band_title">Точка доступа машины на 2,4 ГГц</string>
+    <string name="hotspot_band_text">CarPlay может обрываться. Выберите 5 ГГц в её настройках и снова подключите CarPlay: предупреждение исчезнет.</string>
+    <string name="hotspot_band_open">Открыть настройки</string>
     <string name="update_bar_hide">Скрыть</string>
     <string name="update_bar_open">Показать</string>
     <string name="update_window_title">Доступно обновление %1$s</string>

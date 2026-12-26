@@ -19,13 +19,17 @@ class CarWifiWatch internal constructor(
     private val adb: HotspotChannelAdb? = null,
     /** Told every poll, for [CarWifiReturn]. */
     private val onPoll: (CarWifiClientState.Snapshot, Long) -> Unit = { _, _ -> },
+    /** Told the hotspot's frequency in MHz every poll that knows it, for [CarHotspotBand]. */
+    private val onHotspotFrequency: (Int) -> Unit = {},
 ) : Closeable {
-    constructor(context: Context, onPoll: (CarWifiClientState.Snapshot, Long) -> Unit, log: (String) -> Unit) : this(
+    constructor(context: Context, onPoll: (CarWifiClientState.Snapshot, Long) -> Unit, onHotspotFrequency: (Int) -> Unit,
+        log: (String) -> Unit) : this(
         log,
         { CarWifiClientState.read(context.applicationContext) },
         { CarWifiClientState.hotspotFrequency(context.applicationContext) },
         HotspotChannelAdb(context.applicationContext),
         onPoll,
+        onHotspotFrequency,
     )
 
     private data class Key(
@@ -56,6 +60,7 @@ class CarWifiWatch internal constructor(
         val fromDriver = hotspot()
         val hotspotFrequency = if (adb == null || !fromDriver.startsWith("unknown(")) fromDriver
             else adb.current(nowNs).let { if (it.first().isDigit()) "${it.substringBefore(',')}(ADB)" else "$fromDriver; $it" }
+        CarHotspotBand.frequencyMHz(hotspotFrequency)?.let(onHotspotFrequency)
         val key = Key(snapshot.enabled, snapshot.connected, snapshot.supplicant, snapshot.frequencyMHz, hotspotFrequency)
         val changed = last != null && key != last
         val due = lastLineNs?.let { nowNs - it >= LINE_INTERVAL_NS } ?: true

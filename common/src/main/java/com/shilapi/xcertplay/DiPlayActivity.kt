@@ -832,8 +832,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 compact -> 8
                 else -> 24
             }))
-            if (page == "settings" || page == "home") updateBar()?.let {
-                content.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+            if (page == "settings" || page == "home") {
+                updateBar()?.let {
+                    content.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+                }
+                content.addView(hotspotBandSlot(), LinearLayout.LayoutParams(-1, -2))
             }
             if (page == "settings") content.addView(reconnectBar(), LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(SETTINGS_BLOCK_GAP_DP)
@@ -1281,6 +1284,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         addView(header)
         addView(space(24))
         updateBar()?.let { addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) }) }
+        addView(hotspotBandSlot(), LinearLayout.LayoutParams(-1, -2))
         addView(reconnectBar(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
         val split = row().apply { gravity = Gravity.TOP }
         // The rail scrolls on its own only when the window is too short for every destination.
@@ -4295,38 +4299,81 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
     private fun updateBar(): View? {
         val release = availableUpdate ?: return null
         if (!updateFromWindow && UpdateAvailability.postponed(this, release.tagName)) return null
-        return column().apply {
-            background = rounded(RAIL_SELECTED, RAIL_SELECTED_BORDER)
-            setPadding(dp(20), dp(10), dp(12), dp(10))
-            tag = UPDATE_BAR_TAG
-            val texts = column().apply {
-                addView(label(getString(R.string.update_bar_title, release.tagName.removePrefix("v")), 16, TEXT, true))
-                updateStatus()?.let { addView(label(it, 14, MUTED).apply { tag = UPDATE_BAR_STATUS_TAG }) }
-            }
-            // On a narrow screen the buttons take their own row under the text.
-            val narrow = resources.configuration.screenWidthDp < UPDATE_BAR_ONE_ROW_DP
-            if (narrow) addView(texts)
-            addView(row().apply {
-                gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                if (!narrow) addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-                fun action(text: Int, primary: Boolean, click: () -> Unit) =
-                    addView(button(getString(text), primary, click).apply { setPadding(dp(20), 0, dp(20), 0) },
-                        LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
-                if (updateBusy()) {
-                    if (rollbackRelease == null) action(R.string.update_bar_open, false) { showUpdateWindow() }
-                } else {
-                    action(R.string.update_bar_hide, false) {
-                        updateFromWindow = false
-                        UpdateAvailability.postpone(this@DiPlayActivity, release.tagName)
-                        render()
-                    }
-                    when (val next = updateAction(release)) {
-                        R.string.update_window_start -> action(R.string.update_bar_now, true) { showUpdateWindow() }
-                        else -> action(next, true) { updateNow(release) }
-                    }
+        return noticeBar(UPDATE_BAR_TAG, label(getString(R.string.update_bar_title, release.tagName.removePrefix("v")), 16, TEXT, true),
+            updateStatus()?.let { label(it, 14, MUTED).apply { tag = UPDATE_BAR_STATUS_TAG } }) { action ->
+            if (updateBusy()) {
+                if (rollbackRelease == null) action(R.string.update_bar_open, false) { showUpdateWindow() }
+            } else {
+                action(R.string.update_bar_hide, false) {
+                    updateFromWindow = false
+                    UpdateAvailability.postpone(this, release.tagName)
+                    render()
                 }
-            })
+                when (val next = updateAction(release)) {
+                    R.string.update_window_start -> action(R.string.update_bar_now, true) { showUpdateWindow() }
+                    else -> action(next, true) { updateNow(release) }
+                }
+            }
         }
+    }
+
+    /** One bar above the page: its texts, and the buttons [actions] adds (text, whether it is the main one, click). */
+    private fun noticeBar(barTag: String, title: View, status: View?,
+        actions: ((Int, Boolean, () -> Unit) -> Unit) -> Unit): View = column().apply {
+        background = rounded(RAIL_SELECTED, RAIL_SELECTED_BORDER)
+        setPadding(dp(20), dp(10), dp(12), dp(10))
+        tag = barTag
+        val texts = column().apply {
+            addView(title)
+            status?.let(::addView)
+        }
+        // On a narrow screen the buttons take their own row under the text.
+        val narrow = resources.configuration.screenWidthDp < UPDATE_BAR_ONE_ROW_DP
+        if (narrow) addView(texts)
+        addView(row().apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            if (!narrow) addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            actions { text, primary, click ->
+                addView(button(getString(text), primary, click).apply { setPadding(dp(20), 0, dp(20), 0) },
+                    LinearLayout.LayoutParams(-2, dp(52)).apply { marginStart = dp(12) })
+            }
+        })
+    }
+
+    private fun hotspotBandWarned() = AirPlayPersistence.loadWirelessEnabled(this) &&
+        AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL &&
+        com.shilapi.xcertplay.network.CarHotspotBand.warn(this)
+
+    /** The car's hotspot was on 2.4 GHz in the last session, on the home page and in Settings; see CarHotspotBand. */
+    private fun hotspotBandBar(): View =
+        noticeBar(HOTSPOT_BAND_BAR_TAG, label(getString(R.string.hotspot_band_title), 16, WARNING, true),
+            label(getString(R.string.hotspot_band_text), 14, MUTED)) { action ->
+            action(R.string.update_bar_hide, false) {
+                com.shilapi.xcertplay.network.CarHotspotBand.hide(this)
+                refreshHotspotBandBar()
+            }
+            action(R.string.hotspot_band_open, true) { openCarWifiSettings() }
+        }
+
+    /** The bar's place on the page, empty without a warning. */
+    private fun hotspotBandSlot(): LinearLayout = column().apply {
+        tag = HOTSPOT_BAND_SLOT_TAG
+        fillHotspotBandSlot(this)
+    }
+
+    private fun fillHotspotBandSlot(slot: LinearLayout) {
+        slot.removeAllViews()
+        if (hotspotBandWarned()) slot.addView(hotspotBandBar(),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
+    }
+
+    /**
+     * The session tells the band seconds after it starts, while this page may be on screen. Only the bar changes: a
+     * render would end a wheel key's learning and lose the focus.
+     */
+    private fun refreshHotspotBandBar() {
+        val slot = window?.decorView?.findViewWithTag<LinearLayout>(HOTSPOT_BAND_SLOT_TAG) ?: return
+        if ((slot.childCount > 0) != hotspotBandWarned()) fillHotspotBandSlot(slot)
     }
 
     private fun updateStatus(): String? = when {
@@ -7504,6 +7551,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         refreshReadiness()
         refreshPhoneLinks()
         refreshAttention()
+        refreshHotspotBandBar()
     }
     private fun reportFileName(wholeLog: Boolean = false) =
         "${if (wholeLog) DiagnosticExportStore.FULL_LOG_PREFIX else "DiPlay-"}${SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())}.txt"
@@ -8644,6 +8692,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         private const val LANGUAGE_BUTTON_TAG = "app_language_button"
         private const val OVERVIEW_TILE_HEIGHT_DP = 150
         private const val UPDATE_BAR_TAG = "update_bar"
+        private const val HOTSPOT_BAND_BAR_TAG = "hotspot_band_bar"
+        private const val HOTSPOT_BAND_SLOT_TAG = "hotspot_band_slot"
         private const val UPDATE_BAR_STATUS_TAG = "update_bar_status"
         /** About eight lines of notes: the page below the bar stays in view on the 656 px high car screen. */
         private const val UPDATE_WINDOW_TAG = "update_window"

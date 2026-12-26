@@ -60,6 +60,15 @@ class CarWifiWatchTest {
         watch.close()
     }
 
+    @Test fun onlyAKnownFrequencyOfOneHotspotIsTold() {
+        val told = mutableListOf<Int>()
+        val watch = CarWifiWatch({ lines += it }, { snapshot }, { hotspot }, onHotspotFrequency = { told += it })
+        listOf("2412(wlan1)", "unknown(wlan1: driver frequency query errno=95)", "2412(ap0),5180(wlan1)", "5180(ADB)")
+            .forEachIndexed { index, reading -> hotspot = reading; watch.tick(index * 5 * second) }
+        assertEquals(listOf(2412, 5180), told)
+        watch.close()
+    }
+
     @Test fun everyPollReachesTheReturn() {
         val polls = mutableListOf<Pair<Boolean?, Long>>()
         val watch = CarWifiWatch({ lines += it }, { snapshot }, { hotspot }, null, { seen, at -> polls += seen.connected to at })
