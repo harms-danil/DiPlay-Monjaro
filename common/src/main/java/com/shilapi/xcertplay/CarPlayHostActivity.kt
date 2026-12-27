@@ -427,6 +427,22 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var picturePanelGeneration = 0
     private var gestureOverlay: View? = null
     private var settingsMenu: View? = null
+    private var quickMenu: QuickMenu? = null
+    private var parametersWaits = 0
+    /**
+     * The parameters screen holds connection work back, a new window size included: with the system bars just
+     * switched in Settings, it opens only after the size settled and CarPlay followed it.
+     */
+    private val openParameters = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed || !hostAppearanceResumed) return
+            val busy = pendingDisplaySize != null || handshakeResetInProgress || controller == null ||
+                !CarPlayBackgroundSession.active
+            if (busy && parametersWaits++ < PARAMETERS_MAX_WAITS) {
+                mainHandler.postDelayed(this, PARAMETERS_SETTLE_MILLIS)
+            } else if (!busy) openSettingsMenu()
+        }
+    }
     private var settingsMenuCategoryKey = "connection"
     private var settingsMenuContentScroll: ScrollView? = null
     private var mfiTargetGroup: RadioGroup? = null
@@ -909,6 +925,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 override fun handleOnBackPressed() {
                     if (picturePanel != null) {
                         closePicturePanel()
+                    } else if (quickMenu != null) {
+                        closeQuickMenu()
                     } else if (menuOpen) {
                         if (safeAreaEditorActive) closeSafeAreaEditor() else leaveSettingsMenu()
                     } else {
@@ -1279,6 +1297,12 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             recreate()
             return
         }
+        if (CarPlayBackgroundSession.parametersRequested) {
+            CarPlayBackgroundSession.parametersRequested = false
+            mainHandler.removeCallbacks(openParameters)
+            parametersWaits = 0
+            mainHandler.postDelayed(openParameters, PARAMETERS_SETTLE_MILLIS)
+        }
         // The settings screen returns here with FLAG_ACTIVITY_REORDER_TO_FRONT, so this screen is
         // resumed, not recreated: refresh what that screen can change before it is used again.
         if (!menuOpen) loadConnectionSettings()
@@ -1543,15 +1567,16 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             }
         } else WheelZoomKeys.Action.PASS
         if (remappedMedia != WheelZoomKeys.Action.PASS) return true
-        val knobPrimary = !menuOpen && AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this)
+        val overlayOpen = menuOpen || quickMenu != null
+        val knobPrimary = !overlayOpen && AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this)
         val fromController = CarPlayRemoteKeys.fromExternalController(event, AirPlayPersistence.loadExternalController(this))
-        val externalController = !menuOpen && !knobPrimary && fromController
+        val externalController = !overlayOpen && !knobPrimary && fromController
         val dispatched = (knobPrimary || externalController) && CarPlayRemoteKeys.dispatch(event, controller)
         if (fromController && event.repeatCount == 0) {
             // Each key press: the text is built only while the detailed log is on.
             ExperimentLog.detail(this, ExperimentKeys.EXTERNAL_CONTROLLER) {
                 "key ${KeyEvent.keyCodeToString(event.keyCode)} action=${event.action} " + when {
-                    menuOpen -> "refused: DiPlay's menu is open"
+                    overlayOpen -> "refused: DiPlay's menu is open"
                     knobPrimary && dispatched -> "sent as the knob, the primary input"
                     dispatched -> "sent to CarPlay"
                     controller == null -> "refused: no CarPlay session"
@@ -1716,6 +1741,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     override fun onStop() {
         fpsCounter?.stop()
         closePicturePanel()
+        closeQuickMenu()
         // The controller, USB/iAP2 link, and VPN attachment intentionally outlive the UI.
         isActivityStarted = false
         GeelyHudBroadcasts.onScreen = false
@@ -2633,6 +2659,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         if (nextNight == appNight) return
         appNight = nextNight
         paintWaitingScreen()
+        refreshQuickMenu()
 
         settingsMenu?.let { previous ->
             val parent = previous.parent as? ViewGroup ?: return@let
@@ -5184,6 +5211,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                     } else clearIphoneCornerMask()
                     CarPlayBackgroundSession.activeSinceMillis = android.os.SystemClock.elapsedRealtime()
                     CarPlayBackgroundSession.active = true
+                    mainHandler.post { refreshQuickMenu() }
                     LastConnectionProblem.clear(this@CarPlayHostActivity)
                     showConnectionHelp(null)
                     reconnectAttempts = 0
@@ -6083,6 +6111,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         endScreenGestureEffects()
         CarPlayBackgroundSession.clear(oldController, keepOwner = true)
         controller = null
+        // The dimming and the look ended with the session, and the map and the side panel went away.
+        mainHandler.post { refreshQuickMenu() }
         oldSink?.let(retiringSinks::add)
         sink = null
         sessionDisplay?.let { replacedDisplay = it }
@@ -6127,7 +6157,83 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         owner.awaitVideoReleased(sinkReleaseWaitMillis)
     }
 
+    /** The settings swipe over CarPlay. [openSettingsMenu], the parameters screen, opens from DiPlay's settings. */
+    private fun openQuickMenu() = openQuickMenu(null)
+
+    /** [focus]: the button a knob or a remote was on. */
+    private fun openQuickMenu(focus: CharSequence?) {
+        if (menuOpen || quickMenu != null) return
+        val root = videoView?.parent as? FrameLayout ?: return
+        cancelTemporarySystemBars()
+        closePicturePanel()
+        releaseCarPlayTouches()
+        val menu = QuickMenu(this, overlayPalette, quickMenuActions())
+        root.addView(menu, FrameLayout.LayoutParams(-1, -1))
+        quickMenu = menu
+        gestureOverlay?.isFocusable = false
+        menu.focusButton(focus)
+    }
+
+    private fun closeQuickMenu() {
+        val menu = quickMenu ?: return
+        (menu.parent as? ViewGroup)?.removeView(menu)
+        quickMenu = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) gestureOverlay?.focusable = View.FOCUSABLE_AUTO
+    }
+
+    /** The buttons again after one of them, or the light or dark theme, changed what they say. */
+    private fun refreshQuickMenu() {
+        val focus = (quickMenu ?: return).focusedButton()
+        closeQuickMenu()
+        openQuickMenu(focus)
+    }
+
+    private fun quickMenuActions(): QuickMenu.Actions {
+        fun closing(action: () -> Unit): () -> Unit = { closeQuickMenu(); action() }
+        return QuickMenu.Actions(
+            status = quickMenuStatus(),
+            mapPlaces = GeelyClusterMap.places(),
+            mapPlace = GeelyClusterMap.place(),
+            moveMap = { place -> GeelyClusterMap.moveTo(place); refreshQuickMenu() },
+            sidePanelShown = sidePanelShown,
+            sidePanel = closing { showSidePanel(!sidePanelShown) }.takeIf { sessionDisplay?.viewAreas?.sidePanel() != null },
+            dimmed = dimOverlay?.visibility == View.VISIBLE,
+            dim = closing { appendLog("Menu: ${toggleDim()}") },
+            night = nightModeController.night,
+            dayNight = closing { appendLog("Menu: ${toggleDayNight()}") },
+            fullScreen = hideTopBar && hideBottomBar,
+            toggleFullScreen = closing { appendLog("Menu: ${toggleFullScreen()}") }.takeIf { !isMultiWindowActive() },
+            reconnect = closing {
+                startupRetryStopped = false
+                restartCarPlay("Reconnect from the menu over CarPlay")
+            },
+            settings = closing { showDiPlayHome("settings") },
+            disconnect = closing {
+                showDiPlayHome()
+                CarPlayBackgroundSession.stop("menu over CarPlay")
+            },
+            close = ::closeQuickMenu,
+        )
+    }
+
+    /** One line: how CarPlay is connected and, on the car's own hotspot, its band and the car's own Wi-Fi. No names. */
+    private fun quickMenuStatus(): String {
+        if (!wirelessEnabled) return getString(R.string.quick_menu_status_usb)
+        val parts = mutableListOf(getString(R.string.quick_menu_status_wireless))
+        if (wirelessHotspotMode == WirelessHotspotMode.MANUAL) {
+            when (com.shilapi.xcertplay.network.CarWifiClientState.band(com.shilapi.xcertplay.network.CarHotspotBand.lastFrequencyMHz)) {
+                "2.4GHz" -> parts += getString(R.string.quick_menu_status_band_24)
+                "5GHz" -> parts += getString(R.string.quick_menu_status_band_5)
+            }
+            val client = com.shilapi.xcertplay.network.CarWifiClientState.read(this)
+            if (client.enabled == true) parts += getString(
+                if (client.joined) R.string.quick_menu_status_wifi_on else R.string.quick_menu_status_wifi_off)
+        }
+        return parts.joinToString(" · ")
+    }
+
     private fun openSettingsMenu() {
+        closeQuickMenu()
         cancelTemporarySystemBars()
         if (menuOpen) return
         releaseCarPlayTouches()
@@ -6483,7 +6589,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private fun onHostTouch(view: View, event: MotionEvent): Boolean {
-        if (menuOpen) return true
+        if (menuOpen || quickMenu != null) return true
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -6592,7 +6698,10 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private fun dropUnreachableGestureEffects() {
         // The saved count: one being edited in the menu may still be cancelled.
         val fingers = AirPlayPersistence.loadSettingsGestureFingers(this)
-        val reachable = if (fingers > 0) gestureActions.values else emptyList()
+        val gestures = if (fingers > 0) gestureActions.values else emptyList()
+        // The quick menu has buttons for both.
+        val reachable = if (ScreenGestureAction.MENU in gestures)
+            gestures + ScreenGestureAction.DIM + ScreenGestureAction.DAY_NIGHT else gestures
         if (ScreenGestureAction.DIM !in reachable) clearDim()
         if (ScreenGestureAction.DAY_NIGHT !in reachable) clearSessionNight()
     }
@@ -6615,34 +6724,14 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private fun runScreenGesture(slot: ScreenGestureSlot, action: ScreenGestureAction) {
         val result = when (action) {
             ScreenGestureAction.OFF -> "nothing chosen"
-            ScreenGestureAction.MENU -> { openSettingsMenu(); "applied" }
+            ScreenGestureAction.MENU -> { openQuickMenu(); "applied" }
             ScreenGestureAction.DIPLAY_SETTINGS -> { showDiPlayHome("settings"); "applied" }
             ScreenGestureAction.CLUSTER_MAP -> { GeelyClusterMap.toggle(); "applied" }
             ScreenGestureAction.SYSTEM_BARS ->
                 if (showTemporarySystemBars()) "applied" else "refused: the system bars are shown or temporary bars are off"
-            ScreenGestureAction.FULL_SCREEN -> {
-                val full = !(hideTopBar && hideBottomBar)
-                hideTopBar = full
-                hideBottomBar = full
-                AirPlayPersistence.saveHideTopBar(this, full)
-                AirPlayPersistence.saveHideBottomBar(this, full)
-                applyFullscreenMode()
-                refreshDisplaySizeAfterLayout()
-                if (full) "applied: full screen" else "applied: system bars shown"
-            }
-            ScreenGestureAction.DIM -> dimOverlay?.let { overlay ->
-                val dim = overlay.visibility != View.VISIBLE
-                overlay.visibility = if (dim) View.VISIBLE else View.GONE
-                if (dim) "applied: dimmed" else "applied: brightness back"
-            } ?: "error: no overlay"
-            ScreenGestureAction.DAY_NIGHT -> {
-                val night = !nightModeController.night
-                sessionNightOverride = true
-                nightModeController.configure(if (night) CarPlayNightMode.NIGHT else CarPlayNightMode.DAY,
-                    nightModeOrNull(resources.configuration.uiMode) ?: false, ambientLightThreshold, ambientDelaySeconds,
-                    nightSchedule)
-                if (night) "applied: night until the session ends" else "applied: day until the session ends"
-            }
+            ScreenGestureAction.FULL_SCREEN -> toggleFullScreen()
+            ScreenGestureAction.DIM -> toggleDim()
+            ScreenGestureAction.DAY_NIGHT -> toggleDayNight()
             ScreenGestureAction.SIRI ->
                 if (CarPlayMediaKeys.onExternalSiriKey()) "applied" else "refused: no CarPlay session"
             ScreenGestureAction.PLAY_PAUSE ->
@@ -6682,6 +6771,36 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         if (dimmed || night) {
             experimentDetail(ExperimentKeys.SCREEN_GESTURES, "effects reset at the session end dim=$dimmed night=$night")
         }
+    }
+
+    /** Off goes back to the bars as they were before it, one of them hidden included. */
+    private fun toggleFullScreen(): String {
+        val full = !(hideTopBar && hideBottomBar)
+        val before = hideTopBar to hideBottomBar
+        val (top, bottom) = if (full) true to true else AirPlayPersistence.loadBarsBeforeFullScreen(this) ?: (false to false)
+        hideTopBar = top
+        hideBottomBar = bottom
+        AirPlayPersistence.saveHideTopBar(this, top)
+        AirPlayPersistence.saveHideBottomBar(this, bottom)
+        if (full) AirPlayPersistence.saveBarsBeforeFullScreen(this, before)
+        applyFullscreenMode()
+        refreshDisplaySizeAfterLayout()
+        return if (full) "applied: full screen" else "applied: full screen off, top bar hidden=$top bottom bar hidden=$bottom"
+    }
+
+    private fun toggleDim(): String = dimOverlay?.let { overlay ->
+        val dim = overlay.visibility != View.VISIBLE
+        overlay.visibility = if (dim) View.VISIBLE else View.GONE
+        if (dim) "applied: dimmed" else "applied: brightness back"
+    } ?: "error: no overlay"
+
+    private fun toggleDayNight(): String {
+        val night = !nightModeController.night
+        sessionNightOverride = true
+        nightModeController.configure(if (night) CarPlayNightMode.NIGHT else CarPlayNightMode.DAY,
+            nightModeOrNull(resources.configuration.uiMode) ?: false, ambientLightThreshold, ambientDelaySeconds,
+            nightSchedule)
+        return if (night) "applied: night until the session ends" else "applied: day until the session ends"
     }
 
     private fun clearDim() {
@@ -7134,6 +7253,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         /** A Galaxy Note20 reported the third finger of a swipe 42 ms after the first. */
         const val SETTINGS_SWIPE_HOLD_MILLIS = 80L
         const val MAX_SETTINGS_MENU_WIDTH_DP = 720
+        const val PARAMETERS_SETTLE_MILLIS = 800L
+        const val PARAMETERS_MAX_WAITS = 25
         const val SWIPE_PANEL_MARGIN_DP = 16
         const val SWIPE_PANEL_RADIUS_DP = 28
         const val SWIPE_PANEL_ELEVATION_DP = 24
@@ -7205,6 +7326,8 @@ internal fun shrunkByAnotherAppsStatusBar(replaced: CarPlaySessionDisplay, width
 /** Process-local hand-off for keeping the CarPlay session alive while no Activity is visible. */
 internal object CarPlayBackgroundSession {
     @Volatile var active = false
+    /** DiPlay's settings asked the CarPlay screen for its parameters, which need the picture under them. */
+    @Volatile var parametersRequested = false
     /** The running session's hotspot: a host that adopts the session never saw its HotspotReady. */
     @Volatile var hotspotReady: CarPlayStatus.HotspotReady? = null
     private var stopAction: (((() -> Unit)) -> Unit)? = null

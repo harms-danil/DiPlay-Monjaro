@@ -114,6 +114,7 @@ object AirPlayPersistence {
     private const val KEY_MAX_DETECTED_WIDTH = "display_max_detected_width"
     private const val KEY_MAX_DETECTED_HEIGHT = "display_max_detected_height"
     private const val KEY_RIGHT_HAND_DRIVE = "right_hand_drive"
+    private const val KEY_BARS_BEFORE_FULL_SCREEN = "bars_before_full_screen"
     private const val KEY_HIDE_TOP_BAR = "hide_top_bar"
     private const val KEY_HIDE_BOTTOM_BAR = "hide_bottom_bar"
     private const val KEY_TEMPORARY_SYSTEM_BARS = "temporary_system_bars"
@@ -1172,7 +1173,21 @@ object AirPlayPersistence {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_HIDE_TOP_BAR, true)
 
+    /** Hidden top and bottom bar before the menu's "Full screen"; null once either is changed elsewhere. */
+    fun loadBarsBeforeFullScreen(context: Context): Pair<Boolean, Boolean>? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_BARS_BEFORE_FULL_SCREEN, null)
+            ?.split(",")?.takeIf { it.size == 2 }?.let { (top, bottom) -> (top == "true") to (bottom == "true") }
+
+    /** After [saveHideTopBar] and [saveHideBottomBar], which forget it. */
+    fun saveBarsBeforeFullScreen(context: Context, bars: Pair<Boolean, Boolean>) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_BARS_BEFORE_FULL_SCREEN, "${bars.first},${bars.second}").apply()
+
+    private fun forgetBarsBeforeFullScreen(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_BARS_BEFORE_FULL_SCREEN).apply()
+
     fun saveHideTopBar(context: Context, hide: Boolean) {
+        if (hide != loadHideTopBar(context)) forgetBarsBeforeFullScreen(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_HIDE_TOP_BAR, hide)
             .apply()
@@ -1183,6 +1198,7 @@ object AirPlayPersistence {
             .getBoolean(KEY_HIDE_BOTTOM_BAR, true)
 
     fun saveHideBottomBar(context: Context, hide: Boolean) {
+        if (hide != loadHideBottomBar(context)) forgetBarsBeforeFullScreen(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_HIDE_BOTTOM_BAR, hide)
             .apply()

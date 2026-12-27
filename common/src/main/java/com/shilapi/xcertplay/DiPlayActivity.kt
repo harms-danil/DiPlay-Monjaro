@@ -2822,6 +2822,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 markReconnectNeeded()
             }
             carPlayDockControl(card)
+            // The safe area is drawn on the picture itself, so this screen opens over a running CarPlay.
+            inlineActionRow(card, getString(R.string.settings_screen_parameters_text), MUTED,
+                getString(R.string.settings_screen_parameters_open),
+                title = getString(R.string.settings_screen_parameters_title)) {
+                if (CarPlayBackgroundSession.active) {
+                    CarPlayBackgroundSession.parametersRequested = true
+                    openProjection()
+                } else toast(getString(R.string.settings_screen_parameters_no_session))
+            }
             addSystemBarControls(
                 hideTopBar = AirPlayPersistence.loadHideTopBar(this),
                 hideBottomBar = AirPlayPersistence.loadHideBottomBar(this),

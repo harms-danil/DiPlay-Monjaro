@@ -107,6 +107,8 @@ internal object GeelyClusterMap {
     private const val KEY_W = "w"
     private const val KEY_H = "h"
     private const val KEY_HUD_MODE = "hud_mode"
+    /** The menu over CarPlay, not the driver in Settings, turned [KEY_HUD_MODE] on. */
+    private const val KEY_HUD_MODE_BY_MENU = "hud_mode_by_menu"
     private const val KEY_HUD_AUTO = "hud_auto"
     private const val KEY_HUD_ALWAYS = "hud_always"
     private const val KEY_HUD_KEY_MOVES = "hud_key_moves"
@@ -231,7 +233,8 @@ internal object GeelyClusterMap {
 
     /** Saves the setting; the stream and window follow it at the next connection. */
     fun saveHudMode(context: Context, on: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HUD_MODE, on).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HUD_MODE, on)
+            .remove(KEY_HUD_MODE_BY_MENU).apply()
     }
 
     /** Whether the HUD map opens by itself while a route is guided (off by default). */
@@ -271,7 +274,7 @@ internal object GeelyClusterMap {
      */
     fun saveHudOpen(context: Context, open: HudOpen) {
         val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_HUD_MODE, open != HudOpen.OFF)
+            .putBoolean(KEY_HUD_MODE, open != HudOpen.OFF).remove(KEY_HUD_MODE_BY_MENU)
         if (open != HudOpen.OFF) {
             edit.putBoolean(KEY_HUD_AUTO, open == HudOpen.ROUTE).putBoolean(KEY_HUD_ALWAYS, open == HudOpen.ALWAYS)
         }
@@ -621,11 +624,17 @@ internal object GeelyClusterMap {
             experimentDetail("a press ${now - movedAt} ms after the map moved ignored")
             return true
         }
+        moveMap(now)
+        return true
+    }
+
+    /** Takes the open map of a HUD session to the cluster, or back. Main thread. */
+    private fun moveMap(now: Long, by: String = "map key") {
         movedAt = now
         // Whoever opened the map, the route or the driver, still decides when it closes.
         val auto = hudAutoOpened
         val toCluster = activeHud
-        hide("taken off the ${if (toCluster) "HUD" else "cluster"} by the map key")
+        hide("taken off the ${if (toCluster) "HUD" else "cluster"} by the $by")
         if (toCluster) {
             activeHud = false
             movedToCluster = true
@@ -640,13 +649,56 @@ internal object GeelyClusterMap {
         }
         wanted = shown
         hudAutoOpened = auto && shown
-        experimentDetail("map key: " + when {
+        experimentDetail("$by: " + when {
             !shown -> "the map could not be moved and is closed"
             toCluster && !movedToCluster -> "the cluster did not take the map; it stays on the HUD"
             toCluster -> "map moved from the HUD to the cluster"
             else -> "map moved back to the HUD"
         })
-        return true
+    }
+
+    /** Where the map is, or can be put from the menu over CarPlay. */
+    enum class Place { HUD, CLUSTER, OFF }
+
+    fun place(): Place = when {
+        !wanted || root == null -> Place.OFF
+        activeHud -> Place.HUD
+        else -> Place.CLUSTER
+    }
+
+    /** Empty without a map in this session. Main thread. */
+    fun places(): List<Place> = if (connected && mapEnabled) Place.entries else emptyList()
+
+    /**
+     * A choice in the menu over CarPlay. Unlike the key, it names the place. The HUD in a session set to the cluster
+     * turns "Map on the HUD" on, as Settings would: the map moves now, its shape follows at the next connection.
+     * The cluster is for this session only, unless it was the menu that turned the setting on: then it goes off again.
+     * Main thread.
+     */
+    fun moveTo(target: Place) {
+        if (target !in places() || target == place()) return
+        experimentDetail("menu: the map goes to $target from ${place()}")
+        if (target == Place.OFF) return hideRequested()
+        if (target == Place.HUD && !activeHud && !movedToCluster) {
+            context?.let {
+                saveHudMode(it, true)
+                SessionLogLines.append(it, "Setting ${ExperimentKeys.HUD_MAP}: off → on (menu over CarPlay)")
+            }
+            context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean(KEY_HUD_MODE_BY_MENU, true)?.apply()
+            switchHudLive(true)
+        }
+        if (target == Place.CLUSTER && context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                ?.getBoolean(KEY_HUD_MODE_BY_MENU, false) == true) {
+            context?.let {
+                saveHudMode(it, false)
+                SessionLogLines.append(it, "Setting ${ExperimentKeys.HUD_MAP}: on → off (menu over CarPlay)")
+            }
+            switchHudLive(false)
+        }
+        if (place() == Place.OFF) showRequested()
+        // A HUD session opens the map on the HUD first.
+        val now = place()
+        if (now != Place.OFF && now != target) moveMap(SystemClock.elapsedRealtime(), by = "menu")
     }
 
     private fun showRequested() {

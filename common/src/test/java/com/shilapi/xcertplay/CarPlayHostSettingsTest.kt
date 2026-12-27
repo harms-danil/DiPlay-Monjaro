@@ -100,7 +100,7 @@ class CarPlayHostSettingsTest {
         assertEquals(0, AirPlayPersistence.loadSettingsGestureFingers(activity))
         for (fingers in 2..4) {
             gesture(fingers)
-            assertFalse(field("menuOpen") as Boolean)
+            assertNull(field("quickMenu"))
             assertFalse(field("gestureSequenceActive") as Boolean)
         }
         invoke("openSettingsMenu")
@@ -396,14 +396,131 @@ class CarPlayHostSettingsTest {
             AirPlayPersistence.saveSettingsGestureFingers(activity, fingers)
             invoke("loadPersistedSettings")
             gesture(fingers)
-            assertTrue(field("menuOpen") as Boolean)
-            assertEquals(View.VISIBLE, menu().visibility)
-            assertNotNull(menu().parent)
-            assertEquals(View.GONE, (field("gestureOverlay") as View).visibility)
+            assertNotNull((field("quickMenu") as View).parent)
+            assertFalse("the quick menu holds no connection work back", field("menuOpen") as Boolean)
             assertNull(shadowOf(activity).nextStartedActivity)
-            invoke("cancelSettingsEdits")
+            invoke("closeQuickMenu")
         }
     }
+
+    @Test fun theQuickMenuDimsAndChangesTheLookWithoutTheGestureExperiment() {
+        ScreenGestureSettings.setEnabled(activity, false)
+        invoke("loadScreenGestures")
+        val dim = View(activity).apply { visibility = View.GONE }
+        setField("dimOverlay", dim)
+        gesture(3)
+        pressQuick(R.string.quick_menu_dim)
+        assertEquals(View.VISIBLE, dim.visibility)
+        // Coming back to the screen reloads the gestures: the menu can still undo the dimming.
+        invoke("loadScreenGestures")
+        assertEquals(View.VISIBLE, dim.visibility)
+        gesture(3)
+        pressQuick(R.string.quick_menu_dim_off)
+        assertEquals(View.GONE, dim.visibility)
+
+        gesture(3)
+        val night = views(field("quickMenu") as View).filterIsInstance<Button>()
+            .any { it.text == activity.getString(R.string.quick_menu_day) }
+        pressQuick(if (night) R.string.quick_menu_day else R.string.quick_menu_night)
+        assertEquals(true, field("sessionNightOverride"))
+        gesture(3)
+        pressQuick(if (night) R.string.quick_menu_night else R.string.quick_menu_day)
+    }
+
+    @Test fun diPlaysSettingsOpenTheParametersOverCarPlay() {
+        attachController()
+        CarPlayBackgroundSession.parametersRequested = true
+        invoke("onResume")
+        setField("pendingDisplaySize", field("activeDisplaySize"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
+        assertFalse("a size the system bars just changed settles first", field("menuOpen") as Boolean)
+        setField("pendingDisplaySize", null)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
+        assertFalse("CarPlay is only connecting", field("menuOpen") as Boolean)
+        CarPlayBackgroundSession.active = true
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
+        CarPlayBackgroundSession.active = false
+        assertTrue(field("menuOpen") as Boolean)
+        assertFalse(CarPlayBackgroundSession.parametersRequested)
+        invoke("cancelSettingsEdits")
+    }
+
+    @Test fun theOpenQuickMenuFollowsTheEndOfTheSession() {
+        attachController()
+        val dim = View(activity).apply { visibility = View.VISIBLE }
+        setField("dimOverlay", dim)
+        invoke("openQuickMenu")
+        activity.javaClass.getDeclaredMethod("restartCarPlay", String::class.java).apply { isAccessible = true }
+            .invoke(activity, "Test loss")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, dim.visibility)
+        val shown = views(field("quickMenu") as View).filterIsInstance<Button>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.quick_menu_dim) in shown)
+        assertFalse(activity.getString(R.string.quick_menu_dim_off) in shown)
+    }
+
+    @Test fun onlyTheButtonsOfTheQuickMenuTakeTheFocus() {
+        invoke("openQuickMenu")
+        val menu = field("quickMenu") as View
+        assertFalse((field("gestureOverlay") as View).isFocusable)
+        assertTrue(views(menu).filter { it.isFocusable }.all { it is Button })
+        invoke("closeQuickMenu")
+    }
+
+    // The Monjaro is driven with only the top bar hidden: turning the full screen off must not show it.
+    @Test fun fullScreenOffBringsBackTheBarsAsTheyWere() {
+        AirPlayPersistence.saveHideTopBar(activity, true)
+        AirPlayPersistence.saveHideBottomBar(activity, false)
+        setField("hideTopBar", true)
+        setField("hideBottomBar", false)
+        invoke("openQuickMenu")
+        pressQuick(R.string.quick_menu_full_screen)
+        assertTrue(AirPlayPersistence.loadHideTopBar(activity) && AirPlayPersistence.loadHideBottomBar(activity))
+        invoke("openQuickMenu")
+        assertTrue(views(field("quickMenu") as View).filterIsInstance<Button>()
+            .single { it.text == activity.getString(R.string.quick_menu_full_screen) }.isSelected)
+        pressQuick(R.string.quick_menu_full_screen)
+        assertTrue(AirPlayPersistence.loadHideTopBar(activity))
+        assertFalse(AirPlayPersistence.loadHideBottomBar(activity))
+        // Kept with the settings, so it outlives this screen; a bar changed in Settings makes it out of date.
+        AirPlayPersistence.saveBarsBeforeFullScreen(activity, true to false)
+        assertEquals(true to false, AirPlayPersistence.loadBarsBeforeFullScreen(activity))
+        AirPlayPersistence.saveHideTopBar(activity, true)
+        assertEquals(true to false, AirPlayPersistence.loadBarsBeforeFullScreen(activity))
+        AirPlayPersistence.saveHideTopBar(activity, false)
+        assertNull(AirPlayPersistence.loadBarsBeforeFullScreen(activity))
+    }
+
+    @Test fun theQuickMenuReconnectsAtOnce() {
+        attachController()
+        gesture(3)
+        pressQuick(R.string.quick_menu_reconnect)
+        assertNull(field("quickMenu"))
+        assertEquals(1, field("restartGeneration"))
+    }
+
+    @Test fun aTouchUnderTheQuickMenuDoesNotReachTheIPhone() {
+        val controller = mock(CarPlayController::class.java)
+        setField("controller", controller)
+        invoke("openQuickMenu")
+        org.mockito.Mockito.clearInvocations(controller)
+        touch(MotionEvent.ACTION_DOWN, 1, 300f)
+        touch(MotionEvent.ACTION_UP, 1, 300f)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertTrue(sentTouches(controller).isEmpty())
+        invoke("closeQuickMenu")
+    }
+
+    @Test fun theQuickMenuHasNoMapOrSidePanelWithoutASession() {
+        invoke("openQuickMenu")
+        val shown = views(field("quickMenu") as View).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+        assertFalse(activity.getString(R.string.quick_menu_map) in shown)
+        assertFalse(activity.getString(R.string.side_panel_show) in shown)
+        assertTrue(activity.getString(R.string.disconnect) in shown)
+    }
+
+    private fun pressQuick(text: Int) = views(field("quickMenu") as View).filterIsInstance<Button>()
+        .single { it.text == activity.getString(text) }.performClick()
 
     @Test fun wrongFingerCountsAndNonDownwardSwipesDoNotOpenTheMenu() {
         for (configured in 2..4) {
@@ -412,12 +529,12 @@ class CarPlayHostSettingsTest {
             for (actual in 2..4) {
                 if (actual == configured) continue
                 gesture(actual)
-                assertFalse(field("menuOpen") as Boolean)
+                assertNull(field("quickMenu"))
             }
             gesture(configured, x = 1000f, y = 130f)
-            assertFalse(field("menuOpen") as Boolean)
+            assertNull(field("quickMenu"))
             gesture(configured, y = -500f)
-            assertFalse(field("menuOpen") as Boolean)
+            assertNull(field("quickMenu"))
         }
     }
 
@@ -430,7 +547,7 @@ class CarPlayHostSettingsTest {
         assertTrue(AirPlayPersistence.loadHideTopBar(activity))
         assertTrue(AirPlayPersistence.loadHideBottomBar(activity))
         gesture(3)
-        assertTrue(field("menuOpen") as Boolean)
+        assertNotNull(field("quickMenu"))
         assertFalse(field("temporarySystemBarsVisible") as Boolean)
     }
 
@@ -462,7 +579,7 @@ class CarPlayHostSettingsTest {
         touch(MotionEvent.ACTION_MOVE, 3, 700f, view = view)
         touch(MotionEvent.ACTION_UP, 1, 700f, view = view)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
-        assertTrue(field("menuOpen") as Boolean)
+        assertNotNull(field("quickMenu"))
         assertTrue(sentTouches(controller).all { it.isEmpty() })
     }
 
@@ -550,7 +667,7 @@ class CarPlayHostSettingsTest {
         assertFalse(field("menuOpen") as Boolean)
         touch(MotionEvent.ACTION_UP, 1, 700f)
         gesture(3)
-        assertTrue(field("menuOpen") as Boolean)
+        assertNotNull(field("quickMenu"))
     }
 
     @Test fun fullSettingsShortcutDiscardsPreviewWithoutRestartingTheSession() {

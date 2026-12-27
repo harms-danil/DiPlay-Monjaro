@@ -81,6 +81,55 @@ class GeelyHudMapKeyTest {
         assertFalse("the cluster stays the car's", held())
     }
 
+    // The menu over CarPlay names the place, whatever the key is set to do.
+    @Test fun theMenuPutsTheMapWhereItSays() {
+        GeelyClusterMap.saveHudKeyMoves(app, false)
+        val hud = GeelyClusterMap.hudRect(app).width
+        fun to(place: GeelyClusterMap.Place) { GeelyClusterMap.moveTo(place); idle() }
+        assertEquals(GeelyClusterMap.Place.OFF, GeelyClusterMap.place())
+        to(GeelyClusterMap.Place.CLUSTER)
+        assertEquals(1920, width())
+        to(GeelyClusterMap.Place.HUD)
+        assertEquals("at once, without the key's echo pause", hud, width())
+        to(GeelyClusterMap.Place.OFF)
+        assertNull(width())
+        to(GeelyClusterMap.Place.HUD)
+        assertEquals(hud, width())
+        assertEquals(GeelyClusterMap.Place.entries, GeelyClusterMap.places())
+        assertTrue("the driver's own setting stays", GeelyClusterMap.hudMode(app))
+    }
+
+    @Test fun theMenuTurnsTheHudMapOnInAClusterSessionAndOffersNothingWithoutAMap() {
+        for (shown in listOf(true, false)) {
+            GeelyClusterMap.saveHudOpen(app, GeelyClusterMap.HudOpen.OFF)
+            set("activeHud", false)
+            if (shown) { GeelyClusterMap.moveTo(GeelyClusterMap.Place.CLUSTER); idle(); assertEquals(1920, width()) }
+            GeelyClusterMap.moveTo(GeelyClusterMap.Place.HUD)
+            idle()
+            assertEquals(GeelyClusterMap.hudRect(app).width, width())
+            assertEquals(GeelyClusterMap.Place.HUD, GeelyClusterMap.place())
+            assertTrue(GeelyClusterMap.hudMode(app))
+            GeelyClusterMap.moveTo(GeelyClusterMap.Place.CLUSTER)
+            idle()
+            assertEquals(1920, width())
+            assertFalse("the menu turned it on, the menu turns it off", GeelyClusterMap.hudMode(app))
+            GeelyClusterMap.moveTo(GeelyClusterMap.Place.OFF)
+            idle()
+            assertNull(width())
+        }
+        // Turned off and on again on Overview, the HUD is the driver's own choice: the menu leaves it on.
+        GeelyClusterMap.moveTo(GeelyClusterMap.Place.HUD)
+        idle()
+        GeelyClusterMap.saveHudMode(app, false)
+        GeelyClusterMap.saveHudMode(app, true)
+        GeelyClusterMap.moveTo(GeelyClusterMap.Place.CLUSTER)
+        idle()
+        assertEquals(1920, width())
+        assertTrue(GeelyClusterMap.hudMode(app))
+        set("mapEnabled", false)
+        assertEquals(emptyList<GeelyClusterMap.Place>(), GeelyClusterMap.places())
+    }
+
     // MConfig+ sends SHOW and HIDE by turns; whichever comes, an open map moves on.
     @Test fun bothOfMconfigsBroadcastsMoveAnOpenMap() {
         press(GeelyClusterMap.ACTION_SHOW)

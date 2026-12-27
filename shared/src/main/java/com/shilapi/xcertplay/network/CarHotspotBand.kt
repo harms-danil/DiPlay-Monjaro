@@ -17,7 +17,12 @@ object CarHotspotBand {
     internal fun frequencyMHz(reading: String): Int? =
         Regex("(\\d{4})\\([^,]*\\)").matchEntire(reading)?.groupValues?.get(1)?.toInt()
 
+    /** The last reading of this process, for the menu over CarPlay; null before one. */
+    @Volatile var lastFrequencyMHz: Int? = null
+        private set
+
     fun record(context: Context, frequencyMHz: Int) {
+        lastFrequencyMHz = frequencyMHz
         val prefs = prefs(context)
         when (CarWifiClientState.band(frequencyMHz)) {
             "2.4GHz" -> if (!prefs.getBoolean(KEY_SLOW, false)) prefs.edit().putBoolean(KEY_SLOW, true).apply()
