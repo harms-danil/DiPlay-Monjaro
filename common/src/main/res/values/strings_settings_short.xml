@@ -38,10 +38,9 @@
     <string name="settings_turn_hints_short">CarPlay turns on the dashboard and HUD. Auto gives way to Yandex Navigator.</string>
     <string name="settings_launcher_map_sharing_short">Launchers can show the dashboard map on their own home screen.</string>
     <string name="settings_low_latency_decoder_short">Less video delay on Qualcomm. From the next connection.</string>
-    <string name="settings_mconfig_commands_short">A wheel key or gesture in MConfig+ controls CarPlay.</string>
+    <string name="settings_mconfig_commands_short">A wheel key or gesture in MConfig+ controls CarPlay. The commands are in ⓘ</string>
     <string name="settings_media_audio_focus_short">CarPlay music takes audio focus. From the next connection.</string>
     <string name="settings_mfi_target_short">The CH341 adapter only while it is plugged in. From the next connection.</string>
-    <string name="settings_mtk_decoder_tuning_short">Less video delay on MTK decoders. From the next connection.</string>
     <string name="settings_nav_channel_short">0 is automatic. Tap a value to hear it. After a reconnect.</string>
     <string name="settings_navigation_attenuation_short">Quieter CarPlay navigation prompts only. Applies at once.</string>
     <string name="settings_navigation_prompt_audio_focus_short">Music gets quieter during navigation prompts. From the next connection.</string>

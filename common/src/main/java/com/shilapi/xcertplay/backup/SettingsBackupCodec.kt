@@ -33,7 +33,7 @@ object SettingsBackupCodec {
         "ambient_delay_seconds",
         "speech_without_8_16_khz", "call_echo_cancellation", "call_voice_filter",
         "call_speakerphone",
-        "direct_video_output", "low_latency_decoder", "mtk_decoder_tuning", "fps_counter",
+        "direct_video_output", "low_latency_decoder", "fps_counter",
         "center_map_overlay", "center_map_auto_hide",
         "settings_gesture_fingers", "display_width_physical_mm",
         "display_physical_size_basis", "right_hand_drive", "hide_top_bar", "hide_bottom_bar",
@@ -112,7 +112,6 @@ object SettingsBackupCodec {
         // The switch only: the rest is the last release found.
         "diplay_update_availability" to typed("background_checks" to KeyType.BOOLEAN),
         "diplay_screen_gestures" to typed("enabled" to KeyType.BOOLEAN, prefixTypes = mapOf("slot." to KeyType.STRING)),
-        "diplay_voice_key_siri" to typed("enabled" to KeyType.BOOLEAN),
         "diplay_mconfig_commands" to typed("enabled" to KeyType.BOOLEAN),
         // The switch only: "authorized" records a permission the car gave, not a choice.
         "diplay_navigation_wheel" to typed("enabled" to KeyType.BOOLEAN),

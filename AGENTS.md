@@ -33,7 +33,7 @@ Ask which goal the driver has when they look for the setting. Use the first row 
 | Navigation | location and turn-by-turn guidance | location to iPhone, turn hints, dashboard map and HUD map (with their sizes, positions and centre-screen card) |
 | Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, joystick and map zoom), car button, gestures that conflict with the head unit |
 | Diagnostics | troubleshooting evidence | diagnostic reports |
-| Experiments | every feature under test, and only those | car hotspot import, wheel navigation volume, MTK decoder tuning |
+| Experiments | every feature under test, and only those | car hotspot import, wheel navigation volume, call echo cancellation |
 | Overview | nothing new | see "Overview" below |
 
 There is no "Advanced" page: a rarely changed or firmware-specific setting that is not experimental goes to the category of its goal, with its risk in the "i" details.

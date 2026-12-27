@@ -1,12 +1,10 @@
 package com.shilapi.xcertplay
 
 import android.content.Context
-import android.media.MediaFormat
 import android.os.Build
 import com.shilapi.xcertplay.ExperimentKeys as Key
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.hud.CarOutputSettings
-import com.shilapi.xcertplay.media.MtkDecoderTuning
 import com.shilapi.xcertplay.network.CarHotspotSettings
 import com.shilapi.xcertplay.setup.CarMake
 import java.text.SimpleDateFormat
@@ -39,15 +37,6 @@ internal class Experiment(
 }
 
 internal object Experiments {
-    private val mtkDecoders = ConcurrentHashMap<String, Boolean>()
-
-    private fun mtkDecoderPresent(context: Context): Boolean {
-        val hevc = AirPlayPersistence.loadHevcEnabled(context)
-        if (hevc && AirPlayPersistence.loadHevcSoftwareDecoderEnabled(context)) return false
-        val mime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
-        return mtkDecoders.getOrPut(mime) { runCatching { MtkDecoderTuning.selectedDecoderName(mime) != null }.getOrDefault(false) }
-    }
-
     private fun carHotspot(context: Context) =
         AirPlayPersistence.loadWirelessHotspotMode(context) == com.shilapi.xcertplay.orchestration.WirelessHotspotMode.MANUAL
 
@@ -64,9 +53,6 @@ internal object Experiments {
 
         switch(Key.SCREEN_GESTURES, R.string.settings_screen_gestures_title, ExperimentGroup.DISPLAY,
             ScreenGestureSettings::enabled, ScreenGestureSettings::setEnabled),
-        switch(Key.MTK_DECODER, R.string.settings_mtk_decoder_tuning, ExperimentGroup.DISPLAY,
-            AirPlayPersistence::loadMtkDecoderTuning, AirPlayPersistence::saveMtkDecoderTuning,
-            available = ::mtkDecoderPresent),
 
         switch(Key.SPEECH_WITHOUT_LOW_RATES, R.string.settings_speech_without_low_rates, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadSpeechWithout8And16Khz, AirPlayPersistence::saveSpeechWithout8And16Khz),
@@ -87,9 +73,6 @@ internal object Experiments {
 
         switch(Key.MCONFIG_COMMANDS, R.string.settings_mconfig_commands_title, ExperimentGroup.WHEEL,
             MConfigCommands::enabled, MConfigCommands::setEnabled),
-        // The key reaches apps as ECARX's input service broadcast, so only where ECARX's car SDK is.
-        switch(Key.VOICE_KEY_SIRI, R.string.settings_voice_key_siri_title, ExperimentGroup.WHEEL,
-            VoiceKeySiri::enabled, VoiceKeySiri::setEnabled, available = { EcarxWheelSpeed.present() }),
         switch(Key.NAVIGATION_WHEEL_VOLUME, R.string.settings_navigation_wheel_volume, ExperimentGroup.WHEEL,
             NavigationWheelSettings::enabled, NavigationWheelSettings::setEnabled),
         switch(Key.EXTERNAL_CONTROLLER, R.string.settings_external_controller, ExperimentGroup.WHEEL,
@@ -106,7 +89,7 @@ internal object Experiments {
         return all.filter { it.key !in hidden && runCatching { it.available(context) }.getOrDefault(false) }
     }
 
-    /** Reads each switch first: only the ones that are on pay for the availability check (decoder lists and the like). */
+    /** Reads each switch first: only the ones that are on pay for the availability check. */
     fun enabled(context: Context, make: CarMake): List<Experiment> {
         val hidden = SettingsInformationArchitecture.hiddenExperiments(make)
         return all.filter { it.key !in hidden && isOn(context, it) && runCatching { it.available(context) }.getOrDefault(false) }

@@ -108,6 +108,8 @@ internal fun Context.styleDetailsDialog(dialog: AlertDialog, night: Boolean) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         setLineSpacing(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3f, resources.displayMetrics), 1f)
+        // Some explanations hold commands to enter in another app: copying beats retyping them.
+        setTextIsSelectable(true)
     }
     listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE).mapNotNull(dialog::getButton).forEach { it.apply {
         isAllCaps = false

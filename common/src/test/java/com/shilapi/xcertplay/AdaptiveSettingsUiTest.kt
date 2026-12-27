@@ -1270,44 +1270,22 @@ class AdaptiveSettingsUiTest {
         }
     }
 
+    // 2026-12-27 request: the driver looks the commands up in DiPlay while binding them in MConfig+.
     @Test
     @Config(sdk = [28])
-    fun mtkDecoderTuningAppearsOnlyForMtkAndMarksReconnect() {
-        AirPlayPersistence.saveMtkDecoderTuning(context, false)
+    fun mconfigCommandsAreBehindTheInfoButtonAlsoWhileOff() {
+        MConfigCommands.setEnabled(context, false)
         val screen = openSettings()
         ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.EXPERIMENTS)
-        screen.selectedMtkDecoderName = { null }
         ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
-        assertFalse(texts(screen).any { it.text == screen.getString(R.string.settings_mtk_decoder_tuning) })
-
-        val decoderName = "OMX.MTK.VIDEO.DECODER.HEVC"
-        screen.selectedMtkDecoderName = { decoderName }
-        ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
-        val summary = texts(screen).single { it.text == screen.getString(R.string.settings_mtk_decoder_tuning_short) }
-        // The decoder's name is in the longer explanation behind the row's "i" button.
+        assertFalse(texts(screen).any { it.text.contains(MConfigCommands.SIRI) })
+        val summary = texts(screen).single { it.text == screen.getString(R.string.settings_mconfig_commands_short) }
         descendants(summary.parent.parent as View).filterIsInstance<android.widget.ImageButton>().single().performClick()
-        assertEquals(screen.getString(R.string.settings_mtk_decoder_tuning_description, decoderName),
-            shadowOf(ShadowAlertDialog.getLatestAlertDialog()).message.toString())
+        val details = shadowOf(ShadowAlertDialog.getLatestAlertDialog()).message.toString()
+        assertTrue(ShadowAlertDialog.getLatestAlertDialog().findViewById<TextView>(android.R.id.message).isTextSelectable)
+        assertEquals(MConfigCommands.ALL, details.lines().filter { it.startsWith("cp.") }.map { it.substringBefore(" ") })
         ShadowAlertDialog.getLatestAlertDialog().dismiss()
-
-        val session = mock(CarPlayController::class.java)
-        CarPlayBackgroundSession.store(session, mock(AndroidMediaSink::class.java), 800, 480, Any(),
-            CarPlaySessionDisplay(800, 480, Surface.ROTATION_0, false, false, 800, 480)) {}
-        CarPlayBackgroundSession.active = true
-        try {
-            val setting = descendants(screen.window.decorView).filterIsInstance<Switch>()
-                .single { it.contentDescription == screen.getString(R.string.settings_mtk_decoder_tuning) }
-            assertFalse(setting.isChecked)
-            setting.performClick()
-
-            assertTrue(AirPlayPersistence.loadMtkDecoderTuning(context))
-            assertTrue(PendingReconnect.isPending(session))
-            assertSame(session, CarPlayBackgroundSession.snapshot()?.controller)
-        } finally {
-            AirPlayPersistence.saveMtkDecoderTuning(context, false)
-            CarPlayBackgroundSession.clear()
-            PendingReconnect.clear()
-        }
+        assertFalse(MConfigCommands.enabled(context))
     }
 
     @Test

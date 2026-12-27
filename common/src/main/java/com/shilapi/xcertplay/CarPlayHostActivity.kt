@@ -5132,7 +5132,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             callSpeakerphone = { AirPlayPersistence.loadCallSpeakerphone(this) },
             mainVideoFrameRate = fps,
             vendorLowLatencyDecoder = AirPlayPersistence.loadLowLatencyDecoder(this),
-            mtkDecoderTuningEnabled = AirPlayPersistence.loadMtkDecoderTuning(this),
             navigationPromptAudioFocus = AirPlayPersistence.loadNavigationPromptAudioFocus(this),
             audioFormatExperiments = setOfNotNull(
                 ExperimentKeys.BUFFERED_MUSIC.takeIf { AirPlayPersistence.loadMainBufferedAudio(this) },
@@ -5546,7 +5545,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         updateClusterMapShown()
         CarPlayMediaKeys.attach(this, next)
         MConfigCommands.sessionStarted(this)
-        VoiceKeySiri.sessionStarted(this)
         CallCardOutput.sessionStarted(this, callCardHost)
         if (airPlayConfig.videoInCar) CarPlayVideo.attach(this, next)
         val display = CarPlaySessionDisplay(
@@ -6081,7 +6079,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val oldSink = sink
         CarPlayMediaKeys.detach(oldController)
         MConfigCommands.sessionEnded()
-        VoiceKeySiri.sessionEnded()
         CallCardOutput.sessionEnded()
         endScreenGestureEffects()
         CarPlayBackgroundSession.clear(oldController, keepOwner = true)
@@ -6292,7 +6289,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val oldSink = sink
         CarPlayMediaKeys.detach(oldController)
         MConfigCommands.sessionEnded()
-        VoiceKeySiri.sessionEnded()
         CallCardOutput.sessionEnded()
         endScreenGestureEffects()
         CarPlayBackgroundSession.clear(oldController)

@@ -38,10 +38,9 @@
     <string name="settings_turn_hints_short">Повороты CarPlay на приборке и HUD. «Авто» уступает Яндекс Навигатору.</string>
     <string name="settings_launcher_map_sharing_short">Лаунчеры смогут показывать карту приборки у себя.</string>
     <string name="settings_low_latency_decoder_short">Меньше задержка видео на Qualcomm. Со следующего подключения.</string>
-    <string name="settings_mconfig_commands_short">Кнопка руля или жест в MConfig+ управляют CarPlay.</string>
+    <string name="settings_mconfig_commands_short">Кнопка руля или жест в MConfig+ управляют CarPlay. Список команд — в ⓘ</string>
     <string name="settings_media_audio_focus_short">Музыка CarPlay забирает аудиофокус. Со следующего подключения.</string>
     <string name="settings_mfi_target_short">«Адаптер CH341» — только пока он подключён. Со следующего подключения.</string>
-    <string name="settings_mtk_decoder_tuning_short">Меньше задержка видео на декодерах MTK. Со следующего подключения.</string>
     <string name="settings_nav_channel_short">0 — автоматически. Нажмите значение, чтобы послушать. После переподключения.</string>
     <string name="settings_navigation_attenuation_short">Тише только подсказки навигации CarPlay. Применяется сразу.</string>
     <string name="settings_navigation_prompt_audio_focus_short">Музыка стихает на время подсказок навигации. Со следующего подключения.</string>

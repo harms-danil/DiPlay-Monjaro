@@ -26,7 +26,6 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.media.AudioFormat
 import android.media.AudioTrack
-import android.media.MediaFormat
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -64,7 +63,6 @@ import com.shilapi.xcertplay.hud.NavigationOutputs
 import com.shilapi.xcertplay.hud.CarOutputSettings
 import com.shilapi.xcertplay.telecom.PhoneAudioRoute
 import com.shilapi.xcertplay.host.R
-import com.shilapi.xcertplay.media.MtkDecoderTuning
 import com.shilapi.xcertplay.network.CarHotspotConfigRead
 import com.shilapi.xcertplay.network.CarHotspotConfigWrite
 import com.shilapi.xcertplay.network.CarHotspotRootRead
@@ -240,7 +238,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
     internal var usbPermissionOperationFactory: (Context) -> UsbPermissionSetup.Operation = {
         UsbPermissionSetup.Operation(it.applicationContext)
     }
-    internal var selectedMtkDecoderName: (String) -> String? = MtkDecoderTuning::selectedDecoderName
     private var navigationStreamType = 14
     private var testToneTrack: AudioTrack? = null
     private var toneStop: Runnable? = null
@@ -3383,17 +3380,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
 
     private fun displayExperiments(card: LinearLayout) {
         screenGestureControls(card)
-        val hevc = AirPlayPersistence.loadHevcEnabled(this)
-        val selectedMime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
-        val mtkDecoder = if (hevc && AirPlayPersistence.loadHevcSoftwareDecoderEnabled(this)) null
-            else selectedMtkDecoderName(selectedMime)
-        if (mtkDecoder != null) {
-            experimentToggle(card, ExperimentKeys.MTK_DECODER, getString(R.string.settings_mtk_decoder_tuning_short),
-                details = getString(R.string.settings_mtk_decoder_tuning_description, mtkDecoder)) {
-                AirPlayPersistence.saveMtkDecoderTuning(this, it)
-                markReconnectNeeded()
-            }
-        }
     }
 
     private fun audioExperiments(card: LinearLayout) {
@@ -3446,12 +3432,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
 
     private fun wheelExperiments(card: LinearLayout) {
         mconfigCommandControls(card)
-        if (EcarxWheelSpeed.present()) {
-            experimentToggle(card, ExperimentKeys.VOICE_KEY_SIRI, getString(R.string.settings_voice_key_siri_short),
-                details = getString(R.string.settings_voice_key_siri_description)) {
-                VoiceKeySiri.setEnabled(this, it)
-            }
-        }
         navigationWheelControls(card)
         // Any head unit: a paired keyboard, remote or rotary controller works alongside touch.
         experimentToggle(card, ExperimentKeys.EXTERNAL_CONTROLLER, getString(R.string.settings_external_controller_short),
@@ -3464,15 +3444,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         }
     }
 
-    /** exp mconfig_commands: the switch and, while on, the commands to enter in MConfig+. */
+    /** exp mconfig_commands: the switch; the commands to enter in MConfig+ are behind its "i", also while it is off. */
     private fun mconfigCommandControls(card: LinearLayout) {
-        experimentToggle(card, ExperimentKeys.MCONFIG_COMMANDS, getString(R.string.settings_mconfig_commands_short),
-            details = getString(R.string.settings_mconfig_commands_description)) {
-            MConfigCommands.setEnabled(this, it)
-            render()
-        } ?: return
-        if (!MConfigCommands.enabled(this)) return
-        val lines = listOf(
+        val commands = listOf(
             MConfigCommands.SIRI to R.string.settings_mconfig_command_siri,
             MConfigCommands.PLAY_PAUSE to R.string.settings_mconfig_command_play_pause,
             MConfigCommands.MUTE to R.string.settings_mconfig_command_mute,
@@ -3483,12 +3457,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             MConfigCommands.MUSIC to R.string.settings_mconfig_command_music,
             MConfigCommands.APP to R.string.settings_mconfig_command_app,
         ).joinToString("\n") { (action, title) -> "$action — ${getString(title)}" }
-        card.addView(label(getString(R.string.settings_mconfig_commands_hint), 14, MUTED).apply { setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0) })
-        card.addView(label(lines, 15, TEXT).apply { setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0); setTextIsSelectable(true) })
-        card.addView(label(getString(R.string.settings_mconfig_commands_mplay), 14, MUTED).apply {
-            setPadding(0, dp(NOTE_ATTACH_GAP_DP), 0, 0)
-            setTextIsSelectable(true)
-        })
+        experimentToggle(card, ExperimentKeys.MCONFIG_COMMANDS, getString(R.string.settings_mconfig_commands_short),
+            details = listOf(getString(R.string.settings_mconfig_commands_description),
+                getString(R.string.settings_mconfig_commands_hint), commands,
+                getString(R.string.settings_mconfig_commands_mplay)).joinToString("\n\n")) {
+            MConfigCommands.setEnabled(this, it)
+        }
     }
 
     /**
@@ -7705,7 +7679,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         appendLine("CarPlay setup: ${if (setupError == null) "ready" else "authentication unavailable"}")
         appendLine("Saved video preference (may differ from active session): ${if (AirPlayPersistence.loadHevcEnabled(appContext)) "HEVC" else "H.264"}; ${AirPlayPersistence.loadFps(appContext)} fps")
         appendLine("Media-key audio focus: ${if (AirPlayPersistence.loadDisableMediaKeyAudioFocus(appContext)) "disabled" else "enabled"}")
-        appendLine("MTK decoder tuning preference: ${if (AirPlayPersistence.loadMtkDecoderTuning(appContext)) "enabled" else "disabled"}")
         // Out of Experiments in 1.4.0, so no longer in that block: their current values, defaults included.
         appendLine("Video settings: directVideoOutput=${AirPlayPersistence.loadDirectVideoOutput(appContext)} " +
             "lowLatencyDecoder=${AirPlayPersistence.loadLowLatencyDecoder(appContext)}")

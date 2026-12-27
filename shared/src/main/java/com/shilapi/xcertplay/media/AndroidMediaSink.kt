@@ -303,8 +303,6 @@ class AndroidMediaSink(
      * and hand decoded frames to the screen from a thread of their own.
      */
     private val vendorLowLatencyDecoder: Boolean = false,
-    /** Opt-in MTK ACodec low-latency/no-reorder modes, with per-session automatic fallback. */
-    private val mtkDecoderTuningEnabled: Boolean = false,
     /** Opt-in (#946): navigation prompts request duckable focus while the iPhone ducks audio. Needs [audioFocusEnabled]. */
     navigationPromptAudioFocus: Boolean = false,
     /**
@@ -807,9 +805,6 @@ class AndroidMediaSink(
         operatingRate = videoOperatingRate(type, statsLabel, mainVideoFrameRate),
         vendorLowLatency = vendorLowLatencyDecoder,
         dedicatedOutputThread = vendorLowLatencyDecoder,
-        // Keep the experimental MTK mode on the main CarPlay picture only. Mirrors and the
-        // cluster have separate timing and must retain their established decoder configuration.
-        mtkDecoderTuningEnabled = mtkDecoderTuningEnabled && type == MAIN_SCREEN_TYPE && statsLabel == null,
     ).also { if (startImmediately) it.start() }
 
     /** With the detailed log on: the format the iPhone opened, under each audio experiment it concerns that is on. */
@@ -953,28 +948,19 @@ internal data class DecoderAttempt(
     val codecName: String?,
     val tuned: Boolean,
     val operatingRate: Int = 0,
-    val mtkMode: MtkDecoderMode = MtkDecoderMode.NONE,
 )
 
 /**
  * Configure attempts in order. Some vendor decoders (e.g. MediaTek c2.mtk.avc.decoder) reject the tuned
  * parameters with BAD_VALUE, so a minimal format and then software follow. An [operatingRate] is tried
- * first on its own, so a decoder that refuses it keeps the tuned format it gets without one. A
- * [lowLatencyDecoder] gets its tuned attempts before the default decoder's.
+ * first on its own, so a decoder that refuses it keeps the tuned format it gets without one.
  */
 internal fun videoDecoderAttempts(
     operatingRate: Int,
     softwareDecoder: String?,
-    lowLatencyDecoder: String? = null,
-    maximumMtkMode: MtkDecoderMode = MtkDecoderMode.NONE,
 ): List<DecoderAttempt> = buildList {
-    if (operatingRate > 0) lowLatencyDecoder?.let { add(DecoderAttempt(it, tuned = true, operatingRate)) }
-    lowLatencyDecoder?.let { add(DecoderAttempt(it, tuned = true)) }
-    val mtkModes = maximumMtkMode.attempts()
-    if (operatingRate > 0) {
-        mtkModes.forEach { add(DecoderAttempt(null, tuned = true, operatingRate, it)) }
-    }
-    mtkModes.forEach { add(DecoderAttempt(null, tuned = true, mtkMode = it)) }
+    if (operatingRate > 0) add(DecoderAttempt(null, tuned = true, operatingRate))
+    add(DecoderAttempt(null, tuned = true))
     add(DecoderAttempt(codecName = null, tuned = false))
     softwareDecoder?.let { add(DecoderAttempt(it, tuned = false)) }
 }
@@ -996,10 +982,6 @@ internal fun vendorLowLatencyKeys(codecName: String): List<String> =
     if (codecName.startsWith("c2.qti.") || codecName.startsWith("OMX.qcom.")) {
         listOf("vendor.qti-ext-dec-low-latency.enable", "vendor.qti-ext-dec-picture-order.enable")
     } else emptyList()
-
-/** The low-latency decoder to try at the next configure: none once another decoder ([used]) worked after it. */
-internal fun nextLowLatencyDecoder(requested: String?, used: DecoderAttempt?): String? =
-    if (requested != null && used != null && used.codecName != requested) null else requested
 
 /** Failure lines one video decoder worker writes at most, of each kind. */
 private const val MAX_FAILURE_REPORTS = 8
@@ -1024,7 +1006,6 @@ private class VideoDecoder(
      * next comes back from its queue or from feeding: a frame is shown as soon as it is decoded.
      */
     dedicatedOutputThread: Boolean = false,
-    private val mtkDecoderTuningEnabled: Boolean = false,
 ) : Closeable {
     // Per queued presentation time (decode thread only): when it was queued.
     private val queuedPresentationUs = LongArray(64)
@@ -1045,15 +1026,8 @@ private class VideoDecoder(
     // the current codec was configured with.
     private var operatingRate = operatingRate
     private var configuredRate = 0
-    private var maximumMtkMode = if (mtkDecoderTuningEnabled) {
-        MtkDecoderMode.LOW_LATENCY_NO_REORDER
-    } else MtkDecoderMode.NONE
-    private var configuredMtkMode = MtkDecoderMode.NONE
-    private var configuredMtkCodec2LowLatency = false
     // Whether the vendor low-latency parameters were set on the codec being configured.
     private var configuredVendorLowLatency = false
-    // Likewise the MTK Codec2 low-latency decoder, not tried again once another decoder had to take over.
-    private var lowLatencyDecoderRefused = false
     private var submittedFrameLogged = false
     private var duplicateConfigLogged = false
     private var failureReports = 0
@@ -1216,12 +1190,6 @@ private class VideoDecoder(
     private fun onJobFailure(stage: String, error: Exception) {
         if (running) Log.e(TAG, "video decoder job failed: $stage", error)
         if (running) reportFailure("stage=$stage", error)
-        // MTK vendor failures may surface as CodecException or the broader IllegalStateException.
-        // Retire the active experimental mode before recreating the decoder.
-        if (error is IllegalStateException) {
-            dropMtkTuning("codec failed during $stage")
-            dropMtkCodec2LowLatency("codec failed during $stage")
-        }
         // A codec in a failure loop fails about once a second: within the same budget as [reportFailure], so the
         // lines cannot push the rest of the session out of its log. The session summary still counts every one.
         if (vendorLowLatency && running) {
@@ -1316,20 +1284,9 @@ private class VideoDecoder(
             )
         }
         val requestedRate = operatingRate
-        val requestedMtkCodec2 = if (mtkDecoderTuningEnabled && !lowLatencyDecoderRefused) {
-            MtkDecoderTuning.codec2LowLatencyDecoderName(mime)
-        } else null
-        val requestedLowLatency = requestedMtkCodec2
-        val requestedMtkMode = if (mtkDecoderTuningEnabled &&
-            MtkDecoderTuning.legacyAcodecDecoderName(mime) != null) maximumMtkMode else MtkDecoderMode.NONE
         var configured: ConfiguredVideoDecoder? = null
         var used: DecoderAttempt? = null
-        for (attempt in videoDecoderAttempts(
-            requestedRate,
-            softwareDecoderName(mime),
-            requestedLowLatency,
-            requestedMtkMode,
-        )) {
+        for (attempt in videoDecoderAttempts(requestedRate, softwareDecoderName(mime))) {
             configured = tryConfigure(mime, csd, surface, attempt)
             if (configured != null) { used = attempt; break }
         }
@@ -1338,10 +1295,6 @@ private class VideoDecoder(
             report("decoder configuration failed mime=$mime size=${width}x$height")
         }
         if (nextOperatingRate(requestedRate, used) != requestedRate) dropOperatingRate("refused at configure")
-        if (nextLowLatencyDecoder(requestedLowLatency, used) != requestedLowLatency) {
-            report("low-latency decoder $requestedLowLatency dropped: refused at configure")
-            lowLatencyDecoderRefused = true
-        }
         renderedFrameLogged = false
         submittedFrameLogged = false
         synchronized(outputLock) {
@@ -1349,44 +1302,20 @@ private class VideoDecoder(
             outputLock.notifyAll()
         }
         configuredRate = used?.operatingRate ?: 0
-        configuredMtkMode = configured?.mtkMode ?: MtkDecoderMode.NONE
-        configuredMtkCodec2LowLatency = configured != null && requestedMtkCodec2 != null &&
-            configured.codecName.equals(requestedMtkCodec2, ignoreCase = true)
-        if (configured != null && MtkDecoderTuning.supportsLegacyAcodecKeys(configured.codecName) &&
-            configuredMtkMode.ordinal < requestedMtkMode.ordinal) {
-            report("MTK decoder tuning fell back at configure from=${requestedMtkMode.diagnosticName} " +
-                "to=${configuredMtkMode.diagnosticName}")
-            report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER,
-                "fallback ${requestedMtkMode.diagnosticName} → ${configuredMtkMode.diagnosticName}"))
-            maximumMtkMode = configuredMtkMode
-        }
         if (configured != null) {
             val rate = if (requestedRate > 0) " operatingRate=$configuredRate" else ""
             val lowLatency = if (vendorLowLatency) " vendorLowLatency=$configuredVendorLowLatency" else ""
             val output = if (outputThread != null) " outputThread=true" else ""
-            val mtk = when {
-                configuredMtkCodec2LowLatency -> " mtkTuning=codec2-low-latency"
-                MtkDecoderTuning.isDecoderName(configured.codecName) ->
-                    " mtkTuning=${configuredMtkMode.diagnosticName}"
-                else -> ""
-            }
             report("decoder=${configured.codecName} mime=$mime size=${width}x$height" +
-                "$rate$lowLatency$output$mtk")
+                "$rate$lowLatency$output")
             if (vendorLowLatency) {
                 report(ExperimentKeys.line(ExperimentKeys.LOW_LATENCY_DECODER,
                     if (configuredVendorLowLatency) "applied decoder=${configured.codecName}"
                     else "refused: decoder ${configured.codecName} has no vendor low-latency mode"))
             }
-            if (mtkDecoderTuningEnabled) {
-                val applied = configuredMtkCodec2LowLatency || (MtkDecoderTuning.isDecoderName(configured.codecName) &&
-                    configuredMtkMode != MtkDecoderMode.NONE)
-                report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER,
-                    if (applied) "applied decoder=${configured.codecName}$mtk"
-                    else "refused: decoder ${configured.codecName} runs without MTK tuning"))
-            }
             Log.i(
                 TAG,
-                "video decoder configured name=${configured.codecName} mime=$mime size=${width}x$height$mtk",
+                "video decoder configured name=${configured.codecName} mime=$mime size=${width}x$height",
             )
         }
     }
@@ -1396,30 +1325,10 @@ private class VideoDecoder(
         operatingRate = 0
     }
 
-    private fun dropMtkTuning(reason: String) {
-        val previous = configuredMtkMode
-        if (previous == MtkDecoderMode.NONE) return
-        val fallback = previous.fallback()
-        if (fallback.ordinal < maximumMtkMode.ordinal) maximumMtkMode = fallback
-        report("MTK decoder tuning ${previous.diagnosticName} dropped: $reason; " +
-            "next=${fallback.diagnosticName}")
-        report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER,
-            "fallback ${previous.diagnosticName} → ${fallback.diagnosticName}: $reason"))
-    }
-
-    private fun dropMtkCodec2LowLatency(reason: String) {
-        if (!configuredMtkCodec2LowLatency) return
-        configuredMtkCodec2LowLatency = false
-        lowLatencyDecoderRefused = true
-        report("MTK Codec2 low-latency decoder dropped: $reason; next=default")
-        report(ExperimentKeys.line(ExperimentKeys.MTK_DECODER, "fallback codec2-low-latency → default: $reason"))
-    }
-
     private fun buildFormat(
         mime: String,
         csd: List<ByteArray>,
         attempt: DecoderAttempt,
-        mtkMode: MtkDecoderMode,
     ): MediaFormat =
         MediaFormat.createVideoFormat(mime, width, height).apply {
             if (attempt.tuned) {
@@ -1427,14 +1336,12 @@ private class VideoDecoder(
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
                 if (attempt.operatingRate > 0) setInteger(MediaFormat.KEY_OPERATING_RATE, attempt.operatingRate)
             }
-            mtkMode.formatKeys().forEach { setInteger(it, 1) }
             csd.forEachIndexed { index, bytes -> setByteBuffer("csd-$index", ByteBuffer.wrap(bytes)) }
         }
 
     private data class ConfiguredVideoDecoder(
         val codec: MediaCodec,
         val codecName: String,
-        val mtkMode: MtkDecoderMode,
     )
 
     private fun tryConfigure(
@@ -1444,7 +1351,6 @@ private class VideoDecoder(
         attempt: DecoderAttempt,
     ): ConfiguredVideoDecoder? {
         var candidate: MediaCodec? = null
-        var mtkMode = MtkDecoderMode.NONE
         var codecName = attempt.codecName ?: "default"
         var phase = "create"
         var phaseStartNs = System.nanoTime()
@@ -1454,8 +1360,7 @@ private class VideoDecoder(
             candidate = codec
             val createdName = runCatching { codec.name }.getOrNull().orEmpty()
             codecName = createdName.ifEmpty { codecName }
-            mtkMode = appliedMtkDecoderMode(attempt.mtkMode, createdName)
-            val format = buildFormat(mime, csd, attempt, mtkMode)
+            val format = buildFormat(mime, csd, attempt)
             phase = "configure"
             phaseStartNs = System.nanoTime()
             val lowLatency = attempt.tuned && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
@@ -1471,7 +1376,7 @@ private class VideoDecoder(
             val configuredName = runCatching { codec.name }.getOrNull().orEmpty()
                 .ifEmpty { createdName }
                 .ifEmpty { attempt.codecName ?: "default" }
-            ConfiguredVideoDecoder(codec, configuredName, mtkMode)
+            ConfiguredVideoDecoder(codec, configuredName)
         } catch (error: Exception) {
             val phaseMs = (System.nanoTime() - phaseStartNs) / 1_000_000
             val elapsedMs = (System.nanoTime() - startedNs) / 1_000_000
@@ -1480,12 +1385,12 @@ private class VideoDecoder(
             }
             reportFailure("stage=configure phase=$phase phaseMs=$phaseMs elapsedMs=$elapsedMs " +
                 "tuned=${attempt.tuned} operatingRate=${attempt.operatingRate} " +
-                "mtkTuning=${mtkMode.diagnosticName} mime=$mime", error)
+                "mime=$mime", error)
             Log.w(
                 TAG,
                 "video decoder configure failed name=$codecName phase=$phase phaseMs=$phaseMs elapsedMs=$elapsedMs " +
                     "tuned=${attempt.tuned} operatingRate=${attempt.operatingRate} " +
-                    "mtkTuning=${mtkMode.diagnosticName} mime=$mime size=${width}x$height",
+                    "mime=$mime size=${width}x$height",
                 error,
             )
             null
@@ -1611,8 +1516,6 @@ private class VideoDecoder(
             dequeue = { codec.dequeueInputBuffer(INPUT_TIMEOUT_US) },
         )
         if (index < 0) {
-            dropMtkTuning("video decoder input stalled")
-            dropMtkCodec2LowLatency("video decoder input stalled")
             recover("video decoder input stalled")
             return
         }
@@ -1743,8 +1646,6 @@ private class VideoDecoder(
             awaitNotDequeuing(codec)
         }
         configuredRate = 0
-        configuredMtkMode = MtkDecoderMode.NONE
-        configuredMtkCodec2LowLatency = false
         if (codec != null) {
             try {
                 codec.stop()
