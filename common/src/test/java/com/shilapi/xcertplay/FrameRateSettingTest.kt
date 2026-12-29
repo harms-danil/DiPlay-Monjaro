@@ -28,7 +28,7 @@ class FrameRateSettingTest {
         assertEquals(listOf(lightest, "35 fps", "40 fps", "45 fps", "50 fps", "55 fps",
             activity.getString(R.string.s_60_fps_smoother_motion)), choose(row, 0))
         assertEquals(30, AirPlayPersistence.loadFps(activity))
-        assertEquals("$title · $lightest", row.text.toString())
+        assertEquals("the row has no room for the explanation", "$title · 30 fps", row.text.toString())
         choose(row, 4)
         assertEquals(50, AirPlayPersistence.loadFps(activity))
     }

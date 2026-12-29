@@ -6763,21 +6763,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             getString(R.string.black_corner_overlay_description), 14).apply { setPadding(0, 0, 0, dp(18)) })
     }
 
-    /** What CarPlay takes the car for; the iPhone shows both in the car's own page. */
-    private fun carIdentityControls(card: LinearLayout) {
-        fun name(title: Int, saved: String, save: (String) -> Unit) = card.addView(button("${getString(title)} · $saved", false) {
-            textInput(getString(title), saved, secret = false) {
-                if (it == saved) return@textInput
-                save(it)
-                markReconnectNeeded()
-                render()
-            }
-        }, matchButton(10, 60))
-        name(R.string.manufacturer, AirPlayPersistence.loadManufacturer(this)) { AirPlayPersistence.saveManufacturer(this, it) }
-        name(R.string.model, AirPlayPersistence.loadModel(this)) { AirPlayPersistence.saveModel(this, it) }
-        card.addView(label(getString(R.string.settings_car_identity_note), 14, MUTED).apply { setPadding(0, dp(8), 0, 0) })
-    }
-
     private fun openClusterSafeAreaEditor() {
         clusterSafeAreaDialog?.dismiss()
         val initial = AirPlayPersistence.loadClusterSafeAreaRect(this)
@@ -7181,11 +7166,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         card.addView(label(getString(R.string.settings_car_make_description), 14, MUTED))
         val detected = CarMake.detected(this)
         if (detected != carMake()) {
-            card.addView(label(getString(R.string.settings_car_make_detected, carMakeLabel(detected)), 14, WARNING).apply {
+            val note = if (detected == CarMake.GEELY) R.string.settings_car_make_detected_geely
+                else R.string.settings_car_make_detected_other
+            card.addView(label(getString(note), 14, WARNING).apply {
                 setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0)
             })
         }
-        carIdentityControls(card)
     }
 
     private fun carButtonControls(parent: LinearLayout) {
@@ -7352,10 +7338,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             when (it) {
                 30 -> getString(R.string.s_30_fps_lighter_load)
                 60 -> getString(R.string.s_60_fps_smoother_motion)
-                else -> "$it fps"
+                else -> getString(R.string.frame_rate_value, it)
             }
         }
-        choice(parent, getString(R.string.frame_rate), labels, rates.indexOf(current)) { AirPlayPersistence.saveFps(this, rates[it]) }
+        // The button shares its row with two others: the explanation after the rate would not fit.
+        val shown = rates.map { getString(R.string.frame_rate_value, it) }
+        choice(parent, getString(R.string.frame_rate), labels, rates.indexOf(current), shown = shown) { AirPlayPersistence.saveFps(this, rates[it]) }
     }
 
     private fun askCarPlayLength(start: Int, onApply: (Int) -> Unit) {
@@ -8288,9 +8276,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
 
     /** [nextConnection]: the choice takes effect only in a new session, so a change shows the reconnect bar. */
     private fun choice(parent: LinearLayout, title: String, options: List<String>, current: Int, nextConnection: Boolean = true,
-        enabled: Boolean = true, save: (Int) -> Unit) {
+        enabled: Boolean = true, shown: List<String> = options, save: (Int) -> Unit) {
         var selection = current
-        val button = button("$title · ${options[selection]}", false) {}.apply { isEnabled = enabled }
+        val button = button("$title · ${shown[selection]}", false) {}.apply { isEnabled = enabled }
         button.setOnClickListener {
             var pendingSelection = selection
             appDialogBuilder().setTitle(title)
@@ -8299,7 +8287,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                     if (pendingSelection != selection) {
                         selection = pendingSelection
                         save(selection)
-                        button.text = "$title · ${options[selection]}"
+                        button.text = "$title · ${shown[selection]}"
                         if (nextConnection) markReconnectNeeded()
                     }
                 }.setNegativeButton(getString(R.string.cancel), null).show()

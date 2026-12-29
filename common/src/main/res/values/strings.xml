@@ -187,10 +187,8 @@
     <string name="looking_for_your_paired_iphone">Looking for your paired iPhone…</string>
     <string name="made_possible_by_open_source">Made possible by open source</string>
     <string name="make_diplay_feel_right_for_your_car">Make DiPlay feel right for your car.</string>
-    <string name="manufacturer">Manufacturer</string>
     <string name="mfi_authentication_ready">MFi authentication ready</string>
     <string name="mfi_certificate_signing_target">MFi certificate</string>
-    <string name="model">Model</string>
     <string name="resolution_native">Native</string>
     <string name="navigation_stream_type">Navigation stream type</string>
     <string name="nearby_devices">Nearby devices</string>
@@ -798,11 +796,12 @@
     <string name="setup_car_geely_note">DiPlay keeps Android\'s own sound routing and offers the Geely features.</string>
     <string name="setup_geely_adb_hint">Optional. With ADB over the network, DiPlay sets up its own permissions. Find it later in Settings → Connection → Permissions and connection help.</string>
     <string name="settings_car_make_title">Car</string>
-    <string name="settings_car_make_description">DiPlay shows only the settings that work in this car. The CarPlay car button follows it at the next connection.</string>
-    <string name="settings_car_make_detected">This head unit looks like %1$s.</string>
+    <string name="settings_car_make_description">Sets the icon and name of the car button in CarPlay, the steps of the setup guide, and the defaults for buffered music, direct video output and low-latency decoding. CarPlay follows the choice from the next connection.</string>
+    <string name="settings_car_make_detected_geely">This looks like a Geely head unit.</string>
+    <string name="settings_car_make_detected_other">DiPlay does not recognise a Geely head unit here.</string>
     <string name="car_make_other">Another car</string>
     <string name="setup_car_make_choose">Which car is this?</string>
-    <string name="setup_car_other">DiPlay did not recognise a Geely head unit. It keeps Android\'s own sound routing and shows every setting.</string>
+    <string name="setup_car_other">Another car is chosen. DiPlay uses Android\'s own sound routing.</string>
     <string name="settings_hotspot_block_forwarding">Keep the iPhone\'s internet on cellular</string>
     <string name="settings_hotspot_block_forwarding_description">The iPhone uses its cellular data, not the car. From the next connection.</string>
     <string name="settings_hotspot_block_forwarding_details">For a car that also joins the iPhone\'s hotspot. Otherwise the iPhone\'s internet can loop through the car and back, and the iPhone loses it. After the car hotspot starts, DiPlay stops the car from passing on what its hotspot sends, so the iPhone uses its cellular data. CarPlay is not affected. Needs ADB access and root on the head unit. Turn it off when the car shares its own modem\'s internet with the iPhone.</string>

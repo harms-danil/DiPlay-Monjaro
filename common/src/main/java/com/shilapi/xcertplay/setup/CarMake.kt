@@ -5,7 +5,8 @@ import com.shilapi.xcertplay.host.R
 
 /**
  * The car DiPlay runs in. The driver may choose it; until then DiPlay guesses from the head unit.
- * It decides which car-specific settings appear and what the CarPlay car button shows.
+ * It decides what the CarPlay car button shows, the steps of the setup guide and the defaults of the settings
+ * proven on a Geely (AirPlayPersistence.geelyDefault).
  */
 enum class CarMake(val key: String) {
     GEELY("geely"),

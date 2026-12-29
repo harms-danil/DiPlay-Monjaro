@@ -70,8 +70,18 @@ class PictureSettingsUiTest {
 
     @Test fun theVehiclePage() {
         val screen = open(SettingsCategory.VEHICLE)
-        assertTrue(texts(screen).any { it == "${screen.getString(R.string.model)} · ${AirPlayPersistence.loadModel(context)}" })
+        assertTrue(texts(screen).any { it == screen.getString(R.string.settings_car_make_description) })
         draw(screen, "settings-vehicle.png")
+    }
+
+    @Test fun aCarOtherThanTheDetectedOneIsPointedOut() {
+        val other = context.getString(R.string.settings_car_make_detected_other)
+        val geely = context.getString(R.string.settings_car_make_detected_geely)
+        com.shilapi.xcertplay.setup.CarMake.save(context, com.shilapi.xcertplay.setup.CarMake.GEELY)
+        texts(open(SettingsCategory.VEHICLE)).let { assertTrue(other in it); assertFalse(geely in it) }
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", "ECARX KX11")
+        com.shilapi.xcertplay.setup.CarMake.save(context, com.shilapi.xcertplay.setup.CarMake.OTHER)
+        texts(open(SettingsCategory.VEHICLE)).let { assertTrue(geely in it); assertFalse(other in it) }
     }
 
     private fun open(category: SettingsCategory): DiPlayActivity {

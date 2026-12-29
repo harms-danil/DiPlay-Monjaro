@@ -192,8 +192,6 @@ class CarPlayHostSettingsTest {
 
     /** DiPlay's settings save while this screen lives, and a reconnect does not build it anew. */
     @Test fun aNewSessionAsksForWhatTheSettingsSavedMeanwhile() {
-        AirPlayPersistence.saveManufacturer(activity, "Geely")
-        AirPlayPersistence.saveModel(activity, "Monjaro")
         AirPlayPersistence.saveSafeAreaDrawOutside(activity, false)
         AirPlayPersistence.saveMainDisplayDisableSafeArea(activity, true)
         AirPlayPersistence.saveHevcEnabled(activity, false)
@@ -203,8 +201,6 @@ class CarPlayHostSettingsTest {
         runCatching {
             activity.javaClass.getDeclaredMethod("startCarPlay", size.javaClass).apply { isAccessible = true }.invoke(activity, size)
         }
-        assertEquals("Geely", field("manufacturer"))
-        assertEquals("Monjaro", field("model"))
         assertEquals(false, field("safeAreaDrawOutside"))
         assertEquals(true, field("mainDisplayDisableSafeArea"))
         assertEquals(false, field("hevcEnabled"))

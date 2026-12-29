@@ -73,6 +73,6 @@
     <string name="settings_hevc_software_short">If the picture breaks up with HEVC. Loads the processor more. Applies from the next connection.</string>
     <string name="settings_temporary_system_bars_short">Swipe up over CarPlay to show the car\'s bars.</string>
     <string name="settings_physical_size_basis_note">Which side of the screen the CarPlay size is measured by.</string>
-    <string name="settings_car_identity_note">The iPhone receives these names when CarPlay connects.</string>
     <string name="safe_area_editor_hint">Drag the lines at the screen edges: CarPlay keeps its buttons inside them.</string>
+    <string name="frame_rate_value">%1$d fps</string>
 </resources>

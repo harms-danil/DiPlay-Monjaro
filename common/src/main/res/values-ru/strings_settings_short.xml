@@ -73,6 +73,6 @@
     <string name="settings_hevc_software_short">Если с HEVC изображение рассыпается. Сильнее нагружает процессор. Со следующего подключения.</string>
     <string name="settings_temporary_system_bars_short">Свайп вверх поверх CarPlay показывает панели автомобиля.</string>
     <string name="settings_physical_size_basis_note">По какой стороне экрана считать размер CarPlay.</string>
-    <string name="settings_car_identity_note">Эти названия iPhone получает при подключении CarPlay.</string>
     <string name="safe_area_editor_hint">Перетащите линии у краёв экрана: кнопки CarPlay останутся внутри них.</string>
+    <string name="frame_rate_value">%1$d кадров/с</string>
 </resources>

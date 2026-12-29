@@ -670,8 +670,6 @@ class AdaptiveSettingsUiTest {
             R.string.black_corner_overlay, R.string.temporary_system_bars, R.string.physical_size_basis)) {
             assertEquals(screen.getString(title), SettingsCategory.DISPLAY, categoryOf(title))
         }
-        assertTrue(index.any { ReflectionHelpers.getField<String>(it, "title").startsWith(screen.getString(R.string.manufacturer)) &&
-            ReflectionHelpers.getField<SettingsCategory>(it, "category") == SettingsCategory.VEHICLE })
     }
 
     @Test fun aRowBeforeAButtonKeepsTheGap() {

@@ -184,8 +184,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         remoteMfiToken = remoteMfiToken.takeIf { it.isNotEmpty() },
         identification = Iap2IdentificationConfig(
             name = "DiPlay",
-            modelIdentifier = normalizedModel(),
-            manufacturer = normalizedManufacturer(),
+            modelIdentifier = AirPlayPersistence.ACCESSORY_NAME,
+            manufacturer = AirPlayPersistence.ACCESSORY_NAME,
             serialNumber = "DIPLAY-" + DiPlayBootstrap.deviceId(airPlayIdentity).replace(":", ""),
             firmwareVersion = "0.1.0",
             hardwareVersion = "1.0",
@@ -467,8 +467,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var advancedAudioChannelMappingSupported = false
     private var advancedAudioChannelMapping = false
     private var navigationStreamType = 14
-    private var manufacturer = AirPlayPersistence.DEFAULT_MANUFACTURER
-    private var model = AirPlayPersistence.DEFAULT_MODEL
     private var oemLabel = AirPlayPersistence.DEFAULT_OEM_LABEL
     private var fps = AirPlayDisplaySettings.DEFAULT_FPS
     private var widthPhysicalMm = AirPlayDisplaySettings.DEFAULT_WIDTH_PHYSICAL_MM
@@ -884,8 +882,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             advancedAudioChannelMappingSupported &&
                 AirPlayPersistence.loadAdvancedAudioChannelMapping(this)
         navigationStreamType = AirPlayPersistence.loadNavigationStreamType(this)
-        manufacturer = AirPlayPersistence.loadManufacturer(this)
-        model = AirPlayPersistence.loadModel(this)
         oemLabel = AirPlayPersistence.loadOemLabel(this)
         fps = AirPlayPersistence.loadFps(this)
         widthPhysicalMm = AirPlayPersistence.loadWidthPhysicalMm(this)
@@ -2825,8 +2821,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             hevc = sessionHevc,
             microphone = microphoneAvailable,
             microphoneOpus = com.shilapi.xcertplay.media.OpusEncoderSupport.isAvailable(),
-            manufacturer = normalizedManufacturer(),
-            model = normalizedModel(),
+            manufacturer = AirPlayPersistence.ACCESSORY_NAME,
+            model = AirPlayPersistence.ACCESSORY_NAME,
             oemLabel = oemLabel,
             icons = listOf(loadAirPlayIcon()),
             videoInCar = EcarxWheelSpeed.present() && com.shilapi.xcertplay.hud.CarOutputSettings.videoWhileParked(this),
@@ -2955,12 +2951,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             scheduleDisplaySize(view.width, view.height)
         }
     }
-
-    private fun normalizedManufacturer(): String =
-        manufacturer.trim().ifBlank { AirPlayPersistence.DEFAULT_MANUFACTURER }
-
-    private fun normalizedModel(): String =
-        model.trim().ifBlank { AirPlayPersistence.DEFAULT_MODEL }
 
     private fun createMediaSink(
         videoWidth: Int,
