@@ -1,7 +1,6 @@
 package com.shilapi.xcertplay
 
 import com.shilapi.xcertplay.setup.CarMake
-import android.app.AlertDialog
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.animation.ObjectAnimator
@@ -10,18 +9,14 @@ import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.content.res.ColorStateList
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -33,17 +28,12 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.media.MediaCodecList
 import android.media.MediaFormat
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
-import android.text.Editable
-import android.text.InputType
-import android.text.TextUtils
-import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -57,24 +47,15 @@ import android.view.ViewTreeObserver
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.HorizontalScrollView
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -83,7 +64,6 @@ import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.airplay.AirPlayConfig
 import com.shilapi.xcertplay.airplay.AirPlayDisplaySettings
-import com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis
 import com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeMm
 import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.airplay.CarPlayUiScale
@@ -115,16 +95,10 @@ import com.shilapi.xcertplay.network.WirelessStartupPolicy
 import com.shilapi.xcertplay.orchestration.CarPlayStatus
 import com.shilapi.xcertplay.orchestration.CarPlayTransport
 import com.shilapi.xcertplay.orchestration.ConnectionFailureCause
-import com.shilapi.xcertplay.orchestration.ManualHotspotBand
 import com.shilapi.xcertplay.orchestration.ManualHotspotSecurity
 import com.shilapi.xcertplay.orchestration.ManualHotspotValidation
 import com.shilapi.xcertplay.orchestration.MfiTarget
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
-import com.shilapi.xcertplay.orchestration.isManualHotspotChannelCompatible
-import com.shilapi.xcertplay.settings.ConnectionSettingsSection
-import com.shilapi.xcertplay.settings.DisplaySettingsSection
-import com.shilapi.xcertplay.settings.SettingsTheme
-import com.shilapi.xcertplay.settings.SettingsWidgets
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import com.shilapi.xcertplay.transport.Iap2LocationProvider
 import com.shilapi.xcertplay.transport.BluetoothLinkCheck
@@ -140,6 +114,7 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -150,13 +125,6 @@ import kotlin.math.roundToInt
  * Apple devices are discovered by vendor ID; CH341 uses the configured VID/PID below.
  */
 open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
-    private data class SettingsBaseline(
-        val safeAreaRects: MutableMap<DisplaySize, SafeAreaRect?>,
-        val customIconBytes: ByteArray?,
-        // Statuses wait while the menu is open, so the line it showed before is still the session's.
-        val hotspotStatus: HotspotStatus,
-    )
-
     private data class PendingAssignedSiriDoublePress(
         val physicalKey: Triple<Int, Int, Int>,
         val assignedKey: WheelKey,
@@ -234,8 +202,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         wifiP2pPreferredChannel = AirPlayPersistence.loadWifiP2pPreferredChannel(this),
         manualHotspotSsid = manualHotspotSsid,
         manualHotspotPassphrase = manualHotspotPassphrase,
-        manualHotspotBand = manualHotspotBand,
-        manualHotspotChannel = manualHotspotChannel,
         manualHotspotSecurity = manualHotspotSecurity,
         manualHotspotInterface = manualHotspotInterface,
         existingWifiSsid = existingWifiSsid,
@@ -265,7 +231,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             )
             wirelessPermissionsRefused = !wirelessPermissionsReady
             showMissingWirelessPermission()
-            updateHotspotStatusBlock()
             maybeStartCarPlay()
         }
     private val wiredPermissions =
@@ -296,13 +261,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 appendLog("Location permission granted")
             } else if (locationReportingEnabled) {
                 locationReportingEnabled = false
-                if (!menuOpen) {
-                    AirPlayPersistence.saveLocationReportingEnabled(
-                        this@CarPlayHostActivity,
-                        false,
-                    )
-                }
-                locationReportingSwitch?.isChecked = false
+                AirPlayPersistence.saveLocationReportingEnabled(this@CarPlayHostActivity, false)
                 val approximateOnly =
                     grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
                 appendLog(
@@ -313,32 +272,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                     },
                 )
             }
-            updateResolutionMenu()
-            if (!menuOpen) requestStartupPrerequisites()
-        }
-
-    private val imagePicker =
-        registerForActivityResult(ActivityResultContracts.GetContent(), ::cropSelectedImage)
-    private val imageDocumentPicker =
-        registerForActivityResult(ActivityResultContracts.OpenDocument(), ::cropSelectedImage)
-    private fun cropSelectedImage(uri: Uri?) {
-        if (uri == null) {
-            externalActivityInProgress = false
-            return
-        }
-        imageCrop.launch(
-            Intent(this, ImageCropActivity::class.java)
-                .setData(uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-        )
-    }
-    private val imageCrop =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            externalActivityInProgress = false
-            if (result.resultCode == RESULT_OK) {
-                updateAirPlayIconPreview()
-                appendLog("Custom AirPlay icon updated")
-            }
+            requestStartupPrerequisites()
         }
 
     // The full-window viewport stays independent of the letterboxed SurfaceView dimensions.
@@ -426,59 +360,31 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var picturePanel: View? = null
     private var picturePanelGeneration = 0
     private var gestureOverlay: View? = null
-    private var settingsMenu: View? = null
     private var quickMenu: QuickMenu? = null
-    private var parametersWaits = 0
+    private var safeAreaWaits = 0
     /**
-     * The parameters screen holds connection work back, a new window size included: with the system bars just
-     * switched in Settings, it opens only after the size settled and CarPlay followed it.
+     * The safe area is drawn for one window size: with the system bars just switched in Settings, the editor opens
+     * only after the size settled and CarPlay followed it.
      */
-    private val openParameters = object : Runnable {
+    private val openSafeAreaWhenSettled = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed || !hostAppearanceResumed) return
             val busy = pendingDisplaySize != null || handshakeResetInProgress || controller == null ||
                 !CarPlayBackgroundSession.active
-            if (busy && parametersWaits++ < PARAMETERS_MAX_WAITS) {
-                mainHandler.postDelayed(this, PARAMETERS_SETTLE_MILLIS)
-            } else if (!busy) openSettingsMenu()
+            if (busy && safeAreaWaits++ < SAFE_AREA_MAX_WAITS) {
+                mainHandler.postDelayed(this, SAFE_AREA_SETTLE_MILLIS)
+            } else if (!busy) openSafeAreaEditor()
         }
     }
-    private var settingsMenuCategoryKey = "connection"
-    private var settingsMenuContentScroll: ScrollView? = null
-    private var mfiTargetGroup: RadioGroup? = null
-    private var mfiI2cFields: View? = null
-    private var mfiRemoteFields: View? = null
-    private var mfiErrorView: TextView? = null
-    private var mfiI2cPathInput: EditText? = null
-    private var remoteMfiServerInput: EditText? = null
-    private var remoteMfiTokenInput: EditText? = null
-    private var settingsBaseline: SettingsBaseline? = null
-    // The staged menu settings as they stood when it opened, so leaving can tell whether any
-    // edit is pending. A hash, not the values: one of them is the hotspot passphrase.
-    private var menuSettingsSignature: Int? = null
-    // The same for the Wi-Fi details that Save checks, so details the menu left alone are not checked.
-    private var menuWirelessNetworkSignature: Int? = null
-    // Opens the menu page that holds a view; set by the menu that is showing.
-    private var revealInSettingsMenu: (View) -> Unit = {}
-    private var locationReportingSwitch: Switch? = null
     private var statusView: TextView? = null
     private var statusScrollView: ScrollView? = null
     private var stageStatusView: TextView? = null
-    private var resolutionValueView: TextView? = null
-    private var resolutionPreviewView: TextView? = null
-    private var hotspotStatusView: TextView? = null
-    private var manualHotspotFields: View? = null
-    private var existingWifiFields: View? = null
-    private var existingWifiErrorView: TextView? = null
-    private var manualHotspotErrorView: TextView? = null
-    private var iconPreviewView: ImageView? = null
-    private var iconStatusView: TextView? = null
-    private var safeAreaSummaryView: TextView? = null
     private var safeAreaEditor: View? = null
     private var safeAreaEditorView: SafeAreaEditorView? = null
+    private var safeAreaCard: LinearLayout? = null
+    private var safeAreaCancel: View? = null
     private var safeAreaEditSize: DisplaySize? = null
     private var safeAreaEditorActive = false
-    private var externalActivityInProgress = false
     private var sink: AndroidMediaSink? = null
     private var controller: CarPlayController? = null
     private val videoSurfaceOwner = CarPlayVideoSurfaceOwner<Surface>(
@@ -550,7 +456,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
     private var touchOutsideContent = false
     private var displayScalePercent = 100
-    private var displayScaleTenths = CarPlayDisplayScale.DEFAULT_TENTHS
     private var uiScalePercent = CarPlayUiScale.DEFAULT
     private var displayDiagnosticAttempt: String? = null
     private var hevcEnabled = true
@@ -562,8 +467,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var advancedAudioChannelMappingSupported = false
     private var advancedAudioChannelMapping = false
     private var navigationStreamType = 14
-    private var debugLogsEnabled = false
-    private var autoStartOnBoot = false
     private var manufacturer = AirPlayPersistence.DEFAULT_MANUFACTURER
     private var model = AirPlayPersistence.DEFAULT_MODEL
     private var oemLabel = AirPlayPersistence.DEFAULT_OEM_LABEL
@@ -573,7 +476,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var maximumDetectedWidthPixels = 0
     private var maximumDetectedHeightPixels = 0
     private var rightHandDrive = false
-    private var carPlayDock = CarPlayDock.AUTOMATIC
     /** The view areas the next session declares (see createAirPlayConfig). */
     private var pendingViewAreas: CarPlayViewAreas? = null
     /** The dock the running session declared; null before the first connection. */
@@ -605,8 +507,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var existingWifiPassphrase = ""
     private var existingWifiInterface = ""
     private var manualHotspotPassphrase = ""
-    private var manualHotspotBand = ManualHotspotBand.AUTO
-    private var manualHotspotChannel = 0
     private var manualHotspotSecurity = ManualHotspotSecurity.OPEN
     private var manualHotspotInterface = ""
     private var awaitingVpnConsent = false
@@ -617,8 +517,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var wiredPermissionsResolved = false
     private var awaitingLocationPermission = false
     private var vpnReady = false
-    private var hotspotStatus = HotspotStatus(state = "off")
-    private var menuOpen = false
     private var latestStage = "Preparing CarPlay"
     /** English strings for [friendlyStage], whose keywords are English whatever the UI language. */
     private val englishResources: Resources by lazy {
@@ -656,7 +554,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var activeAirPlaySession: AirPlaySession? = null
     private val activeScreenStreamTypes = mutableSetOf<Int>()
     private var handshakeResetInProgress = false
-    private var startAfterHandshakeReset = false
     // Volatile: a car hotspot restart checks it off the main thread before switching the hotspot off.
     @Volatile private var restartGeneration = 0
     private var reconnectScheduled = false
@@ -685,11 +582,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var experimentSessionOwner: Any? = null
     private var externalControllerLogged = false
     private var gestureFingerCount = 3
-    // exp screen_gestures: what each gesture does; off, down opens the menu and up shows the system bars.
-    private var gestureActions: Map<ScreenGestureSlot, ScreenGestureAction> =
-        ScreenGestureSlot.entries.associateWith(ScreenGestureSettings::defaultAction)
-    private var gestureCustom = false
-    private val gestureLongPress = Runnable { onGestureLongPress() }
     private var dimOverlay: View? = null
     private var sessionNightOverride = false
     private var settingsGestureHint: TextView? = null
@@ -705,8 +597,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var heldTouchX = 0f
     private var heldTouchY = 0f
     private val sendHeldTouch = Runnable { flushHeldTouch() }
-    private var recoveryPendingAfterMenu = false
-    private var failurePendingAfterMenu: CarPlayStatus.Failed? = null
     private val shuttingDown = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val requestDelayedAssignedSiri = Runnable {
@@ -927,8 +817,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                         closePicturePanel()
                     } else if (quickMenu != null) {
                         closeQuickMenu()
-                    } else if (menuOpen) {
-                        if (safeAreaEditorActive) closeSafeAreaEditor() else leaveSettingsMenu()
+                    } else if (safeAreaEditorActive) {
+                        closeSafeAreaEditor()
                     } else {
                         showDiPlayHome()
                     }
@@ -955,7 +845,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private fun loadPersistedSettings() {
-        carPlayDock = CarPlayDock.load(this)
         carPlayNightMode = AirPlayPersistence.loadCarPlayNightMode(this)
         ambientLightThreshold = AirPlayPersistence.loadAmbientLightThreshold(this)
         ambientDelaySeconds = AirPlayPersistence.loadAmbientDelaySeconds(this)
@@ -967,10 +856,24 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             ambientDelaySeconds,
             nightSchedule,
         )
-        gestureFingerCount = AirPlayPersistence.loadSettingsGestureFingers(this)
-        loadScreenGestures()
+        loadQuickMenuGesture()
+        AirPlayPersistence.loadMaximumDetectedDisplay(this).let { (width, height) ->
+            maximumDetectedWidthPixels = width
+            maximumDetectedHeightPixels = height
+        }
+        hideTopBar = AirPlayPersistence.loadHideTopBar(this)
+        hideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
+        temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
+        loadSessionSettings()
+        loadCornerRadius()
+        locationPermissionAvailable = hasFineLocationPermission()
+        loadConnectionSettings()
+        wirelessPermissionsReady = !wirelessEnabled || hasRequiredWirelessPermissions()
+    }
+
+    /** What a session is asked for. Read again before each one: DiPlay's settings change it while this screen lives. */
+    private fun loadSessionSettings() {
         displayScalePercent = AirPlayPersistence.loadDisplayScalePercent(this)
-        displayScaleTenths = CarPlayDisplayScale.sanitize((displayScalePercent + 5) / 10)
         // Size is now chosen only through CarPlaySize; ignore the canvas scale older builds stored.
         uiScalePercent = CarPlayUiScale.DEFAULT
         hevcEnabled = AirPlayPersistence.loadHevcEnabled(this)
@@ -981,30 +884,31 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             advancedAudioChannelMappingSupported &&
                 AirPlayPersistence.loadAdvancedAudioChannelMapping(this)
         navigationStreamType = AirPlayPersistence.loadNavigationStreamType(this)
-        debugLogsEnabled = AirPlayPersistence.loadDebugLogsEnabled(this)
-        autoStartOnBoot = AirPlayPersistence.loadAutoStartOnBoot(this)
         manufacturer = AirPlayPersistence.loadManufacturer(this)
         model = AirPlayPersistence.loadModel(this)
         oemLabel = AirPlayPersistence.loadOemLabel(this)
         fps = AirPlayPersistence.loadFps(this)
         widthPhysicalMm = AirPlayPersistence.loadWidthPhysicalMm(this)
         physicalSizeBasis = AirPlayPersistence.loadPhysicalSizeBasis(this)
-        AirPlayPersistence.loadMaximumDetectedDisplay(this).let { (width, height) ->
-            maximumDetectedWidthPixels = width
-            maximumDetectedHeightPixels = height
-        }
         rightHandDrive = AirPlayPersistence.loadRightHandDrive(this)
-        hideTopBar = AirPlayPersistence.loadHideTopBar(this)
-        hideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
-        temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
         safeAreaDrawOutside = AirPlayPersistence.loadSafeAreaDrawOutside(this)
         mainDisplayDisableSafeArea = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
+    }
+
+    /** The black corners are DiPlay's own drawing, so a radius applies at once; the iPhone's mask needs a new session. */
+    private fun loadCornerRadius() {
         blackCornerRadiusDp = AirPlayPersistence.loadBlackCornerRadiusDp(this)
         blackCornerOverlay?.radiusDp = localCornerRadius()
         if (blackCornerRadiusDp != CarPlayBlackCornerOverlay.IPHONE_MASK) clearIphoneCornerMask()
-        locationPermissionAvailable = hasFineLocationPermission()
-        loadConnectionSettings()
-        wirelessPermissionsReady = !wirelessEnabled || hasRequiredWirelessPermissions()
+    }
+
+    private fun loadQuickMenuGesture() {
+        gestureFingerCount = AirPlayPersistence.loadSettingsGestureFingers(this)
+        // No fingers, no quick menu: nothing could undo what its buttons did.
+        if (gestureFingerCount == 0) {
+            clearDim()
+            clearSessionNight()
+        }
     }
 
     /**
@@ -1026,8 +930,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         existingWifiInterface = AirPlayPersistence.loadExistingWifiInterface(this)
         manualHotspotSsid = AirPlayPersistence.loadManualHotspotSsid(this)
         manualHotspotPassphrase = AirPlayPersistence.loadManualHotspotPassphrase(this)
-        manualHotspotBand = AirPlayPersistence.loadManualHotspotBand(this)
-        manualHotspotChannel = AirPlayPersistence.loadManualHotspotChannel(this)
         manualHotspotSecurity = AirPlayPersistence.loadManualHotspotSecurity(this)
         manualHotspotInterface = AirPlayPersistence.loadManualHotspotInterface(this)
     }
@@ -1157,12 +1059,10 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val permissions = requiredWirelessPermissions()
         if (permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
             wirelessPermissionsReady = true
-            updateHotspotStatusBlock()
             maybeStartCarPlay()
             return
         }
         wirelessPermissionsReady = false
-        updateHotspotStatusBlock()
         awaitingWirelessPermissions = true
         wirelessPermissions.launch(permissions.toTypedArray())
     }
@@ -1213,7 +1113,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         if (isNewUsbAttachment(intent, savedInstanceState = null)) {
             CarPlayBackgroundSession.connectionStarted()
             if (wirelessEnabled) {
-                if (menuOpen) cancelSettingsEdits()
+                closeSafeAreaEditor()
                 AirPlayPersistence.saveWirelessEnabled(this, false)
                 wirelessEnabled = false
                 wirelessPermissionsReady = true
@@ -1282,11 +1182,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         nightModeController.resume(systemNight)
         AppAppearanceRuntime.publishHost(this, darkMode)
         refreshAppAppearance()
-        if (!menuOpen) {
-            displayScalePercent = AirPlayPersistence.loadDisplayScalePercent(this)
-            displayScaleTenths = CarPlayDisplayScale.sanitize((displayScalePercent + 5) / 10)
-            updateResolutionMenu()
-        }
         if (intent.getBooleanExtra("picture_controls", false)) {
             intent.removeExtra("picture_controls")
             openPicturePanel()
@@ -1297,41 +1192,35 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             recreate()
             return
         }
-        if (CarPlayBackgroundSession.parametersRequested) {
-            CarPlayBackgroundSession.parametersRequested = false
-            mainHandler.removeCallbacks(openParameters)
-            parametersWaits = 0
-            mainHandler.postDelayed(openParameters, PARAMETERS_SETTLE_MILLIS)
+        if (CarPlayBackgroundSession.safeAreaRequested) {
+            CarPlayBackgroundSession.safeAreaRequested = false
+            mainHandler.removeCallbacks(openSafeAreaWhenSettled)
+            safeAreaWaits = 0
+            mainHandler.postDelayed(openSafeAreaWhenSettled, SAFE_AREA_SETTLE_MILLIS)
         }
         // The settings screen returns here with FLAG_ACTIVITY_REORDER_TO_FRONT, so this screen is
         // resumed, not recreated: refresh what that screen can change before it is used again.
-        if (!menuOpen) loadConnectionSettings()
+        loadConnectionSettings()
         locationPermissionAvailable = hasFineLocationPermission()
-        if (locationReportingEnabled && !locationPermissionAvailable && !menuOpen) {
+        if (locationReportingEnabled && !locationPermissionAvailable) {
             requestLocationPermission()
         }
         wirelessPermissionsReady = !wirelessEnabled || hasRequiredWirelessPermissions()
         showMissingWirelessPermission()
-        advancedAudioChannelMapping =
-            advancedAudioChannelMappingSupported &&
-                AirPlayPersistence.loadAdvancedAudioChannelMapping(this)
-        if (!menuOpen) gestureFingerCount = AirPlayPersistence.loadSettingsGestureFingers(this)
-        loadScreenGestures()
-        if (!menuOpen) temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
+        loadQuickMenuGesture()
+        loadCornerRadius()
+        temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
         settingsGestureHint?.text = settingsGestureHintText()
         ensureClusterPresentation()
         AirPlayPersistence.overlaySettingsListener = { runOnUiThread { applyClusterTurnOverlay() } }
         com.shilapi.xcertplay.hud.NavigationOutputs.setTurnOverlayListener(clusterTurnOverlayListener)
         mainHandler.removeCallbacks(refreshTurnOverlay)
         mainHandler.post(refreshTurnOverlay)
-        var systemBarsChanged = false
-        if (!menuOpen) {
-            val savedHideTopBar = AirPlayPersistence.loadHideTopBar(this)
-            val savedHideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
-            systemBarsChanged = hideTopBar != savedHideTopBar || hideBottomBar != savedHideBottomBar
-            hideTopBar = savedHideTopBar
-            hideBottomBar = savedHideBottomBar
-        }
+        val savedHideTopBar = AirPlayPersistence.loadHideTopBar(this)
+        val savedHideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
+        val systemBarsChanged = hideTopBar != savedHideTopBar || hideBottomBar != savedHideBottomBar
+        hideTopBar = savedHideTopBar
+        hideBottomBar = savedHideBottomBar
         returnedFromHotspotScreen()
         maybeStartCarPlay()
         applyFullscreenMode()
@@ -1567,7 +1456,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             }
         } else WheelZoomKeys.Action.PASS
         if (remappedMedia != WheelZoomKeys.Action.PASS) return true
-        val overlayOpen = menuOpen || quickMenu != null
+        val overlayOpen = safeAreaEditorActive || quickMenu != null
         val knobPrimary = !overlayOpen && AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this)
         val fromController = CarPlayRemoteKeys.fromExternalController(event, AirPlayPersistence.loadExternalController(this))
         val externalController = !overlayOpen && !knobPrimary && fromController
@@ -1730,7 +1619,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
 
     override fun onPause() {
         cancelTemporarySystemBars()
-        cancelGestureLongPress()
+        gestureTracking = false
         mainHandler.removeCallbacks(watchHotspot)
         hostAppearanceResumed = false
         AppAppearanceRuntime.clearHost(this)
@@ -1837,7 +1726,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         CallCardOutput.detachHost(callCardHost)
         runCatching { unregisterReceiver(bluetoothOnReceiver) }
         mainHandler.removeCallbacks(hideTemporarySystemBars)
-        mainHandler.removeCallbacks(gestureLongPress)
         dropHeldTouch()
         discardLastPicture()
         if (pictureCopyThreadStarted) pictureCopyThread.quitSafely()
@@ -1904,7 +1792,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             overlay.radiusDp = localCornerRadius()
             root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         }
-        // exp screen_gestures: dims the picture; below the gesture layer, so every touch still reaches CarPlay.
+        // The quick menu dims the picture; below the gesture layer, so every touch still reaches CarPlay.
         dimOverlay = View(this).apply {
             setBackgroundColor(Color.argb(150, 0, 0, 0))
             visibility = View.GONE
@@ -2093,15 +1981,13 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             insets
         }
         ViewCompat.requestApplyInsets(viewport)
-        // Over the picture and the connection panel, under the settings menu.
+        // Over the picture and the connection panel, under the quick menu.
         fpsCounter = FpsCounterOverlay(this, mainHandler) { sink?.liveVideoCounters() }.also { counter ->
             // CarPlay's picture is never mirrored, so the counter stays top-right in right-to-left locales too.
             root.addView(counter.view, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT).apply {
                 setMargins(0, dp(12), dp(12), 0)
             })
         }
-        settingsMenu = buildSettingsMenu().apply { visibility = View.GONE }
-        root.addView(settingsMenu, FrameLayout.LayoutParams(-1, -1))
         safeAreaEditor = buildSafeAreaEditor().apply { visibility = View.GONE }
         root.addView(safeAreaEditor, FrameLayout.LayoutParams(-1, -1))
         videoView = video
@@ -2640,19 +2526,12 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private val overlayPalette: DiPlayPalette get() = DiPlayPalette.of(appNight)
-    private val settingsOverlayTheme: SettingsTheme get() = SettingsTheme.overlay(overlayPalette)
     private val MENU_BACKGROUND: Int get() = overlayPalette.overlayBackground
     // The side panel card follows the app theme: black when dark, white (for now) when light.
     private val SIDE_PANEL_CARD: Int get() = if (appNight) Color.BLACK else Color.WHITE
     private val SIDE_PANEL_PRIMARY: Int get() = MENU_PRIMARY
-    private val SIDE_PANEL_SECONDARY: Int get() = MENU_SECONDARY
     private val MENU_PRIMARY: Int get() = overlayPalette.overlayPrimaryText
     private val MENU_SECONDARY: Int get() = overlayPalette.overlaySecondaryText
-    private val MENU_ACCENT: Int get() = overlayPalette.overlayAccent
-    private val MENU_ACCENT_TRACK: Int get() = overlayPalette.overlayAccentTrack
-    private val MENU_TRACK_OFF: Int get() = overlayPalette.overlayTrackOff
-    private val MENU_BUTTON_TEXT: Int get() = overlayPalette.overlayOnAccent
-    private val MENU_DANGER: Int get() = overlayPalette.overlayDanger
 
     private fun refreshAppAppearance() {
         val nextNight = resolveAppNightNow(darkMode)
@@ -2661,38 +2540,16 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         paintWaitingScreen()
         refreshQuickMenu()
 
-        settingsMenu?.let { previous ->
-            val parent = previous.parent as? ViewGroup ?: return@let
-            val index = parent.indexOfChild(previous)
-            val visible = previous.visibility
-            val scrollY = settingsMenuContentScroll?.scrollY ?: 0
-            val focusDescription = previous.findFocus()?.contentDescription?.toString()
-            parent.removeView(previous)
-            val replacement = buildSettingsMenu().apply { visibility = visible }
-            val replacementContentScroll = settingsMenuContentScroll
-            replacementContentScroll?.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
-                override fun onLayoutChange(view: View, left: Int, top: Int, right: Int, bottom: Int,
-                    oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int) {
-                    view.removeOnLayoutChangeListener(this)
-                    replacementContentScroll.scrollTo(0, scrollY)
-                }
-            })
-            settingsMenu = replacement
-            parent.addView(replacement, index, FrameLayout.LayoutParams(-1, -1))
-            replacement.post {
-                if (focusDescription != null) {
-                    findDescendants(replacement).firstOrNull {
-                        it.contentDescription?.toString() == focusDescription
-                    }?.requestFocus()
-                }
-            }
-        }
-
-        safeAreaEditor?.let { overlay ->
-            overlay.setBackgroundColor(MENU_BACKGROUND)
+        safeAreaCard?.let { card ->
             safeAreaEditorView?.applyPalette(overlayPalette)
-            (overlay as? ViewGroup)?.let { group ->
-                (group.getChildAt(1) as? TextView)?.setTextColor(MENU_PRIMARY)
+            card.background = safeAreaCardBackground()
+            (card.getChildAt(0) as? TextView)?.setTextColor(MENU_PRIMARY)
+            (card.getChildAt(1) as? TextView)?.setTextColor(MENU_SECONDARY)
+            (card.getChildAt(2) as? ViewGroup)?.let { buttons ->
+                for (index in 0 until buttons.childCount) {
+                    (buttons.getChildAt(index) as? DiPlayButton)?.style(
+                        if (index == 0) DiPlayButtonKind.PRIMARY else DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
+                }
             }
         }
         sidePanel?.let { panel ->
@@ -2703,942 +2560,9 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         (picturePanel as? CarPlayPicturePanel)?.applyPalette(overlayPalette)
     }
 
-    private inline fun <reified T : View> findDescendant(root: View): T? =
-        findDescendants(root).filterIsInstance<T>().firstOrNull()
-
-    private fun findDescendants(root: View): Sequence<View> = sequence {
-        yield(root)
-        if (root is ViewGroup) {
-            for (index in 0 until root.childCount) yieldAll(findDescendants(root.getChildAt(index)))
-        }
-    }
-
     private fun settingsGestureHintText(): String =
         if (gestureFingerCount == 0) getString(R.string.settings_gesture_disabled_hint)
         else getString(R.string.open_diplay_settings_hint, gestureFingerCount)
-
-    private fun settingsGestureButtonText(): String =
-        if (gestureFingerCount == 0) getString(R.string.settings_gesture_disabled_action)
-        else getString(R.string.settings_gesture_fingers, gestureFingerCount)
-    private fun settingsMenuWidth(availableWidth: Int): Int =
-        minOf(dp(MAX_SETTINGS_MENU_WIDTH_DP), (availableWidth - dp(SWIPE_PANEL_MARGIN_DP * 2)).coerceAtLeast(1))
-
-    private fun swipeMenuChrome(topCornersOnly: Boolean = false, bottomCornersOnly: Boolean = false): GradientDrawable {
-        val base = ColorUtils.blendARGB(MENU_BACKGROUND, overlayPalette.surface, if (appNight) 0.48f else 0.38f)
-        val highlight = ColorUtils.blendARGB(base, Color.WHITE, if (appNight) 0.10f else 0.28f)
-        val radius = dp(SWIPE_PANEL_RADIUS_DP).toFloat()
-        val top = if (bottomCornersOnly) 0f else radius
-        val bottom = if (topCornersOnly) 0f else radius
-        return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(highlight, base)).apply {
-            cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
-            setStroke(dp(SWIPE_BORDER_WIDTH_DP), ColorUtils.blendARGB(overlayPalette.outline,
-                Color.WHITE, if (appNight) 0.12f else 0.30f))
-        }
-    }
-
-    private fun buildSettingsMenu(): View {
-        val overlay = object : FrameLayout(this) {
-            var fitNavigation: ((Int) -> Unit)? = null
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                getChildAt(0)?.let { panel ->
-                    panel.layoutParams.width = settingsMenuWidth(MeasureSpec.getSize(widthMeasureSpec))
-                    fitNavigation?.invoke(panel.layoutParams.width)
-                    val availableHeight = MeasureSpec.getSize(heightMeasureSpec)
-                    panel.layoutParams.height = minOf(
-                        availableHeight * SWIPE_PANEL_HEIGHT_PERCENT / 100,
-                        (availableHeight - dp(SWIPE_PANEL_MARGIN_DP * 2)).coerceAtLeast(1),
-                    )
-                }
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }.apply {
-            setBackgroundColor(SWIPE_SCRIM_COLOR)
-            isClickable = true
-            layoutDirection = resources.configuration.layoutDirection
-        }
-        val panel = FrameLayout(this).apply {
-            background = swipeMenuChrome()
-            clipToOutline = true
-            elevation = dp(SWIPE_PANEL_ELEVATION_DP).toFloat()
-        }
-        // As in DiPlay's Settings; Audio only where this build has a sound setting for this menu.
-        val categories = listOfNotNull(
-            "connection" to R.string.connection,
-            "display" to R.string.settings_display,
-            ("audio" to R.string.audio).takeIf { advancedAudioChannelMappingSupported },
-            "navigation" to R.string.settings_navigation,
-            "vehicle" to R.string.settings_vehicle,
-            "diagnostics" to R.string.diagnostics,
-            "more" to R.string.settings_more,
-        )
-        val pages = LinkedHashMap<String, LinearLayout>()
-        categories.forEach { (key, title) ->
-            pages[key] = LinearLayout(this).apply {
-                tag = key
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CONTENT_TOP_PADDING_DP),
-                    dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CONTENT_BOTTOM_PADDING_DP))
-                addView(settingsCategoryHeader(getString(title)), LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-        }
-        fun pageFor(key: String) = pages.getValue(key)
-        var content = pageFor("connection")
-        if (sessionDisplay?.viewAreas?.sidePanel() != null) {
-            pageFor("display").addView(DiPlayButton(this).apply {
-                text = getString(if (sidePanelShown) R.string.side_panel_full_screen else R.string.side_panel_show)
-                textSize = 17f
-                minHeight = dp(52)
-                style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-                setOnClickListener {
-                    cancelSettingsEdits()
-                    showSidePanel(!sidePanelShown)
-                }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        content.addView(
-            buildMfiTargetSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(14) },
-        )
-
-        val wirelessRowResult = ConnectionSettingsSection.createWirelessCarPlayRow(
-            context = this,
-            checked = wirelessEnabled,
-            theme = settingsOverlayTheme,
-        ) { checked ->
-            if (wirelessEnabled == checked) return@createWirelessCarPlayRow
-            wirelessEnabled = checked
-            hotspotStatus = HotspotStatus(state = if (wirelessEnabled) getString(R.string.hotspot_state_stopped) else getString(R.string.hotspot_state_off))
-            updateHotspotStatusBlock()
-            appendLog(
-                "Wireless CarPlay ${if (wirelessEnabled) "enabled" else "disabled"}; " +
-                    "applies when settings close",
-            )
-            requestStartupPrerequisites()
-        }
-        content.addView(
-            wirelessRowResult.rowView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(30) },
-        )
-
-        content.addView(
-            buildHotspotModeSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(30) },
-        )
-
-        content.addView(
-            menuText(getString(R.string.hotspot_status), 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(18) },
-        )
-        val hotspotStatusView = menuText("", 16f, MENU_ACCENT)
-        content.addView(
-            hotspotStatusView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(6) },
-        )
-
-        content.addView(
-            settingsCategoryHeader(getString(R.string.automatic_connection)),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(36) },
-        )
-        content.addView(
-            settingsSwitchRow(
-                label = getString(R.string.auto_start_on_boot),
-                checked = autoStartOnBoot,
-                description = getString(R.string.start_carplay_automatically_after_device_boot),
-            ) { checked ->
-                autoStartOnBoot = checked
-                appendLog("Boot auto-start ${if (checked) "enabled" else "disabled"}")
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-
-        content = pageFor("navigation")
-        content.addView(
-            buildLocationReportingSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-
-        if (advancedAudioChannelMappingSupported) {
-            content = pageFor("audio")
-            content.addView(
-                settingsSwitchRow(
-                    label = getString(R.string.settings_other_sound_as_music),
-                    checked = advancedAudioChannelMapping,
-                    description = getString(R.string.settings_other_sound_as_music_short),
-                    details = getString(R.string.settings_other_sound_as_music_description),
-                ) { checked ->
-                    advancedAudioChannelMapping = checked
-                    appendLog(
-                        "Other iPhone sound as music ${if (checked) "enabled" else "disabled"}; " +
-                            "applies when settings close",
-                    )
-                    updateResolutionMenu()
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(12) },
-            )
-        }
-
-        content = pageFor("vehicle")
-        content.addView(
-            buildIdentitySettingsSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-        pageFor("display").addView(
-            buildAirPlayIconSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(26) },
-        )
-        content.addView(
-            buildDrivingSideSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(26) },
-        )
-        pageFor("display").addView(
-            buildDockSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(26) },
-        )
-        content = pageFor("display")
-
-        val resolutionControl = DisplaySettingsSection.createResolutionSlider(
-            context = this,
-            initialPercent = displayScalePercent,
-            theme = settingsOverlayTheme,
-        ) { percent ->
-            displayScalePercent = percent
-            displayScaleTenths = CarPlayDisplayScale.sanitize((percent + 5) / 10)
-            updateResolutionMenu()
-        }
-        val resolutionValue = resolutionControl.valueTextView
-        content.addView(
-            resolutionControl.container,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-
-        content.addView(
-            buildStepSliderSection(
-                title = getString(R.string.frame_rate),
-                values = (
-                    AirPlayDisplaySettings.MIN_FPS..AirPlayDisplaySettings.MAX_FPS
-                    step AirPlayDisplaySettings.FPS_STEP
-                    ).toList(),
-                selectedValue = fps,
-                label = { "$it fps" },
-                onValueChanged = { value ->
-                    fps = value
-                    updateResolutionMenu()
-                },
-            ),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(24) },
-        )
-
-        content.addView(
-            settingsChoiceRow(
-                label = getString(R.string.physical_size_basis),
-                options = listOf(
-                    AirPlayPhysicalSizeBasis.WIDTH to getString(R.string.widest_width),
-                    AirPlayPhysicalSizeBasis.HEIGHT to getString(R.string.longest_height),
-                ),
-                selected = physicalSizeBasis,
-            ) { value ->
-                physicalSizeBasis = value
-                updateResolutionMenu()
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(24) },
-        )
-
-        content.addView(
-            buildStepSliderSection(
-                title = getString(R.string.physical_length),
-                values = (
-                    AirPlayDisplaySettings.MIN_WIDTH_PHYSICAL_MM..
-                        AirPlayDisplaySettings.MAX_WIDTH_PHYSICAL_MM
-                    step AirPlayDisplaySettings.WIDTH_PHYSICAL_MM_STEP
-                    ).toList(),
-                selectedValue = widthPhysicalMm,
-                label = { "$it mm" },
-                onValueChanged = { value ->
-                    widthPhysicalMm = value
-                    updateResolutionMenu()
-                },
-            ),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(16) },
-        )
-
-        val hevcRow = DisplaySettingsSection.createHevcRow(
-            context = this,
-            checked = hevcEnabled,
-            theme = settingsOverlayTheme,
-        ) { checked ->
-            if (hevcEnabled == checked) return@createHevcRow
-            hevcEnabled = checked
-            appendLog(
-                "HEVC (H.265) ${if (hevcEnabled) "enabled" else "disabled"}; " +
-                    "applies when settings close",
-            )
-            updateResolutionMenu()
-        }
-        pageFor("display").addView(
-            hevcRow.rowView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(30) },
-        )
-
-        val softwareHevcRow = DisplaySettingsSection.createSoftwareHevcRow(
-            context = this,
-            checked = hevcSoftwareDecoderEnabled,
-            theme = settingsOverlayTheme,
-        ) { checked ->
-            if (hevcSoftwareDecoderEnabled == checked) return@createSoftwareHevcRow
-            hevcSoftwareDecoderEnabled = checked
-            appendLog(
-                "HEVC software decoder ${if (hevcSoftwareDecoderEnabled) "enabled" else "disabled"}; " +
-                    "applies when settings close",
-            )
-            updateResolutionMenu()
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            pageFor("display").addView(
-                softwareHevcRow.rowView,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(16) },
-            )
-        }
-
-        content.addView(
-            buildSafeAreaSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(30) },
-        )
-
-        content.addView(
-            buildFullscreenSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-
-        val preview = menuText("", 17f, MENU_SECONDARY)
-        content.addView(
-            preview,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(30) },
-        )
-
-        content = pageFor("diagnostics")
-        content.addView(
-            buildDebugLogsSection(),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            content = pageFor("display")
-            content.addView(
-                settingsCategoryHeader(getString(R.string.android_9_compatibility)),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(40) },
-            )
-            content.addView(
-                menuText(
-                    getString(R.string.settings_android9_compat),
-                    16f,
-                    MENU_SECONDARY,
-                ),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(12) },
-            )
-        }
-
-        content = pageFor("more")
-        val save = DiPlayButton(this).apply {
-            text = getString(R.string.save_and_reconnect)
-            textSize = 17f
-            minHeight = dp(SWIPE_ACTION_HEIGHT_DP)
-            style(DiPlayButtonKind.PRIMARY, overlayPalette, overlay = true)
-            setOnClickListener { saveSettingsAndReconnect() }
-        }
-        val exitApplicationButton = DiPlayButton(this).apply {
-            text = getString(R.string.exit_application)
-            textSize = 17f
-            minHeight = dp(SWIPE_ACTION_HEIGHT_DP)
-            style(DiPlayButtonKind.TONAL_DANGER, overlayPalette, overlay = true)
-            setOnClickListener { exitApplication() }
-        }
-
-        content.addView(DiPlayButton(this).apply {
-            text = getString(R.string.language_app_language)
-            textSize = 17f
-            minHeight = dp(52)
-            style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-            setOnClickListener { AppLocale.showPicker(this@CarPlayHostActivity) }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-
-        val gestureButton = DiPlayButton(this).apply {
-            textSize = 17f
-            minHeight = dp(52)
-            style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-            setOnClickListener {
-                // Effects stay until the count is saved: the cycle passes 0 on its way to 2, and Cancel keeps the old count.
-                gestureFingerCount = when (gestureFingerCount) { 0 -> 2; 4 -> 0; else -> gestureFingerCount + 1 }
-                text = settingsGestureButtonText()
-            }
-        }
-        gestureButton.text = settingsGestureButtonText()
-        pageFor("vehicle").addView(gestureButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-
-        val openDiPlaySettingsButton = DiPlayButton(this).apply {
-            text = "${getString(R.string.app_name)} ${getString(R.string.settings)}"
-            textSize = 17f
-            minHeight = dp(52)
-            style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-            setOnClickListener {
-                leaveSettingsMenu { showDiPlayHome("settings") }
-            }
-        }
-        content.addView(
-            openDiPlaySettingsButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-        // Exit ends CarPlay, so it stays at the end of the list rather than pinned beside Save, where a
-        // driver could hit it while reaching for Save.
-        content.addView(
-            exitApplicationButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(30) },
-        )
-
-        val pageHost = FrameLayout(this)
-        val selectedPage = settingsMenuCategoryKey.takeIf(pages::containsKey) ?: "connection"
-        settingsMenuCategoryKey = selectedPage
-        pages.forEach { (key, page) ->
-            page.visibility = if (key == selectedPage) View.VISIBLE else View.GONE
-            pageHost.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            addView(
-                pageHost,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-        }
-        settingsMenuContentScroll = scroll
-        val categoryButtons = mutableListOf<Pair<String, DiPlayButton>>()
-        lateinit var chips: HorizontalScrollView
-        fun selectCategory(key: String) {
-            settingsMenuCategoryKey = key
-            pages.forEach { (candidate, page) ->
-                page.visibility = if (candidate == key) View.VISIBLE else View.GONE
-            }
-            categoryButtons.forEach { (candidate, button) ->
-                button.style(if (candidate == key) DiPlayButtonKind.PRIMARY else DiPlayButtonKind.SECONDARY,
-                    overlayPalette, overlay = true)
-            }
-            scroll.scrollTo(0, 0)
-            chips.requestLayout()
-        }
-        revealInSettingsMenu = { view ->
-            pages.entries.firstOrNull { (_, page) -> generateSequence(view.parent) { it.parent }.any { it === page } }
-                ?.let { (key, _) -> selectCategory(key) }
-        }
-        fun categoryButton(key: String, title: Int) = DiPlayButton(this).apply {
-            text = getString(title)
-            textSize = 16f
-            minHeight = dp(SWIPE_CATEGORY_ACTION_HEIGHT_DP)
-            categoryButtons += key to this
-            style(if (key == selectedPage) DiPlayButtonKind.PRIMARY else DiPlayButtonKind.SECONDARY,
-                overlayPalette, overlay = true)
-            setOnClickListener { selectCategory(key) }
-        }
-        val rail = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CHROME_PADDING_DP),
-                dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CHROME_PADDING_DP))
-            categories.forEach { (key, title) ->
-                addView(categoryButton(key, title), LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(SWIPE_ACTION_GAP_DP)
-                })
-            }
-        }
-        val railScroll = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(ColorUtils.blendARGB(MENU_BACKGROUND, overlayPalette.surface, 0.55f))
-            addView(rail)
-        }
-        val chipRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_ACTION_GAP_DP),
-                dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_ACTION_GAP_DP))
-            categories.forEach { (key, title) ->
-                addView(categoryButton(key, title), LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = dp(SWIPE_ACTION_GAP_DP)
-                })
-            }
-        }
-        chips = object : HorizontalScrollView(this) {
-            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-                super.onLayout(changed, left, top, right, bottom)
-                val selectedIndex = categories.indexOfFirst { it.first == settingsMenuCategoryKey }
-                if (selectedIndex >= 0) {
-                    scrollTo((chipRow.getChildAt(selectedIndex).left - dp(SWIPE_CHROME_PADDING_DP))
-                        .coerceAtLeast(0), 0)
-                }
-            }
-        }.apply {
-            isHorizontalScrollBarEnabled = false
-            setBackgroundColor(ColorUtils.blendARGB(MENU_BACKGROUND, overlayPalette.surface, 0.55f))
-            addView(chipRow)
-        }
-        val body = LinearLayout(this)
-        var railShown: Boolean? = null
-        overlay.fitNavigation = { panelWidth ->
-            val showRail = panelWidth >= dp(SWIPE_CATEGORY_RAIL_MIN_WIDTH_DP)
-            if (railShown != showRail) {
-                railShown = showRail
-                body.removeAllViews()
-                (scroll.parent as? ViewGroup)?.removeView(scroll)
-                body.orientation = if (showRail) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-                if (showRail) {
-                    body.addView(railScroll, LinearLayout.LayoutParams(dp(SWIPE_CATEGORY_RAIL_WIDTH_DP),
-                        ViewGroup.LayoutParams.MATCH_PARENT))
-                    body.addView(scroll, LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-                } else {
-                    body.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT))
-                    body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        0, 1f))
-                }
-            }
-        }
-        val headerTitle = menuText(getString(R.string.carplay_settings), 20f, MENU_PRIMARY, bold = true).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutDirection = resources.configuration.layoutDirection
-        }
-        val closeButton = DiPlayButton(this).apply {
-            text = getString(R.string.close)
-            textSize = 16f
-            style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-            contentDescription = getString(R.string.discard_changes_and_exit_settings)
-            minHeight = dp(SWIPE_ACTION_HEIGHT_DP)
-            setOnClickListener { cancelSettingsEdits() }
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            background = swipeMenuChrome(topCornersOnly = true)
-            setPadding(dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CHROME_PADDING_DP),
-                dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CHROME_PADDING_DP))
-            val titleParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            val buttonParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT)
-            if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
-                buttonParams.marginEnd = dp(SWIPE_ACTION_GAP_DP)
-                addView(closeButton, buttonParams)
-                addView(headerTitle, titleParams)
-            } else {
-                buttonParams.marginStart = dp(SWIPE_ACTION_GAP_DP)
-                addView(headerTitle, titleParams)
-                addView(closeButton, buttonParams)
-            }
-        }
-        val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = swipeMenuChrome(bottomCornersOnly = true)
-            setPadding(dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CHROME_PADDING_DP),
-                dp(SWIPE_CHROME_PADDING_DP), dp(SWIPE_CHROME_PADDING_DP))
-            addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        panel.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(footer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT))
-        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT))
-        overlay.addView(
-            panel,
-            FrameLayout.LayoutParams(
-                settingsMenuWidth(resources.displayMetrics.widthPixels),
-                (resources.displayMetrics.heightPixels * SWIPE_PANEL_HEIGHT_PERCENT) / 100,
-                Gravity.CENTER,
-            ),
-        )
-        overlay.fitNavigation?.invoke(settingsMenuWidth(resources.displayMetrics.widthPixels))
-        resolutionValueView = resolutionValue
-        resolutionPreviewView = preview
-        this.hotspotStatusView = hotspotStatusView
-        updateHotspotStatusBlock()
-        updateResolutionMenu()
-        return overlay
-    }
-
-    private fun persistMenuSettings() {
-        AirPlayPersistence.saveSettingsGestureFingers(this, gestureFingerCount)
-        AirPlayPersistence.saveWirelessEnabled(this, wirelessEnabled)
-        AirPlayPersistence.saveMfiTarget(this, mfiTarget)
-        AirPlayPersistence.saveMfiI2cPath(this, mfiI2cPath)
-        AirPlayPersistence.saveRemoteMfiServer(this, remoteMfiServer)
-        AirPlayPersistence.saveRemoteMfiToken(this, remoteMfiToken)
-        AirPlayPersistence.saveWirelessHotspotMode(this, wirelessHotspotMode)
-        AirPlayPersistence.saveExistingWifiCredentials(this, existingWifiSsid, existingWifiPassphrase)
-        AirPlayPersistence.saveExistingWifiInterface(this, existingWifiInterface)
-        AirPlayPersistence.saveManualHotspotSsid(this, manualHotspotSsid)
-        AirPlayPersistence.saveManualHotspotPassphrase(this, manualHotspotPassphrase)
-        AirPlayPersistence.saveManualHotspotBand(this, manualHotspotBand)
-        AirPlayPersistence.saveManualHotspotChannel(this, manualHotspotChannel)
-        AirPlayPersistence.saveManualHotspotSecurity(this, manualHotspotSecurity)
-        AirPlayPersistence.saveManualHotspotInterface(this, manualHotspotInterface)
-        AirPlayPersistence.saveLocationReportingEnabled(this, locationReportingEnabled)
-        AirPlayPersistence.saveAutoStartOnBoot(this, autoStartOnBoot)
-        AirPlayPersistence.saveAdvancedAudioChannelMapping(this, advancedAudioChannelMapping)
-        AirPlayPersistence.saveDisplayScaleTenths(this, displayScaleTenths)
-        AirPlayPersistence.saveDisplayScalePercent(this, displayScalePercent)
-        AirPlayPersistence.saveFps(this, fps)
-        AirPlayPersistence.saveWidthPhysicalMm(this, widthPhysicalMm)
-        AirPlayPersistence.savePhysicalSizeBasis(this, physicalSizeBasis)
-        AirPlayPersistence.saveHevcEnabled(this, hevcEnabled)
-        AirPlayPersistence.saveHevcSoftwareDecoderEnabled(this, hevcSoftwareDecoderEnabled)
-        AirPlayPersistence.saveManufacturer(this, manufacturer)
-        AirPlayPersistence.saveModel(this, model)
-        AirPlayPersistence.saveOemLabel(this, oemLabel)
-        AirPlayPersistence.saveDebugLogsEnabled(this, debugLogsEnabled)
-        AirPlayPersistence.saveRightHandDrive(this, rightHandDrive)
-        CarPlayDock.save(this, carPlayDock)
-        AirPlayPersistence.saveHideTopBar(this, hideTopBar)
-        AirPlayPersistence.saveHideBottomBar(this, hideBottomBar)
-        AirPlayPersistence.saveTemporarySystemBars(this, temporarySystemBarsEnabled)
-        AirPlayPersistence.saveSafeAreaDrawOutside(this, safeAreaDrawOutside)
-        AirPlayPersistence.saveMainDisplayDisableSafeArea(this, mainDisplayDisableSafeArea)
-        AirPlayPersistence.saveBlackCornerRadiusDp(this, blackCornerRadiusDp)
-    }
-
-    /**
-     * The fields [validateManualHotspotSettings] checks and the wireless switch, hashed like
-     * [menuSettingsSignature]. Switching to wireless puts the hotspot to use, so it is checked again.
-     */
-    private fun wirelessNetworkSignature(): Int = listOf(
-        wirelessEnabled, wirelessHotspotMode, existingWifiSsid, existingWifiPassphrase, existingWifiInterface,
-        manualHotspotSsid,
-        manualHotspotPassphrase, manualHotspotBand, manualHotspotChannel, manualHotspotSecurity,
-    ).joinToString("|").hashCode()
-
-    /**
-     * Shows why Save and reconnect did not save. The message sits under the setting, often on another
-     * page or below the visible part of it, so without this the button seemed to do nothing (#848).
-     */
-    private fun showRejectedSetting(message: TextView?, what: String) {
-        // Not the message itself: it can name the SSID or password, and the log drops such lines.
-        appendLog("Settings not saved; $what rejected")
-        message ?: return
-        revealInSettingsMenu(message)
-        message.post { message.requestRectangleOnScreen(Rect(0, 0, message.width, message.height), true) }
-    }
-
-    /** Mirrors [persistMenuSettings]: a field staged there belongs here too. */
-    private fun menuSettingsSignature(): Int = listOf(
-        gestureFingerCount, wirelessEnabled, mfiTarget, mfiI2cPath, remoteMfiServer, remoteMfiToken,
-        wirelessHotspotMode, existingWifiSsid, existingWifiPassphrase, existingWifiInterface,
-        manualHotspotSsid,
-        manualHotspotPassphrase, manualHotspotBand, manualHotspotChannel, manualHotspotSecurity,
-        locationReportingEnabled, autoStartOnBoot, advancedAudioChannelMapping, displayScaleTenths,
-        displayScalePercent, fps, widthPhysicalMm, physicalSizeBasis, hevcEnabled,
-        hevcSoftwareDecoderEnabled, manufacturer, model, oemLabel, debugLogsEnabled, rightHandDrive,
-        carPlayDock, hideTopBar, hideBottomBar, temporarySystemBarsEnabled,
-        safeAreaDrawOutside, mainDisplayDisableSafeArea, blackCornerRadiusDp,
-    ).joinToString("|").hashCode()
-
-    private fun captureSettingsBaseline(): SettingsBaseline {
-        val safeAreaSize = currentActivitySize()
-        val customIconBytes = try {
-            AirPlayPersistence.loadCustomAirPlayIconFile(this)?.readBytes()
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not read the current AirPlay icon for settings rollback", error)
-            null
-        }
-        return SettingsBaseline(
-            safeAreaRects = mutableMapOf<DisplaySize, SafeAreaRect?>().apply {
-                safeAreaSize?.let { put(it, AirPlayPersistence.loadSafeAreaRect(this@CarPlayHostActivity, it.width, it.height)) }
-            },
-            customIconBytes = customIconBytes,
-            hotspotStatus = hotspotStatus,
-        )
-    }
-
-    private fun restoreSettingsBaseline() {
-        val baseline = settingsBaseline ?: return
-        val previewChangedSystemBars = hideTopBar != AirPlayPersistence.loadHideTopBar(this) ||
-            hideBottomBar != AirPlayPersistence.loadHideBottomBar(this)
-        loadPersistedSettings()
-        baseline.safeAreaRects.forEach { (size, savedRect) ->
-            savedRect?.let { rect ->
-                AirPlayPersistence.saveSafeAreaRect(
-                    this,
-                    size.width,
-                    size.height,
-                    rect,
-                    commit = true,
-                )
-            } ?: AirPlayPersistence.clearSafeAreaRect(
-                this,
-                size.width,
-                size.height,
-                commit = true,
-            )
-        }
-        try {
-            baseline.customIconBytes?.let { bytes ->
-                AirPlayPersistence.saveCustomAirPlayIcon(this, bytes)
-            } ?: AirPlayPersistence.clearCustomAirPlayIcon(this)
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not restore the previous AirPlay icon", error)
-        }
-        settingsBaseline = null
-        locationPermissionAvailable = hasFineLocationPermission()
-        hotspotStatus = baseline.hotspotStatus
-        syncMfiSettingsControls()
-        updateManualHotspotFields()
-        updateAirPlayIconPreview()
-        updateSafeAreaSummary()
-        blackCornerOverlay?.radiusDp = localCornerRadius()
-        if (blackCornerRadiusDp != CarPlayBlackCornerOverlay.IPHONE_MASK) clearIphoneCornerMask()
-        updateHotspotStatusBlock()
-        updateResolutionMenu()
-        updateDebugOverlays()
-        // Closing an unchanged menu must not schedule a display renegotiation. Real bar
-        // previews still need to restore the window and re-measure after cancellation.
-        if (previewChangedSystemBars) {
-            applyFullscreenMode()
-            refreshDisplaySizeAfterLayout()
-        }
-    }
-
-    private fun buildMfiTargetSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val targetChoice = ConnectionSettingsSection.createMfiTargetChoice(
-            context = this,
-            selected = mfiTarget,
-            theme = settingsOverlayTheme,
-        ) { target ->
-            if (mfiTarget == target) return@createMfiTargetChoice
-            mfiTarget = target
-            updateMfiTargetFields()
-            appendLog("MFI target: ${mfiTargetLabel(target)}; applies when settings close")
-        }
-        mfiTargetGroup = targetChoice.radioGroup
-        section.addView(
-            targetChoice.container,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-
-        val i2cFields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(
-                settingsInputRow(
-                    getString(R.string.i2c_device),
-                    mfiI2cPath,
-                    onInputCreated = { mfiI2cPathInput = it },
-                ) { value ->
-                    mfiI2cPath = value
-                    mfiErrorView?.visibility = View.GONE
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(
-                menuText(getString(R.string.linux_device_path_for_example_dev_i2c_1), 14f, MENU_SECONDARY),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(4) },
-            )
-        }
-        section.addView(
-            i2cFields,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        mfiI2cFields = i2cFields
-
-        val remoteFields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(
-                settingsInputRow(
-                    getString(R.string.server_address),
-                    remoteMfiServer,
-                    onInputCreated = { remoteMfiServerInput = it },
-                ) { value ->
-                    remoteMfiServer = value
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(
-                settingsInputRow(
-                    getString(R.string.token_optional),
-                    remoteMfiToken,
-                    password = true,
-                    onInputCreated = { remoteMfiTokenInput = it },
-                ) { value ->
-                    remoteMfiToken = value
-                },
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(8) },
-            )
-            addView(
-                menuText(
-                    getString(R.string.settings_mfi_address_hint),
-                    14f,
-                    MENU_SECONDARY,
-                ),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(4) },
-            )
-        }
-        section.addView(
-            remoteFields,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        mfiRemoteFields = remoteFields
-        val error = menuText("", 14f, MENU_DANGER).apply {
-            visibility = View.GONE
-        }
-        section.addView(
-            error,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(6) },
-        )
-        mfiErrorView = error
-        updateMfiTargetFields()
-        return section
-    }
-
-    private fun updateMfiTargetFields() {
-        mfiI2cFields?.visibility = if (mfiTarget == MfiTarget.I2C) View.VISIBLE else View.GONE
-        mfiRemoteFields?.visibility = if (mfiTarget == MfiTarget.REMOTE) View.VISIBLE else View.GONE
-        mfiErrorView?.visibility = View.GONE
-    }
-
-    private fun syncMfiSettingsControls() {
-        mfiTargetGroup?.let { group ->
-            val button = (0 until group.childCount)
-                .map { group.getChildAt(it) }
-                .filterIsInstance<RadioButton>()
-                .firstOrNull { it.tag == mfiTarget }
-            button?.let { group.check(it.id) }
-        }
-        if (mfiI2cPathInput?.text?.toString() != mfiI2cPath) {
-            mfiI2cPathInput?.setText(mfiI2cPath)
-        }
-        if (remoteMfiServerInput?.text?.toString() != remoteMfiServer) {
-            remoteMfiServerInput?.setText(remoteMfiServer)
-        }
-        if (remoteMfiTokenInput?.text?.toString() != remoteMfiToken) {
-            remoteMfiTokenInput?.setText(remoteMfiToken)
-        }
-        updateMfiTargetFields()
-    }
 
     private fun mfiTargetLabel(target: MfiTarget): String = when (target) {
         MfiTarget.LOCAL -> getString(R.string.local_offline)
@@ -3647,941 +2571,48 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         MfiTarget.REMOTE -> getString(R.string.remote)
     }
 
-    private fun buildIdentitySettingsSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        section.addView(
-            settingsInputRow(getString(R.string.manufacturer), manufacturer) { value ->
-                manufacturer = value
-                updateResolutionMenu()
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        section.addView(
-            settingsInputRow(getString(R.string.model), model) { value ->
-                model = value
-                updateResolutionMenu()
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-        section.addView(
-            settingsInputRow(getString(R.string.oem_label), oemLabel) { value ->
-                oemLabel = value
-                updateResolutionMenu()
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-        return section
-    }
-
-    private fun settingsCategoryHeader(title: String): TextView =
-        SettingsWidgets.createCategoryHeader(this, title, settingsOverlayTheme)
-
-    private fun buildLocationReportingSection(): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val row = LinearLayout(this@CarPlayHostActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            row.addView(
-                menuText(getString(R.string.report_location_to_iphone), 20f, MENU_SECONDARY),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-            )
-            val switch = Switch(this@CarPlayHostActivity).apply {
-                isChecked = locationReportingEnabled
-                contentDescription = getString(R.string.report_android_location_to_the_iphone)
-                SettingsWidgets.applyLargeSwitchStyle(this, MENU_ACCENT, MENU_SECONDARY, MENU_ACCENT_TRACK, MENU_TRACK_OFF)
-                setOnCheckedChangeListener { _, checked ->
-                    onLocationReportingChanged(checked)
-                }
-            }
-            locationReportingSwitch = switch
-            row.addView(
-                switch,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(
-                row,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(
-                menuText(
-                    getString(R.string.sends_precise_android_location_as_carplay_gps_data_when_th),
-                    14f,
-                    MENU_SECONDARY,
-                ),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(6) },
-            )
-        }
-
-    private fun onLocationReportingChanged(checked: Boolean) {
-        if (locationReportingEnabled == checked) return
-        locationReportingEnabled = checked
-        appendLog(
-            "Location reporting ${if (locationReportingEnabled) "enabled" else "disabled"}; " +
-                "applies when settings close",
-        )
-        updateResolutionMenu()
-        if (locationReportingEnabled && !locationPermissionAvailable) {
-            requestLocationPermission()
-        }
-    }
-
-    private fun buildDebugLogsSection(): View =
-        settingsSwitchRow(
-            label = getString(R.string.debug_logs),
-            checked = debugLogsEnabled,
-            description = getString(R.string.show_on_screen_debug_logs),
-        ) { checked ->
-            debugLogsEnabled = checked
-            appendLog("Debug logs ${if (debugLogsEnabled) "enabled" else "disabled"}")
-            updateDebugOverlays()
-        }
-
-    private fun buildStepSliderSection(
-        title: String,
-        values: List<Int>,
-        selectedValue: Int,
-        label: (Int) -> String,
-        onValueChanged: (Int) -> Unit,
-    ): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(
-            menuText(title, 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        val selectedIndex = values.indexOf(selectedValue)
-            .takeIf { it >= 0 }
-            ?: 0
-        val valueView = menuText(label(values[selectedIndex]), 22f, MENU_ACCENT, bold = true)
-        header.addView(
-            valueView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        section.addView(
-            header,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        val seekBar = SeekBar(this).apply {
-            max = (values.size - 1).coerceAtLeast(0)
-            progress = selectedIndex
-            splitTrack = false
-            progressTintList = ColorStateList.valueOf(MENU_ACCENT)
-            thumbTintList = ColorStateList.valueOf(MENU_ACCENT)
-            setOnSeekBarChangeListener(
-                object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                        val value = values.getOrNull(progress) ?: return
-                        valueView.text = label(value)
-                        if (fromUser) onValueChanged(value)
-                    }
-
-                    override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
-                    override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
-                },
-            )
-        }
-        section.addView(
-            seekBar,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        return section
-    }
-
-    private fun buildAirPlayIconSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        section.addView(
-            menuText(getString(R.string.airplay_icon), 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val preview = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(8).toFloat()
-                setColor(MENU_TRACK_OFF)
-            }
-        }
-        row.addView(
-            preview,
-            LinearLayout.LayoutParams(dp(72), dp(72)),
-        )
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        actions.addView(
-            DiPlayButton(this).apply {
-                text = getString(R.string.choose_image)
-                style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-                setOnClickListener {
-                    externalActivityInProgress = true
-                    launchCarButtonImagePicker(
-                        openDocument = { imageDocumentPicker.launch(arrayOf("image/*")) },
-                        getContent = { imagePicker.launch("image/*") },
-                        documentPickerIsSystem = documentPickerIsSystem(),
-                    ).onFailure {
-                        externalActivityInProgress = false
-                        appendLog("No image picker: ${it.javaClass.simpleName}")
-                        android.widget.Toast.makeText(this@CarPlayHostActivity,
-                            getString(R.string.this_head_unit_has_no_image_picker),
-                            android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        actions.addView(
-            DiPlayButton(this).apply {
-                text = getString(R.string.default_icon)
-                style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-                setOnClickListener {
-                    AirPlayPersistence.clearCustomAirPlayIcon(this@CarPlayHostActivity)
-                    updateAirPlayIconPreview()
-                }
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        row.addView(
-            actions,
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f,
-            ).apply { marginStart = dp(16) },
-        )
-        section.addView(
-            row,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-        val status = menuText("", 14f, MENU_SECONDARY)
-        section.addView(
-            status,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        iconPreviewView = preview
-        iconStatusView = status
-        updateAirPlayIconPreview()
-        return section
-    }
-
-    // Between the driver's side and the bottom the dock moves at once (and is saved at once) when the
-    // running session declared both; to or from automatic waits for Save, which reconnects.
-    private fun buildDockSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        section.addView(
-            menuText(getString(R.string.carplay_dock), 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        val group = RadioGroup(this).apply {
-            orientation = RadioGroup.HORIZONTAL
-        }
-        val labels = mapOf(
-            CarPlayDock.AUTOMATIC to R.string.carplay_dock_automatic,
-            CarPlayDock.DRIVER_SIDE to R.string.carplay_dock_driver_side,
-            CarPlayDock.BOTTOM to R.string.carplay_dock_bottom,
-        )
-        val buttons = CarPlayDock.entries.associateWith { dock ->
-            RadioButton(this).apply {
-                id = View.generateViewId()
-                text = getString(labels.getValue(dock))
-                setTextColor(MENU_PRIMARY)
-                isChecked = carPlayDock == dock
-            }.also { group.addView(it) }
-        }
-        group.setOnCheckedChangeListener { _, checkedId ->
-            val next = buttons.entries.firstOrNull { it.value.id == checkedId }?.key ?: return@setOnCheckedChangeListener
-            carPlayDock = next
-            val from = sessionDock
-            val areas = sessionDisplay?.viewAreas
-            val target = next.edge?.let { areas?.withDock(it) }
-            if (from != null && areas != null && target != null && CarPlayDock.movesLive(from, next) &&
-                controller?.showViewArea(target) == true
-            ) {
-                areas.use(target)
-                CarPlayDock.save(this, next)
-            }
-        }
-        section.addView(
-            group,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        section.addView(menuText(getString(R.string.carplay_dock_hint), 16f, MENU_SECONDARY))
-        return section
-    }
-
-    private fun buildDrivingSideSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        section.addView(
-            menuText(getString(R.string.driving_side), 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        val group = RadioGroup(this).apply {
-            orientation = RadioGroup.HORIZONTAL
-        }
-        val left = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.left_hand_drive)
-            setTextColor(MENU_PRIMARY)
-            isChecked = !rightHandDrive
-        }
-        val right = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.right_hand_drive)
-            setTextColor(MENU_PRIMARY)
-            isChecked = rightHandDrive
-        }
-        group.addView(left)
-        group.addView(right)
-        group.setOnCheckedChangeListener { _, checkedId ->
-            rightHandDrive = checkedId == right.id
-            updateResolutionMenu()
-        }
-        section.addView(
-            group,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        return section
-    }
-
-    private fun buildFullscreenSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        section.addView(
-            menuText(getString(R.string.fullscreen), 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        addSystemBarControls(
-            hideTopBar = hideTopBar,
-            hideBottomBar = hideBottomBar,
-            onHideTopBarChanged = { checked ->
-                hideTopBar = checked
-                applyFullscreenMode()
-                refreshDisplaySizeAfterLayout()
-            },
-            onHideBottomBarChanged = { checked ->
-                hideBottomBar = checked
-                applyFullscreenMode()
-                refreshDisplaySizeAfterLayout()
-            },
-        ) { label, checked, onChanged ->
-            section.addView(
-                settingsSwitchRow(getString(label), checked, getString(label), onChanged = onChanged),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(10) },
-            )
-        }
-        section.addView(
-            settingsSwitchRow(
-                getString(R.string.temporary_system_bars),
-                temporarySystemBarsEnabled,
-                getString(R.string.temporary_system_bars_description),
-            ) { checked ->
-                temporarySystemBarsEnabled = checked
-                if (!checked) cancelTemporarySystemBars()
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(12) },
-        )
-        return section
-    }
-
-    private fun buildSafeAreaSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        section.addView(
-            menuText(getString(R.string.safe_area), 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        val summary = menuText("", 15f, MENU_ACCENT)
-        section.addView(
-            summary,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(6) },
-        )
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        buttons.addView(
-            DiPlayButton(this).apply {
-                text = getString(R.string.set)
-                style(DiPlayButtonKind.PRIMARY, overlayPalette, overlay = true)
-                setOnClickListener { openSafeAreaEditor() }
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        buttons.addView(
-            DiPlayButton(this).apply {
-                text = getString(R.string.reset)
-                style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-                setOnClickListener { resetSafeAreaForCurrentSize() }
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            },
-        )
-        section.addView(
-            buttons,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-        section.addView(
-            settingsSwitchRow(
-                label = getString(R.string.draw_outside_safe_area),
-                checked = safeAreaDrawOutside,
-                description = getString(R.string.allow_carplay_ui_outside_the_safe_area),
-            ) { checked ->
-                safeAreaDrawOutside = checked
-                updateResolutionMenu()
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-        section.addView(
-            settingsSwitchRow(
-                label = getString(R.string.rect_fill_disable_safe_area),
-                checked = mainDisplayDisableSafeArea,
-                description = getString(R.string.rect_fill_disable_safe_area_description),
-            ) { checked ->
-                mainDisplayDisableSafeArea = checked
-                updateSafeAreaSummary()
-                updateResolutionMenu()
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) },
-        )
-        section.addView(
-            menuText(getString(R.string.black_corner_overlay_description), 15f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(12) },
-        )
-        section.addView(
-            buildStepSliderSection(
-                getString(R.string.black_corner_overlay),
-                CarPlayBlackCornerOverlay.RADII_DP,
-                blackCornerRadiusDp,
-                { value ->
-                    if (value == CarPlayBlackCornerOverlay.IPHONE_MASK) getString(R.string.iphone_corner_mask_mode)
-                    else if (value == 0) getString(R.string.black_corner_overlay_off)
-                    else getString(R.string.black_corner_overlay_value, value)
-                },
-            ) { value ->
-                blackCornerRadiusDp = value
-                blackCornerOverlay?.radiusDp = localCornerRadius()
-                clearIphoneCornerMask()
-                appendLog("Local black corner radius preview=$value dp")
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(8) },
-        )
-        safeAreaSummaryView = summary
-        updateSafeAreaSummary()
-        return section
-    }
-
+    /** The boundaries lie over the picture itself; the buttons stand in the middle, where no boundary is dragged. */
     private fun buildSafeAreaEditor(): View {
-        val overlay = FrameLayout(this).apply {
-            setBackgroundColor(MENU_BACKGROUND)
+        val editor = SafeAreaEditorView(this, overlayPalette).apply { isFocusable = false }
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun add(text: Int, kind: DiPlayButtonKind, onClick: () -> Unit) = DiPlayButton(this).apply {
+            setText(text)
+            style(kind, overlayPalette, overlay = true)
+            setOnClickListener { onClick() }
+            buttons.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            })
+        }
+        add(R.string.save_and_reconnect, DiPlayButtonKind.PRIMARY) {
+            safeAreaEditorView?.currentRectForSource()?.let(::saveSafeArea)
+        }
+        add(R.string.safe_area_full_screen, DiPlayButtonKind.SECONDARY) { saveSafeArea(null) }
+        safeAreaCancel = add(R.string.cancel, DiPlayButtonKind.SECONDARY) { closeSafeAreaEditor() }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = safeAreaCardBackground()
             isClickable = true
+            isFocusable = false
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            addView(menuText(getString(R.string.safe_area), 22f, MENU_PRIMARY, bold = true))
+            addView(menuText(getString(R.string.safe_area_editor_hint), 15f, MENU_SECONDARY).apply {
+                setPadding(0, dp(6), 0, dp(6))
+            })
+            addView(buttons)
         }
-        val editor = SafeAreaEditorView(this, overlayPalette)
-        overlay.addView(
-            editor,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            ),
-        )
-        overlay.addView(
-            menuText(getString(R.string.safe_area), 24f, MENU_PRIMARY, bold = true).apply {
-                setPadding(dp(16), dp(12), dp(16), dp(8))
-            },
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.START,
-            ),
-        )
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(10), dp(16), dp(16))
-        }
-        controls.addView(
-            DiPlayButton(this).apply {
-                text = getString(R.string.cancel)
-                style(DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-                setOnClickListener { closeSafeAreaEditor() }
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        controls.addView(
-            DiPlayButton(this).apply {
-                text = getString(R.string.save)
-                style(DiPlayButtonKind.PRIMARY, overlayPalette, overlay = true)
-                setOnClickListener { saveSafeAreaEditor() }
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            },
-        )
-        overlay.addView(
-            controls,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM,
-            ),
-        )
         safeAreaEditorView = editor
-        return overlay
+        safeAreaCard = card
+        return FrameLayout(this).apply {
+            isClickable = true
+            isFocusable = false
+            addView(editor, FrameLayout.LayoutParams(-1, -1))
+            addView(card, FrameLayout.LayoutParams(dp(SAFE_AREA_CARD_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
     }
 
-    private fun settingsInputRow(
-        label: String,
-        value: String,
-        password: Boolean = false,
-        numeric: Boolean = false,
-        onInputCreated: ((EditText) -> Unit)? = null,
-        onChanged: (String) -> Unit,
-    ): View = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(
-            menuText(label, 18f, MENU_SECONDARY).apply {
-                gravity = Gravity.CENTER_VERTICAL
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        addView(
-            EditText(this@CarPlayHostActivity).apply {
-                setText(value)
-                textSize = 18f
-                setTextColor(MENU_PRIMARY)
-                setHintTextColor(MENU_SECONDARY)
-                backgroundTintList = ColorStateList.valueOf(MENU_ACCENT)
-                minHeight = dp(48)
-                isSingleLine = true
-                inputType = when {
-                    numeric -> InputType.TYPE_CLASS_NUMBER
-                    password -> InputType.TYPE_CLASS_TEXT or
-                        InputType.TYPE_TEXT_VARIATION_PASSWORD or
-                        InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                    else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                }
-                addTextChangedListener(afterTextChanged(onChanged))
-                onInputCreated?.invoke(this)
-            },
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f,
-            ).apply { marginStart = dp(12) },
-        )
-    }
-
-    private fun settingsSwitchRow(
-        label: String,
-        checked: Boolean,
-        description: String,
-        details: String? = null,
-        onChanged: (Boolean) -> Unit,
-    ): View = SettingsWidgets.createSwitchRow(
-        context = this,
-        label = label,
-        description = description,
-        checked = checked,
-        theme = settingsOverlayTheme,
-        contentDescription = description,
-        onDetails = details?.let { text -> { showSettingsDetails(label, text) } },
-        detailsDescription = getString(R.string.settings_more_details),
-        onChanged = onChanged,
-    ).rowView
-
-    /** The "i" of a menu row: its whole explanation, in the menu's light or dark palette. */
-    private fun showSettingsDetails(title: String, text: String) {
-        appDialogBuilder(if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
-            .setTitle(title)
-            .setMessage(text)
-            .setPositiveButton(getString(R.string.close), null)
-            .show()
-            .also { styleDetailsDialog(it, appNight) }
-    }
-
-    private fun afterTextChanged(onChanged: (String) -> Unit): TextWatcher =
-        object : TextWatcher {
-            override fun beforeTextChanged(
-                text: CharSequence?,
-                start: Int,
-                count: Int,
-                after: Int,
-            ) = Unit
-
-            override fun onTextChanged(
-                text: CharSequence?,
-                start: Int,
-                before: Int,
-                count: Int,
-            ) = Unit
-
-            override fun afterTextChanged(text: Editable?) {
-                onChanged(text?.toString().orEmpty())
-            }
-        }
-
-    private fun buildHotspotModeSection(): View {
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        section.addView(
-            menuText(getString(R.string.wi_fi_session), 20f, MENU_SECONDARY),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-
-        val group = RadioGroup(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        val modes = buildList {
-            add(WirelessHotspotMode.MANUAL to getString(R.string.settings_built_in_car_hotspot_recommended))
-            add(WirelessHotspotMode.WIFI_P2P to getString(R.string.wi_fi_p2p_5_ghz))
-            add(WirelessHotspotMode.EXISTING_WIFI to getString(R.string.existing_wifi_title))
-        }
-        var selectedId = View.NO_ID
-        for ((mode, label) in modes) {
-            val button = RadioButton(this).apply {
-                id = View.generateViewId()
-                text = label
-                textSize = 18f
-                setTextColor(MENU_SECONDARY)
-                buttonTintList = ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(MENU_ACCENT, MENU_SECONDARY),
-                )
-                tag = mode
-                isChecked = wirelessHotspotMode == mode
-            }
-            if (wirelessHotspotMode == mode) selectedId = button.id
-            group.addView(
-                button,
-                RadioGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-        }
-        if (selectedId != View.NO_ID) group.check(selectedId)
-        group.setOnCheckedChangeListener { radioGroup, checkedId ->
-            val selected = radioGroup.findViewById<RadioButton>(checkedId)
-                ?.tag as? WirelessHotspotMode
-                ?: return@setOnCheckedChangeListener
-            if (wirelessHotspotMode == selected) return@setOnCheckedChangeListener
-            wirelessHotspotMode = selected
-            hotspotStatus = HotspotStatus(state = if (wirelessEnabled) getString(R.string.hotspot_state_stopped) else getString(R.string.hotspot_state_off))
-            updateHotspotStatusBlock()
-            updateManualHotspotFields()
-            appendLog(
-                "Wi-Fi session mode: ${hotspotModeLabel(wirelessHotspotMode)}; " +
-                    "applies when settings close",
-            )
-        }
-        section.addView(
-            group,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-
-        val manualFields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        manualFields.addView(
-            settingsInputRow(getString(R.string.hotspot_ssid), manualHotspotSsid) { value ->
-                manualHotspotSsid = value
-                manualHotspotErrorView?.visibility = View.GONE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-
-        manualFields.addView(
-            settingsChoiceRow(
-                label = getString(R.string.band),
-                options = listOf(
-                    ManualHotspotBand.AUTO to getString(R.string.auto),
-                    ManualHotspotBand.GHZ_2_4 to getString(R.string.s_2_4_ghz),
-                    ManualHotspotBand.GHZ_5 to getString(R.string.s_5_ghz),
-                ),
-                selected = manualHotspotBand,
-            ) { value ->
-                manualHotspotBand = value
-                manualHotspotErrorView?.visibility = View.GONE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-
-        manualFields.addView(
-            settingsInputRow(
-                label = getString(R.string.channel_0_auto),
-                value = manualHotspotChannel.toString(),
-                numeric = true,
-            ) { value ->
-                manualHotspotChannel = value.toIntOrNull() ?: -1
-                manualHotspotErrorView?.visibility = View.GONE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-
-        manualFields.addView(
-            settingsInputRow(
-                label = getString(R.string.hotspot_password),
-                value = manualHotspotPassphrase,
-                password = true,
-            ) { value ->
-                manualHotspotPassphrase = value
-                manualHotspotErrorView?.visibility = View.GONE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-
-        manualFields.addView(
-            settingsChoiceRow(
-                label = getString(R.string.security),
-                options = listOf(
-                    ManualHotspotSecurity.OPEN to getString(R.string.open),
-                    ManualHotspotSecurity.WPA2 to getString(R.string.wpa2),
-                    ManualHotspotSecurity.WPA3_TRANSITION to getString(R.string.wpa3_transition),
-                    ManualHotspotSecurity.WPA3 to getString(R.string.wpa3),
-                ),
-                selected = manualHotspotSecurity,
-            ) { value ->
-                manualHotspotSecurity = value
-                manualHotspotErrorView?.visibility = View.GONE
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) },
-        )
-
-        val error = menuText("", 14f, MENU_DANGER).apply {
-            visibility = View.GONE
-        }
-        manualFields.addView(
-            error,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-
-        section.addView(
-            manualFields,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) },
-        )
-        manualHotspotFields = manualFields
-        manualHotspotErrorView = error
-        val existingFields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(menuText(getString(R.string.existing_wifi_instructions), 14f, MENU_SECONDARY))
-            addView(settingsInputRow(getString(R.string.existing_wifi_ssid), existingWifiSsid) {
-                existingWifiSsid = it
-                existingWifiErrorView?.visibility = View.GONE
-            })
-            addView(settingsInputRow(getString(R.string.existing_wifi_password), existingWifiPassphrase, password = true) {
-                existingWifiPassphrase = it
-                existingWifiErrorView?.visibility = View.GONE
-            })
-            addView(settingsInputRow(getString(R.string.settings_existing_wifi_interface), existingWifiInterface) {
-                existingWifiInterface = it
-                existingWifiErrorView?.visibility = View.GONE
-            })
-            addView(menuText(getString(R.string.settings_existing_wifi_interface_description), 14f, MENU_SECONDARY))
-        }
-        existingWifiErrorView = menuText("", 14f, MENU_DANGER).apply { visibility = View.GONE }
-        existingFields.addView(existingWifiErrorView)
-        section.addView(existingFields)
-        existingWifiFields = existingFields
-        updateManualHotspotFields()
-        return section
-    }
-
-    private fun updateManualHotspotFields() {
-        existingWifiFields?.visibility = if (wirelessHotspotMode == WirelessHotspotMode.EXISTING_WIFI) View.VISIBLE else View.GONE
-        existingWifiErrorView?.visibility = View.GONE
-        val visible = wirelessHotspotMode == WirelessHotspotMode.MANUAL
-        manualHotspotFields?.visibility = if (visible) View.VISIBLE else View.GONE
-        if (!visible) manualHotspotErrorView?.visibility = View.GONE
-    }
-
-    private fun validateMfiSettings(): Boolean {
-        val error = when {
-            mfiTarget == MfiTarget.LOCAL && runCatching { DiPlayBootstrap.ensure(this, mfiTarget) }.isFailure ->
-                getString(R.string.setup_error_auth)
-            mfiTarget == MfiTarget.I2C && mfiI2cPath.isBlank() ->
-                getString(R.string.i2c_device_path_is_required)
-            mfiTarget == MfiTarget.REMOTE && remoteMfiServer.isBlank() ->
-                getString(R.string.remote_server_address_is_required)
-            mfiTarget == MfiTarget.REMOTE &&
-                !remoteMfiServer.trim().startsWith("http://") &&
-                !remoteMfiServer.trim().startsWith("https://") ->
-                getString(R.string.remote_server_address_must_start_with_http_or_https)
-            '\u0000' in mfiI2cPath -> getString(R.string.i2c_device_path_contains_u_0000)
-            '\u0000' in remoteMfiServer -> getString(R.string.remote_server_address_contains_u_0000)
-            '\u0000' in remoteMfiToken -> getString(R.string.remote_token_contains_u_0000)
-            else -> null
-        }
-        mfiErrorView?.text = error.orEmpty()
-        mfiErrorView?.visibility = if (error == null) View.GONE else View.VISIBLE
-        return error == null
-    }
-
-    private fun validateManualHotspotSettings(): Boolean {
-        if (wirelessHotspotMode == WirelessHotspotMode.EXISTING_WIFI) {
-            val error = com.shilapi.xcertplay.orchestration.ManualHotspotValidation.error(existingWifiSsid, existingWifiPassphrase)
-            existingWifiErrorView?.text = error?.let { getString(it.messageResource()) }.orEmpty()
-            existingWifiErrorView?.visibility = if (error == null) View.GONE else View.VISIBLE
-            return error == null
-        }
-        if (wirelessHotspotMode != WirelessHotspotMode.MANUAL) return true
-        val error = when {
-            manualHotspotSsid.isBlank() -> getString(R.string.hotspot_ssid_is_required)
-            manualHotspotSsid.encodeToByteArray().size > 32 ->
-                getString(R.string.hotspot_ssid_must_be_at_most_32_utf_8_bytes)
-            '\u0000' in manualHotspotSsid -> getString(R.string.hotspot_ssid_contains_u_0000)
-            manualHotspotChannel !in 0..196 -> getString(R.string.channel_must_be_0_or_1_196)
-            manualHotspotChannel != 0 &&
-                !isManualHotspotChannelCompatible(manualHotspotBand, manualHotspotChannel) ->
-                getString(R.string.channel_is_not_valid_for_the_selected_band)
-            '\u0000' in manualHotspotPassphrase -> getString(R.string.hotspot_password_contains_u_0000)
-            manualHotspotSecurity == ManualHotspotSecurity.OPEN &&
-                manualHotspotPassphrase.isNotEmpty() ->
-                getString(R.string.password_must_be_empty_when_security_is_open)
-            manualHotspotSecurity != ManualHotspotSecurity.OPEN &&
-                manualHotspotPassphrase.length !in 8..63 ->
-                getString(R.string.wpa2_wpa3_password_must_be_8_63_characters)
-            else -> null
-        }
-        manualHotspotErrorView?.text = error.orEmpty()
-        manualHotspotErrorView?.visibility = if (error == null) View.GONE else View.VISIBLE
-        return error == null
-    }
-
-    private fun hotspotModeLabel(mode: WirelessHotspotMode): String = when (mode) {
-        WirelessHotspotMode.WIFI_P2P -> getString(R.string.wi_fi_p2p_5_ghz)
-        WirelessHotspotMode.LOCAL_ONLY_HOTSPOT -> getString(R.string.localonlyhotspot)
-        WirelessHotspotMode.MANUAL -> getString(R.string.manual_hotspot)
-        WirelessHotspotMode.EXISTING_WIFI -> getString(R.string.existing_wifi_title)
+    private fun safeAreaCardBackground() = GradientDrawable().apply {
+        setColor(MENU_BACKGROUND)
+        cornerRadius = dp(24).toFloat()
     }
 
     private fun menuText(
@@ -4595,137 +2626,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         setTextColor(color)
         typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         includeFontPadding = false
-    }
-
-    private fun updateHotspotStatus(status: CarPlayStatus) {
-        if (!wirelessEnabled) return
-        when (status) {
-            CarPlayStatus.StartingHotspot -> CarPlayBackgroundSession.hotspotReady = null
-            is CarPlayStatus.HotspotReady -> CarPlayBackgroundSession.hotspotReady = status
-            else -> Unit
-        }
-        hotspotStatus = when (status) {
-            CarPlayStatus.StartingHotspot -> HotspotStatus(state = getString(R.string.starting))
-            is CarPlayStatus.HotspotReady -> HotspotStatus(
-                state = getString(R.string.ready),
-                ssid = status.ssid,
-                band = status.band,
-                channel = status.channel,
-                backend = status.backend,
-            )
-            CarPlayStatus.WaitingForPairedIphone ->
-                hotspotStatus.copy(state = getString(R.string.waiting_for_paired_iphone))
-            CarPlayStatus.ConnectingBluetooth ->
-                hotspotStatus.copy(state = getString(R.string.connecting_bluetooth))
-            CarPlayStatus.RunningWireless ->
-                hotspotStatus.copy(state = getString(R.string.running))
-            CarPlayStatus.WirelessActive, CarPlayStatus.WirelessActiveFallback ->
-                hotspotStatus.copy(state = getString(R.string.active))
-            CarPlayStatus.AttachingNetwork ->
-                hotspotStatus.copy(state = getString(R.string.starting_airplay_service))
-            is CarPlayStatus.Failed -> hotspotStatus.copy(state = getString(R.string.error))
-            else -> return
-        }
-        updateHotspotStatusBlock()
-    }
-
-    private fun updateHotspotStatusBlock() {
-        if (!wirelessEnabled) {
-            hotspotStatusView?.text = getString(R.string.wireless_hotspot_off)
-            return
-        }
-        val status = hotspotStatus
-        hotspotStatusView?.text = buildString {
-            append(getString(R.string.hotspot_wireless_prefix)).append(status.state)
-            status.ssid?.let { append(getString(R.string.hotspot_ssid_prefix)).append(it) }
-            status.backend?.let { append(getString(R.string.hotspot_backend_prefix)).append(it) }
-            status.band?.let { append(getString(R.string.hotspot_band_prefix)).append(it) }
-            status.channel?.let {
-                append(getString(R.string.hotspot_channel_prefix)).append(if (it == 0) getString(R.string.auto_label) else it.toString())
-            }
-        }
-    }
-
-    private fun <T> settingsChoiceRow(
-        label: String,
-        options: List<Pair<T, String>>,
-        selected: T,
-        onSelected: (T) -> Unit,
-    ): View = SettingsWidgets.createChoiceRow(
-        context = this,
-        label = label,
-        options = options,
-        selected = selected,
-        theme = settingsOverlayTheme,
-        onSelected = onSelected,
-    ).container
-
-    private fun updateResolutionMenu() {
-        resolutionValueView?.text = "${displayScalePercent}%"
-        // The size the request starts from (see createAirPlayConfig), so the preview names what is requested.
-        val native = (activeDisplaySize ?: currentActivitySize())?.let(::evenDisplaySize)
-        val resolution = if (native == null) {
-            getString(R.string.handshake_resolution_waiting_for_display)
-        } else {
-            val negotiated = CarPlayDisplayScale.applyPercent(
-                AirPlayDisplayConfig(
-                    widthPixels = native.width,
-                    heightPixels = native.height,
-                    widthPhysicalMm = widthPhysicalMm,
-                    fps = fps,
-                ),
-                displayScalePercent,
-            )
-            "${getString(R.string.resolution_handshake_prefix)}${native.width} x ${native.height} -> " +
-                "${negotiated.widthPixels} x ${negotiated.heightPixels}"
-        }
-        val transport = if (!sessionHevc) {
-            "H.264"
-        } else {
-            getString(R.string.preview_transport_hevc, getString(
-                if (hevcSoftwareDecoderEnabled) R.string.preview_decoder_software else R.string.preview_decoder_hardware))
-        }
-        val fullscreen = buildString {
-            append(if (hideTopBar) getString(R.string.fullscreen_top_hidden) else getString(R.string.fullscreen_top_shown))
-            append(getString(R.string.preview_list_separator))
-            append(if (hideBottomBar) getString(R.string.fullscreen_bottom_hidden) else getString(R.string.fullscreen_bottom_shown))
-        }
-        resolutionPreviewView?.text = buildString {
-            append(resolution).append('\n')
-            append(getString(R.string.preview_identity)).append(normalizedManufacturer()).append(" / ")
-                .append(normalizedModel()).append('\n')
-            append(getString(R.string.preview_oem_label)).append(oemLabel.ifBlank { getString(R.string.preview_empty) }).append('\n')
-            append(getString(R.string.preview_frame_rate)).append(fps).append(" fps\n")
-            append(getString(R.string.preview_detected_maximum))
-                .append(maximumDetectedWidthPixels).append(" x ")
-                .append(maximumDetectedHeightPixels).append(" px\n")
-            append(getString(R.string.preview_physical_reference))
-                .append(
-                    when (physicalSizeBasis) {
-                        AirPlayPhysicalSizeBasis.WIDTH -> getString(R.string.basis_widest_width)
-                        AirPlayPhysicalSizeBasis.HEIGHT -> getString(R.string.basis_longest_height)
-                    },
-                )
-                .append(" = ").append(widthPhysicalMm).append(" mm\n")
-            native?.let { size ->
-                val physical = resolvePhysicalSize(size)
-                append(getString(R.string.preview_carplay_physical_size))
-                    .append(physical.widthMm).append(" x ")
-                    .append(physical.heightMm).append(" mm\n")
-            }
-            append(getString(R.string.preview_driving_side)).append(if (rightHandDrive) getString(R.string.driving_side_right) else getString(R.string.driving_side_left)).append('\n')
-            append(getString(R.string.preview_fullscreen)).append(fullscreen).append('\n')
-            append(getString(R.string.preview_video_transport)).append(transport).append('\n')
-            append(getString(R.string.preview_location_reporting))
-                .append(if (locationReportingEnabled) getString(R.string.enabled_value) else getString(R.string.disabled_value))
-                .append('\n')
-            if (advancedAudioChannelMappingSupported) {
-                append(getString(R.string.preview_audio_channel_mapping))
-                    .append(if (advancedAudioChannelMapping) getString(R.string.mapping_aaos_buses) else getString(R.string.mapping_mobile_compatible))
-                    .append('\n')
-            }
-            append(safeAreaSummary())
-        }
     }
 
     private data class CanvasSupport(val supported: Boolean, val reason: String, val details: String)
@@ -4772,8 +2672,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private fun createAirPlayConfig(size: DisplaySize): AirPlayConfig {
-        // The home settings page can change the name while this host stays alive.
-        if (!menuOpen) oemLabel = AirPlayPersistence.loadOemLabel(this)
         val alignedSize = evenDisplaySize(size)
         val physical = resolvePhysicalSize(alignedSize)
         val knobPrimary = AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this)
@@ -4826,9 +2724,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         if (!support.supported && displayScalePercent > 100) {
             resolutionFallback = true
             displayScalePercent = 100
-            displayScaleTenths = CarPlayDisplayScale.DEFAULT_TENTHS
             AirPlayPersistence.saveDisplayScalePercent(this, displayScalePercent)
-            AirPlayPersistence.saveDisplayScaleTenths(this, displayScaleTenths)
+            AirPlayPersistence.saveDisplayScaleTenths(this, CarPlayDisplayScale.DEFAULT_TENTHS)
             resolutionDisplay = baseDisplay
             scaledDisplay = CarPlayUiScale.apply(resolutionDisplay, uiScalePercent)
             appendLog("Enlarged CarPlay resolution unavailable reason=${support.reason}; using 100%")
@@ -4985,22 +2882,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         // Shown in CarPlay's app list as the "back to the car" button.
         resources.openRawResource(com.shilapi.xcertplay.setup.CarMake.current(this).carButtonIcon).use { it.readBytes() }
 
-    private fun updateAirPlayIconPreview() {
-        val preview = iconPreviewView ?: return
-        val custom = AirPlayPersistence.loadCustomAirPlayIconFile(this)
-        var customBitmap: Bitmap? = null
-        if (custom != null) {
-            customBitmap = BitmapFactory.decodeFile(custom.absolutePath)
-            if (customBitmap == null) {
-                AirPlayPersistence.clearCustomAirPlayIcon(this)
-            }
-        }
-        val bitmap = customBitmap ?: BitmapFactory.decodeResource(resources, R.raw.placeholder_icon)
-        preview.setImageBitmap(bitmap)
-        iconStatusView?.text =
-            if (customBitmap != null) getString(R.string.custom_1_1_icon) else getString(R.string.default_placeholder_icon)
-    }
-
     private fun currentActivitySize(): DisplaySize? {
         val view = videoView
         if (view != null && view.width > 0 && view.height > 0) {
@@ -5019,26 +2900,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             basis = physicalSizeBasis,
         )
 
-    private fun safeAreaSummary(): String {
-        if (mainDisplayDisableSafeArea) {
-            return getString(R.string.safe_area_disabled_rect_fill_summary)
-        }
-        val size = currentActivitySize() ?: return getString(R.string.safe_area_waiting_for_activity_size)
-        val mapping = AirPlayPersistence.loadSafeAreaRect(this, size.width, size.height)
-        return if (mapping == null) {
-            "${getString(R.string.safe_area_full_screen_at)}${size.width} x ${size.height}"
-        } else {
-            getString(
-                R.string.safe_area_mapping_summary,
-                mapping.width, mapping.height, mapping.left, mapping.top, size.width, size.height,
-            )
-        }
-    }
-
-    private fun updateSafeAreaSummary() {
-        safeAreaSummaryView?.text = safeAreaSummary()
-    }
-
+    /** Opens over CarPlay from DiPlay's settings: the four boundaries are dragged at the size CarPlay is shown at. */
     private fun openSafeAreaEditor() {
         val size = currentActivitySize()
         if (size == null) {
@@ -5046,18 +2908,20 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             return
         }
         val editorView = safeAreaEditorView ?: return
+        closeQuickMenu()
+        closePicturePanel()
+        cancelTemporarySystemBars()
+        releaseCarPlayTouches()
         val initial = AirPlayPersistence.loadSafeAreaRect(this, size.width, size.height)
-            ?: AirPlaySafeArea.default(size.width, size.height)
+            ?: SafeAreaRect(0, 0, size.width, size.height)
         safeAreaEditSize = size
         safeAreaEditorActive = true
-        // Keep the current activity size; changing system bars here would remap the safe area.
-        settingsMenu?.visibility = View.GONE
         safeAreaEditor?.visibility = View.VISIBLE
         editorView.setRect(initial, size.width, size.height)
-        appendLog(
-            "Safe area editor opened for ${size.width}x${size.height}; " +
-                "drag the four boundaries",
-        )
+        // A knob would stop on the whole screen and never reach the buttons.
+        gestureOverlay?.isFocusable = false
+        safeAreaCancel?.requestFocus()
+        appendLog("Safe area editor opened for ${size.width}x${size.height}")
     }
 
     private fun closeSafeAreaEditor() {
@@ -5065,42 +2929,24 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         safeAreaEditorActive = false
         safeAreaEditSize = null
         safeAreaEditor?.visibility = View.GONE
-        settingsMenu?.visibility = View.VISIBLE
-        updateSafeAreaSummary()
-        updateResolutionMenu()
+        letGestureLayerTakeFocus()
         appendLog("Safe area editor closed")
     }
 
-    private fun saveSafeAreaEditor() {
-        val size = safeAreaEditSize ?: currentActivitySize() ?: return
-        val rect = safeAreaEditorView?.currentRectForSource() ?: return
-        rememberSafeAreaBeforeEdit(size)
-        AirPlayPersistence.saveSafeAreaRect(this, size.width, size.height, rect)
-        appendLog(
-            "Safe area saved for ${size.width}x${size.height}: " +
-                "${rect.width}x${rect.height} at (${rect.left}, ${rect.top})",
-        )
+    /** Null goes back to the full screen. The iPhone takes the area only when a session starts. */
+    private fun saveSafeArea(chosen: SafeAreaRect?) {
+        val size = safeAreaEditSize ?: return
+        val rect = chosen?.takeIf { it != SafeAreaRect(0, 0, size.width, size.height) }
+        val before = AirPlayPersistence.loadSafeAreaRect(this, size.width, size.height)
         closeSafeAreaEditor()
-    }
-
-    private fun resetSafeAreaForCurrentSize() {
-        val size = currentActivitySize()
-        if (size == null) {
-            appendLog("Safe area reset is unavailable before display layout")
-            return
-        }
-        rememberSafeAreaBeforeEdit(size)
-        AirPlayPersistence.clearSafeAreaRect(this, size.width, size.height)
-        updateSafeAreaSummary()
-        updateResolutionMenu()
-        appendLog("Safe area reset to full screen for ${size.width}x${size.height}")
-    }
-
-    private fun rememberSafeAreaBeforeEdit(size: DisplaySize) {
-        val baseline = settingsBaseline ?: return
-        if (!baseline.safeAreaRects.containsKey(size)) {
-            baseline.safeAreaRects[size] = AirPlayPersistence.loadSafeAreaRect(this, size.width, size.height)
-        }
+        if (rect == before) return
+        if (rect != null) AirPlayPersistence.saveSafeAreaRect(this, size.width, size.height, rect)
+        else AirPlayPersistence.clearSafeAreaRect(this, size.width, size.height)
+        appendLog("Safe area for ${size.width}x${size.height}: " +
+            (rect?.let { "${it.width}x${it.height} at (${it.left}, ${it.top})" } ?: "full screen"))
+        startupRetryBudget.manualRetry()
+        startupRetryStopped = false
+        restartCarPlay("Safe area changed; reconnecting")
     }
 
     private fun refreshDisplaySizeAfterLayout() {
@@ -5219,7 +3065,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                     syncAirPlayDarkMode(ThemeModeDiagnostics.Source.SESSION_ACTIVE)
                     ensureClusterPresentation()
                     applyClusterTurnOverlay()
-                    if (menuOpen) return@runOnUiThread
                     appendLog("AirPlay session active")
                 }
             }
@@ -5256,10 +3101,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                     clearIphoneCornerMask()
                     CarPlayBackgroundSession.active = false
                     CarPlayBackgroundSession.activeSinceMillis = 0L
-                    if (menuOpen) {
-                        recoveryPendingAfterMenu = true
-                        return@runOnUiThread
-                    }
                     activeScreenStreamTypes.clear()
                     setConnectionStage(R.string.carplay_session_ended_reconnecting)
                     appendLog("AirPlay session ended; reconnecting from scratch")
@@ -5271,10 +3112,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 runOnUiThread {
                     if (controllerGeneration != restartGeneration || startupRetryStopped) return@runOnUiThread
                     startupRetryBudget.disconnected()
-                    if (menuOpen) {
-                        recoveryPendingAfterMenu = true
-                        return@runOnUiThread
-                    }
                     activeScreenStreamTypes.clear()
                     setConnectionStage(R.string.transport_error_reconnecting)
                     appendLog("CarPlay transport error: $message; reconnecting from scratch")
@@ -5296,7 +3133,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                         return@runOnUiThread
                     }
                     DisplayDiagnosticSnapshot.record(this@CarPlayHostActivity, displayDiagnosticAttempt, message)
-                    if (menuOpen) return@runOnUiThread
                     if (message.startsWith(PROTOCOL_TRACE_PREFIX)) {
                         appendFileLog(message)
                     } else {
@@ -5316,13 +3152,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         } else if (status is CarPlayStatus.Failed || status is CarPlayStatus.ControlEnded) {
             lossSinceControlRunning = true
         }
-        if (status is CarPlayStatus.Failed || status is CarPlayStatus.ControlEnded) {
-        }
-        if (menuOpen) {
-            if (status is CarPlayStatus.Failed) failurePendingAfterMenu = status
-            return@report
-        }
-        updateHotspotStatus(status)
         val description = status.describe()
         val englishDescription = status.describe(englishResources)
         val knownCause = (status as? CarPlayStatus.Failed)?.knownCause
@@ -5367,10 +3196,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         updateClusterMapShown()
         sink = snapshot.sink
         sessionDisplay = snapshot.display
-        // The hotspot came up under the host that started this session; the menu keeps naming it.
-        CarPlayBackgroundSession.hotspotReady?.let {
-            hotspotStatus = hotspotStatus.copy(ssid = it.ssid, band = it.band, channel = it.channel, backend = it.backend)
-        }
         resetSidePanel()
         if (snapshot.display.viewAreas?.let { it.kindOf(it.current) == CarPlayViewAreas.Kind.SIDE_PANEL } == true) {
             // The live stream can outlast its Activity. Restore the Android view covering its
@@ -5456,7 +3281,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
 
     private fun startCarPlay(size: DisplaySize) {
         if (CarPlayBackgroundSession.hasSession() && !CarPlayBackgroundSession.isOwner(this)) return
-        if (shuttingDown.get() || menuOpen || handshakeResetInProgress || controller != null) return
+        if (shuttingDown.get() || handshakeResetInProgress || controller != null) return
+        loadSessionSettings()
         // Before the session's config, which asks for the Geely stream when the head unit is seen.
         attachGeelyOutputs()
         val controllerGeneration = restartGeneration
@@ -5592,7 +3418,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             }
         }
         try {
-            ContextCompat.startForegroundService(this, Intent(this, DiPlaySessionService::class.java))
+            DiPlaySessionService.start(this)
             next.start()
         } catch (error: RuntimeException) {
             appendLog("Connection could not start: ${error.javaClass.simpleName}")
@@ -5698,6 +3524,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private fun applyDisplaySize(size: DisplaySize) {
+        // The boundaries were drawn for the window that is gone.
+        if (safeAreaEditSize != size) closeSafeAreaEditor()
         val display = sessionDisplay
         if (display != null && applyViewArea(size, display)) return
         val layoutChanged = displayLayoutChanged(size)
@@ -5707,16 +3535,16 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             maybeStartCarPlay()
             return
         }
+        closeSafeAreaEditor()
         val previous = activeDisplaySize
         if (previous != null) appendLog("Window ${previous.width}x${previous.height} -> ${size.width}x${size.height} " +
             windowBarsDiagnostic())
         activeDisplaySize = size
         recordDetectedMaximum(size)
-        updateResolutionMenu()
         if (previous == null) {
             appendLog("Display detected: ${size.width}x${size.height}")
             maybeStartCarPlay()
-        } else if (menuOpen || handshakeResetInProgress) {
+        } else if (handshakeResetInProgress) {
             appendLog(
                 "Display updated while handshake is reset: " +
                     "${previous.width}x${previous.height} -> ${size.width}x${size.height}",
@@ -5758,7 +3586,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
      */
     private fun applyViewArea(size: DisplaySize, display: CarPlaySessionDisplay): Boolean {
         val areas = display.viewAreas ?: return false
-        if (controller == null || menuOpen || handshakeResetInProgress || shuttingDown.get()) return false
+        if (controller == null || handshakeResetInProgress || shuttingDown.get()) return false
         val split = isMultiWindowActive()
         // A full window's own shape tells the screen's orientation; during a turn the display metrics and
         // rotation can lag behind the window. A split-screen window can have either shape, so it asks the
@@ -5913,7 +3741,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             !locationReady ||
             !microphonePermissionResolved ||
             shuttingDown.get() ||
-            menuOpen ||
             handshakeResetInProgress ||
             pendingDisplaySize != null ||
             controller != null
@@ -5943,8 +3770,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         if (!CarPlayBackgroundSession.isOwner(this)) return
         // Also when a retry is already pending and this loss is dropped: that retry must not skip.
         lossSinceControlRunning = true
-        if (menuOpen) recoveryPendingAfterMenu = true
-        if (shuttingDown.get() || menuOpen || handshakeResetInProgress || startupRetryStopped) return
+        if (shuttingDown.get() || handshakeResetInProgress || startupRetryStopped) return
         if (reconnectScheduled) return
         val startupRetry = startupFailure?.let(startupRetryBudget::next)
         if (startupFailure != null && startupRetry == null) {
@@ -6000,11 +3826,9 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             reconnectScheduled = false
             pendingReconnect = null
             reconnectWaitsForBluetooth = false
-            if (menuOpen && generation == restartGeneration) recoveryPendingAfterMenu = true
             if (
                 shuttingDown.get() ||
-                menuOpen ||
-                handshakeResetInProgress || startupRetryStopped ||
+                    handshakeResetInProgress || startupRetryStopped ||
                 generation != restartGeneration
             ) {
                 return@Runnable
@@ -6059,10 +3883,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 reconnectScheduled = false
                 if (startupRetrySlow) startupRetryButton?.visibility = View.VISIBLE
                 if (shuttingDown.get()) return@post
-                if (menuOpen) {
-                    recoveryPendingAfterMenu = true
-                    return@post
-                }
                 then()
             }
         }, "diplay-hotspot-restart").apply { isDaemon = true }.start()
@@ -6070,7 +3890,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
 
     /** The Retry button: starts over at once with the quick retries. */
     private fun retryStartupNow() {
-        if (!CarPlayBackgroundSession.isOwner(this) || shuttingDown.get() || menuOpen || handshakeResetInProgress) return
+        if (!CarPlayBackgroundSession.isOwner(this) || shuttingDown.get() || handshakeResetInProgress) return
         startupRetryBudget.manualRetry()
         startupRetryStopped = false
         startupRetrySlow = false
@@ -6086,7 +3906,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     /** Full-stack fallback when an AirPlay-only reconnect is unavailable. */
     private fun restartCarPlay(reason: String) {
         if (!CarPlayBackgroundSession.isOwner(this)) return
-        if (shuttingDown.get() || menuOpen || handshakeResetInProgress) return
+        if (shuttingDown.get() || handshakeResetInProgress) return
         val size = activeDisplaySize ?: return
         startupRetryBudget.disconnected()
         startupRetrySlow = false
@@ -6108,7 +3928,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         CarPlayMediaKeys.detach(oldController)
         MConfigCommands.sessionEnded()
         CallCardOutput.sessionEnded()
-        endScreenGestureEffects()
+        endSessionLook()
         CarPlayBackgroundSession.clear(oldController, keepOwner = true)
         controller = null
         // The dimming and the look ended with the session, and the map and the side panel went away.
@@ -6157,12 +3977,12 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         owner.awaitVideoReleased(sinkReleaseWaitMillis)
     }
 
-    /** The settings swipe over CarPlay. [openSettingsMenu], the parameters screen, opens from DiPlay's settings. */
+    /** The swipe down over CarPlay. */
     private fun openQuickMenu() = openQuickMenu(null)
 
     /** [focus]: the button a knob or a remote was on. */
     private fun openQuickMenu(focus: CharSequence?) {
-        if (menuOpen || quickMenu != null) return
+        if (safeAreaEditorActive || quickMenu != null) return
         val root = videoView?.parent as? FrameLayout ?: return
         cancelTemporarySystemBars()
         closePicturePanel()
@@ -6178,6 +3998,10 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val menu = quickMenu ?: return
         (menu.parent as? ViewGroup)?.removeView(menu)
         quickMenu = null
+        letGestureLayerTakeFocus()
+    }
+
+    private fun letGestureLayerTakeFocus() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) gestureOverlay?.focusable = View.FOCUSABLE_AUTO
     }
 
@@ -6204,6 +4028,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             fullScreen = hideTopBar && hideBottomBar,
             toggleFullScreen = closing { appendLog("Menu: ${toggleFullScreen()}") }.takeIf { !isMultiWindowActive() },
             reconnect = closing {
+                startupRetryBudget.manualRetry()
                 startupRetryStopped = false
                 restartCarPlay("Reconnect from the menu over CarPlay")
             },
@@ -6230,32 +4055,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 if (client.joined) R.string.quick_menu_status_wifi_on else R.string.quick_menu_status_wifi_off)
         }
         return parts.joinToString(" · ")
-    }
-
-    private fun openSettingsMenu() {
-        closeQuickMenu()
-        cancelTemporarySystemBars()
-        if (menuOpen) return
-        releaseCarPlayTouches()
-        loadPersistedSettings()
-        settingsBaseline = captureSettingsBaseline()
-        menuSettingsSignature = menuSettingsSignature()
-        menuWirelessNetworkSignature = wirelessNetworkSignature()
-        // Rebuild controls from saved values so a cancelled edit cannot reappear on reopening.
-        settingsMenu?.let { previous ->
-            val parent = previous.parent as ViewGroup
-            val index = parent.indexOfChild(previous)
-            parent.removeView(previous)
-            settingsMenu = buildSettingsMenu()
-            parent.addView(settingsMenu, index, FrameLayout.LayoutParams(-1, -1))
-        }
-        menuOpen = true
-        gestureOverlay?.visibility = View.GONE
-        settingsMenu?.visibility = View.VISIBLE
-        safeAreaEditor?.visibility = View.GONE
-        updateSafeAreaSummary()
-        updateResolutionMenu()
-        updateDebugOverlays()
     }
 
     private fun openPicturePanel() {
@@ -6288,102 +4087,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         CarPlayPicture.showOriginal(false)
     }
 
-    private fun saveSettingsAndReconnect() {
-        if (!menuOpen) return
-        if (!validateMfiSettings()) {
-            showRejectedSetting(mfiErrorView, "MFi settings")
-            return
-        }
-        // Wi-Fi details the menu left alone are saved as they are. A driver on USB who never set up the
-        // car hotspot has an empty one, and checking it kept every other setting from saving (#848).
-        if (wirelessNetworkSignature() != menuWirelessNetworkSignature && !validateManualHotspotSettings()) {
-            showRejectedSetting(listOfNotNull(manualHotspotErrorView, existingWifiErrorView)
-                .firstOrNull { it.visibility == View.VISIBLE }, "Wi-Fi details")
-            return
-        }
-        persistMenuSettings()
-        dropUnreachableGestureEffects()
-        settingsBaseline = null
-        finishSettingsMenu("Settings saved", reconnect = true)
-    }
-
-    private fun cancelSettingsEdits() {
-        if (!menuOpen) return
-        restoreSettingsBaseline()
-        finishSettingsMenu("Settings changes discarded", reconnect = false)
-    }
-
-    /**
-     * The exits that do not announce a discard: the Back gesture and the link to the full settings
-     * screen. The close control's own description says it discards, and a USB attachment is not the
-     * driver leaving, so both keep calling [cancelSettingsEdits] without a question.
-     *
-     * [onLeft] runs only once the menu has actually closed, so nothing navigates behind the dialog.
-     */
-    private fun leaveSettingsMenu(onLeft: () -> Unit = {}) {
-        if (!menuOpen) return
-        if (menuSettingsSignature?.let { it != menuSettingsSignature() } == true) {
-            // Follow the menu's light or dark palette, like DiPlay's other dialogs.
-            appDialogBuilder(if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
-                .setTitle(getString(R.string.settings_discard_pending_title))
-                .setMessage(getString(R.string.settings_discard_pending_message))
-                .setPositiveButton(getString(R.string.save_and_reconnect)) { _, _ -> saveSettingsAndReconnect() }
-                .setNegativeButton(getString(R.string.settings_discard_pending_confirm)) { _, _ ->
-                    cancelSettingsEdits()
-                    onLeft()
-                }
-                .show()
-            return
-        }
-        cancelSettingsEdits()
-        onLeft()
-    }
-
-    private fun finishSettingsMenu(prefix: String, reconnect: Boolean) {
-        if (!menuOpen) return
-        menuOpen = false
-        menuSettingsSignature = null
-        menuWirelessNetworkSignature = null
-        settingsMenu?.visibility = View.GONE
-        gestureOverlay?.visibility = View.VISIBLE
-        settingsGestureHint?.text = settingsGestureHintText()
-        updateDebugOverlays()
-        logLines.clear()
-        appendLog(
-            "$prefix; resolution " +
-                "${displayScalePercent}% with " +
-                (if (sessionHevc) "HEVC (H.265)" else "H.264") +
-                ", MFI ${mfiTargetLabel(mfiTarget)}" +
-                ", Wi-Fi session ${hotspotModeLabel(wirelessHotspotMode)}",
-        )
-        val failure = failurePendingAfterMenu
-        failurePendingAfterMenu = null
-        val recoveryPending = recoveryPendingAfterMenu || failure != null
-        recoveryPendingAfterMenu = false
-        if (reconnect) {
-            startupRetryBudget.manualRetry()
-            startupRetryStopped = false
-        }
-        if (failure?.startupFailure != null && !reconnect) {
-            createStatusReporter(restartGeneration)(failure)
-        } else if (failure?.wifiResetRequired == true && (!reconnect || wirelessEnabled)) {
-            createStatusReporter(restartGeneration)(failure)
-        } else if (handshakeResetInProgress) {
-            startAfterHandshakeReset = true
-        } else if ((reconnect || recoveryPending) && controller != null) {
-            restartCarPlay(if (reconnect) "Settings saved; reconnecting" else "Connection lost while settings were open; reconnecting")
-        } else {
-            maybeStartCarPlay()
-        }
-    }
-
-    private fun exitApplication() {
-        if (shuttingDown.get()) return
-        restoreSettingsBaseline()
-        finishAndRemoveTask()
-        shutdown(terminateProcess = true, reason = "settings exit application")
-    }
-
     private fun shutdown(terminateProcess: Boolean, reason: String, completion: () -> Unit = {}) {
         if (!shuttingDown.compareAndSet(false, true)) { completion(); return }
         resetSidePanel()
@@ -6391,12 +4094,13 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         startupRetryBudget.disconnected()
         restartGeneration += 1
         mainHandler.removeCallbacks(applyDisplaySize)
+        val serviceStart = DiPlaySessionService.latestStart()
         val oldController = controller
         val oldSink = sink
         CarPlayMediaKeys.detach(oldController)
         MConfigCommands.sessionEnded()
         CallCardOutput.sessionEnded()
-        endScreenGestureEffects()
+        endSessionLook()
         CarPlayBackgroundSession.clear(oldController)
         controller = null
         oldSink?.let(retiringSinks::add)
@@ -6416,7 +4120,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 applicationContext.stopService(Intent(applicationContext, CarPlayVpnService::class.java))
             }
             Log.i(TAG, "shutdown complete clean=$clean")
-            applicationContext.stopService(Intent(applicationContext, DiPlaySessionService::class.java))
+            if (terminateProcess) DiPlaySessionService.awaitStarted()
+            DiPlaySessionService.stop(applicationContext, serviceStart)
             teardownExecutor.shutdown()
             mainHandler.post { completion() }
             if (terminateProcess) {
@@ -6589,7 +4294,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private fun onHostTouch(view: View, event: MotionEvent): Boolean {
-        if (menuOpen || quickMenu != null) return true
+        if (safeAreaEditorActive || quickMenu != null) return true
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -6603,10 +4308,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                     gestureStartX = pointerCentroid(event, horizontal = true)
                     gestureStartY = pointerCentroid(event, horizontal = false)
                     releaseCarPlayTouches()
-                    mainHandler.removeCallbacks(gestureLongPress)
-                    if (gestureActions[ScreenGestureSlot.LONG_PRESS] != ScreenGestureAction.OFF) {
-                        mainHandler.postDelayed(gestureLongPress, ScreenGestureDetector.LONG_PRESS_MILLIS)
-                    }
                     appendLog("Settings swipe tracking started; fingers=$gestureFingerCount")
                     return true
                 }
@@ -6614,9 +4315,9 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         }
 
         if (gestureSequenceActive) {
-            // A call or Home took the touch: nothing of this sequence may run later, the hold included.
+            // A call or Home took the touch.
             if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
-                cancelGestureLongPress()
+                gestureTracking = false
                 gestureSequenceActive = false
                 return true
             }
@@ -6624,7 +4325,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 gestureTracking = false
             }
             if (!gestureTracking || event.pointerCount != gestureFingerCount) {
-                mainHandler.removeCallbacks(gestureLongPress)
                 if (event.actionMasked == MotionEvent.ACTION_UP ||
                     event.actionMasked == MotionEvent.ACTION_CANCEL
                 ) {
@@ -6638,20 +4338,17 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             if (event.actionMasked == MotionEvent.ACTION_MOVE) {
                 val x = pointerCentroid(event, horizontal = true)
                 val y = pointerCentroid(event, horizontal = false)
-                val density = resources.displayMetrics.density
-                if (ScreenGestureDetector.moved(gestureStartX, gestureStartY, x, y, density)) {
-                    mainHandler.removeCallbacks(gestureLongPress)
-                }
-                val slot = ScreenGestureDetector.swipe(gestureStartX, gestureStartY, x, y, view.width.toFloat(), density,
-                    edges = gestureCustom)
-                if (slot != null) {
-                    mainHandler.removeCallbacks(gestureLongPress)
+                val dx = x - gestureStartX
+                val dy = y - gestureStartY
+                if (abs(dy) >= dp(SWIPE_DISTANCE_DP) && abs(dy) >= abs(dx) * SWIPE_DIRECTION_RATIO) {
                     gestureTracking = false
-                    val action = gestureActions[slot] ?: ScreenGestureAction.OFF
-                    // The menu takes the screen; other actions keep swallowing the remaining finger-up events.
-                    // Forwarding a release without its matching press creates phantom taps inside CarPlay.
-                    if (action == ScreenGestureAction.MENU) gestureSequenceActive = false
-                    runScreenGesture(slot, action)
+                    if (dy > 0) {
+                        // The menu takes the screen, and with it the fingers' release.
+                        gestureSequenceActive = false
+                        openQuickMenu()
+                    } else showTemporarySystemBars()
+                    // The remaining finger-up events stay swallowed: forwarding a release without its matching
+                    // press creates phantom taps inside CarPlay.
                     return true
                 }
             }
@@ -6688,89 +4385,10 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         return true
     }
 
-    private fun loadScreenGestures() {
-        gestureCustom = ScreenGestureSettings.enabled(this)
-        gestureActions = ScreenGestureSettings.actions(this)
-        dropUnreachableGestureEffects()
-    }
-
-    /** Switched off, turned off with the rest, given another action or saved with no fingers: nothing could undo these. */
-    private fun dropUnreachableGestureEffects() {
-        // The saved count: one being edited in the menu may still be cancelled.
-        val fingers = AirPlayPersistence.loadSettingsGestureFingers(this)
-        val gestures = if (fingers > 0) gestureActions.values else emptyList()
-        // The quick menu has buttons for both.
-        val reachable = if (ScreenGestureAction.MENU in gestures)
-            gestures + ScreenGestureAction.DIM + ScreenGestureAction.DAY_NIGHT else gestures
-        if (ScreenGestureAction.DIM !in reachable) clearDim()
-        if (ScreenGestureAction.DAY_NIGHT !in reachable) clearSessionNight()
-    }
-
-    private fun cancelGestureLongPress() {
-        mainHandler.removeCallbacks(gestureLongPress)
-        gestureTracking = false
-    }
-
-    /** The fingers stayed still for [ScreenGestureDetector.LONG_PRESS_MILLIS]. */
-    private fun onGestureLongPress() {
-        if (!gestureSequenceActive || !gestureTracking || menuOpen) return
-        gestureTracking = false
-        val action = gestureActions[ScreenGestureSlot.LONG_PRESS] ?: ScreenGestureAction.OFF
-        if (action == ScreenGestureAction.MENU) gestureSequenceActive = false
-        runScreenGesture(ScreenGestureSlot.LONG_PRESS, action)
-    }
-
-    /** Runs what [slot] does; with the experiment on, each run is in the session log. */
-    private fun runScreenGesture(slot: ScreenGestureSlot, action: ScreenGestureAction) {
-        val result = when (action) {
-            ScreenGestureAction.OFF -> "nothing chosen"
-            ScreenGestureAction.MENU -> { openQuickMenu(); "applied" }
-            ScreenGestureAction.DIPLAY_SETTINGS -> { showDiPlayHome("settings"); "applied" }
-            ScreenGestureAction.CLUSTER_MAP -> { GeelyClusterMap.toggle(); "applied" }
-            ScreenGestureAction.SYSTEM_BARS ->
-                if (showTemporarySystemBars()) "applied" else "refused: the system bars are shown or temporary bars are off"
-            ScreenGestureAction.FULL_SCREEN -> toggleFullScreen()
-            ScreenGestureAction.DIM -> toggleDim()
-            ScreenGestureAction.DAY_NIGHT -> toggleDayNight()
-            ScreenGestureAction.SIRI ->
-                if (CarPlayMediaKeys.onExternalSiriKey()) "applied" else "refused: no CarPlay session"
-            ScreenGestureAction.PLAY_PAUSE ->
-                if (CarPlayMediaKeys.onCommandMediaKey(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PLAY_PAUSE, "gesture")) {
-                    "applied"
-                } else "refused: no CarPlay session"
-            ScreenGestureAction.MUTE -> getSystemService(AudioManager::class.java)?.let { audio ->
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
-                "applied: music " + if (audio.isStreamMute(AudioManager.STREAM_MUSIC)) "muted" else "unmuted"
-            } ?: "error: no audio service"
-            ScreenGestureAction.RECONNECT -> { restartCarPlay("Reconnect from a screen gesture"); "applied" }
-            ScreenGestureAction.CAR_HOME -> runCatching {
-                releaseCarPlayTouches()
-                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.fold({ "applied" }, { "error: ${ExperimentLog.errorName(it)}" })
-            ScreenGestureAction.EXIT -> {
-                releaseCarPlayTouches()
-                appDialogBuilder(if (appNight) R.style.Theme_Xcertplay_Dialog_Dark else R.style.Theme_Xcertplay_Dialog_Light)
-                    .setTitle(getString(R.string.settings_screen_gesture_exit_confirm))
-                    .setPositiveButton(getString(R.string.home_exit)) { _, _ -> exitApplication() }
-                    .setNegativeButton(getString(R.string.cancel), null)
-                    .show()
-                "asked to confirm"
-            }
-        }
-        appendLog("Screen gesture ${slot.key} -> ${action.key}: $result")
-        if (gestureCustom) ExperimentLog.event(this, ExperimentKeys.SCREEN_GESTURES, "${slot.key} → ${action.key}: $result")
-    }
-
-    /** The dimming and a day or night chosen by gesture last only for the session. */
-    private fun endScreenGestureEffects() {
-        val dimmed = dimOverlay?.visibility == View.VISIBLE
-        val night = sessionNightOverride
-        mainHandler.removeCallbacks(gestureLongPress)
+    /** The dimming and a day or night chosen in the quick menu last only for the session. */
+    private fun endSessionLook() {
         clearDim()
         clearSessionNight()
-        if (dimmed || night) {
-            experimentDetail(ExperimentKeys.SCREEN_GESTURES, "effects reset at the session end dim=$dimmed night=$night")
-        }
     }
 
     /** Off goes back to the bars as they were before it, one of them hidden included. */
@@ -7013,7 +4631,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     /** The hotspot takes seconds to come up, so the driver may be back before it is on. */
     private val watchHotspot = object : Runnable {
         override fun run() {
-            if (hotspotActions?.visibility != View.VISIBLE || menuOpen) return
+            if (hotspotActions?.visibility != View.VISIBLE) return
             showHotspotActions(true)
             val host = this@CarPlayHostActivity
             val ready = if (hotspotStartedByDriver) CarHotspotStatus.isEnabled(host) != false else CarHotspotHelp.ready(host)
@@ -7164,7 +4782,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
 
     /** Temporary reveal without persisting bar visibility or changing AirPlay's negotiated size. */
     private fun showTemporarySystemBars(): Boolean {
-        if (!temporarySystemBarsEnabled || gestureFingerCount == 0 || menuOpen ||
+        if (!temporarySystemBarsEnabled || gestureFingerCount == 0 ||
             isMultiWindowActive() || (!hideTopBar && !hideBottomBar)) {
             return false
         }
@@ -7252,26 +4870,14 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         const val PROTOCOL_TRACE_PREFIX = "TRACE "
         /** A Galaxy Note20 reported the third finger of a swipe 42 ms after the first. */
         const val SETTINGS_SWIPE_HOLD_MILLIS = 80L
-        const val MAX_SETTINGS_MENU_WIDTH_DP = 720
-        const val PARAMETERS_SETTLE_MILLIS = 800L
-        const val PARAMETERS_MAX_WAITS = 25
-        const val SWIPE_PANEL_MARGIN_DP = 16
-        const val SWIPE_PANEL_RADIUS_DP = 28
-        const val SWIPE_PANEL_ELEVATION_DP = 24
-        const val SWIPE_PANEL_HEIGHT_PERCENT = 94
-        const val SWIPE_BORDER_WIDTH_DP = 1
-        const val SWIPE_CHROME_PADDING_DP = 16
-        const val SWIPE_CONTENT_TOP_PADDING_DP = 16
-        const val SWIPE_CONTENT_BOTTOM_PADDING_DP = 36
-        const val SWIPE_ACTION_HEIGHT_DP = 52
+        const val SWIPE_DISTANCE_DP = 72
+        const val SWIPE_DIRECTION_RATIO = 1.15f
+        const val SAFE_AREA_SETTLE_MILLIS = 800L
+        const val SAFE_AREA_MAX_WAITS = 25
+        const val SAFE_AREA_CARD_WIDTH_DP = 320
         const val HOTSPOT_ACTION_WIDTH_DP = 330
         const val HOTSPOT_WATCHES = 15
         const val HOTSPOT_WATCH_MILLIS = 1_000L
-        const val SWIPE_ACTION_GAP_DP = 8
-        const val SWIPE_CATEGORY_ACTION_HEIGHT_DP = 48
-        const val SWIPE_CATEGORY_RAIL_WIDTH_DP = 208
-        const val SWIPE_CATEGORY_RAIL_MIN_WIDTH_DP = 640
-        const val SWIPE_SCRIM_COLOR = 0xB3000000.toInt()
         val NO_VIDEO_BACKGROUND = Color.rgb(0x16, 0x16, 0x18)
     }
 
@@ -7281,13 +4887,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private fun evenDisplaySize(size: DisplaySize) =
         DisplaySize((size.width / 2 * 2).coerceAtLeast(2), (size.height / 2 * 2).coerceAtLeast(2))
     private data class LogEntry(val timestampMillis: Long, val text: String)
-    private data class HotspotStatus(
-        val state: String,
-        val ssid: String? = null,
-        val band: String? = null,
-        val channel: Int? = null,
-        val backend: String? = null,
-    )
 }
 
 internal data class CarPlaySessionDisplay(
@@ -7326,10 +4925,8 @@ internal fun shrunkByAnotherAppsStatusBar(replaced: CarPlaySessionDisplay, width
 /** Process-local hand-off for keeping the CarPlay session alive while no Activity is visible. */
 internal object CarPlayBackgroundSession {
     @Volatile var active = false
-    /** DiPlay's settings asked the CarPlay screen for its parameters, which need the picture under them. */
-    @Volatile var parametersRequested = false
-    /** The running session's hotspot: a host that adopts the session never saw its HotspotReady. */
-    @Volatile var hotspotReady: CarPlayStatus.HotspotReady? = null
+    /** DiPlay's settings asked for the safe area editor, which opens over CarPlay at its window size. */
+    @Volatile var safeAreaRequested = false
     private var stopAction: (((() -> Unit)) -> Unit)? = null
     private var stopping = false
     private var owner: Any? = null
@@ -7406,9 +5003,6 @@ internal object CarPlayBackgroundSession {
     @Synchronized
     fun store(controller: CarPlayController, sink: AndroidMediaSink, width: Int, height: Int,
         owner: Any, display: CarPlaySessionDisplay, stop: (() -> Unit) -> Unit) {
-        if (this.controller !== controller) {
-            hotspotReady = null
-        }
         this.stopAction = stop
         this.owner = owner
         this.controller = controller
@@ -7425,7 +5019,6 @@ internal object CarPlayBackgroundSession {
         sink = null
         if (!keepOwner) { stopAction = null; owner = null }
         active = false
-        hotspotReady = null
         width = 0
         height = 0
         display = null

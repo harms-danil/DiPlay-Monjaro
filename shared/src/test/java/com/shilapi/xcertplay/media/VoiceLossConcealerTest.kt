@@ -32,6 +32,15 @@ class VoiceLossConcealerTest {
         assertEquals(0, concealer.concealed)
     }
 
+    /** What the iPhone sends while the other side of a call is quiet: a whole 20 ms frame in three bytes. */
+    @Test fun aThreeByteSilenceFrameIsAWholeFrame() {
+        val concealer = VoiceLossConcealer(rate, 1)
+        packets(3).forEach { decode(concealer, it, 0) }
+        val silence = byteArrayOf(0xf8.toByte(), 0xff.toByte(), 0xfe.toByte())
+        repeat(10) { assertEquals(960 * rate / 48_000 * 2, decode(concealer, silence, 0)!!.size) }
+        assertEquals(0, concealer.failures)
+    }
+
     @Test fun lostPacketsAreGuessedInFrontOfTheNextOne() {
         val concealer = VoiceLossConcealer(rate, 1)
         val (first, second) = packets(2)

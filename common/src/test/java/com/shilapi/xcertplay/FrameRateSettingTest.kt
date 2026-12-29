@@ -19,25 +19,18 @@ import org.robolectric.shadows.ShadowAlertDialog
 class FrameRateSettingTest {
     private val activity = Robolectric.buildActivity(DiPlayActivity::class.java).get()
 
-    @Test fun aRateFromTheCarPlayMenuIsShownAndThirtyCanBeChosenFromIt() {
+    @Test fun everyStepCanBeChosenAndTheRowShowsTheOneInUse() {
+        val title = activity.getString(R.string.frame_rate)
+        val lightest = activity.getString(R.string.s_30_fps_lighter_load)
         AirPlayPersistence.saveFps(activity, 45)
         val row = row()
-        assertEquals("${activity.getString(R.string.frame_rate)} · 45 fps", row.text.toString())
-        assertEquals(listOf(activity.getString(R.string.s_30_fps_lighter_load), "45 fps",
+        assertEquals("$title · 45 fps", row.text.toString())
+        assertEquals(listOf(lightest, "35 fps", "40 fps", "45 fps", "50 fps", "55 fps",
             activity.getString(R.string.s_60_fps_smoother_motion)), choose(row, 0))
         assertEquals(30, AirPlayPersistence.loadFps(activity))
-        assertEquals("${activity.getString(R.string.frame_rate)} · ${activity.getString(R.string.s_30_fps_lighter_load)}",
-            row.text.toString())
-    }
-
-    @Test fun thirtyAndSixtyStayTheOnlyChoicesOtherwise() {
-        AirPlayPersistence.saveFps(activity, 60)
-        val row = row()
-        assertEquals("${activity.getString(R.string.frame_rate)} · ${activity.getString(R.string.s_60_fps_smoother_motion)}",
-            row.text.toString())
-        assertEquals(listOf(activity.getString(R.string.s_30_fps_lighter_load),
-            activity.getString(R.string.s_60_fps_smoother_motion)), choose(row, 0))
-        assertEquals(30, AirPlayPersistence.loadFps(activity))
+        assertEquals("$title · $lightest", row.text.toString())
+        choose(row, 4)
+        assertEquals(50, AirPlayPersistence.loadFps(activity))
     }
 
     private fun row(): Button {

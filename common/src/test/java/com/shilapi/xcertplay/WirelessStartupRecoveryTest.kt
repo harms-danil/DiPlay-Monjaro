@@ -341,13 +341,9 @@ class WirelessStartupRecoveryTest {
         assertEquals(off, retries(carHotspotOff.copy(knownCause = ConnectionFailureCause.CAR_HOTSPOT_OFF)))
     }
 
-    @Test fun staleGenerationUserDisconnectMenuAndDifferentOwnerCannotSchedule() {
+    @Test fun staleGenerationUserDisconnectAndDifferentOwnerCannotSchedule() {
         report(1)
         assertEquals(0, budget().retries)
-        ReflectionHelpers.setField(activity, "menuOpen", true)
-        report()
-        assertEquals(0, budget().retries)
-        ReflectionHelpers.setField(activity, "menuOpen", false)
         ReflectionHelpers.getField<AtomicBoolean>(activity, "shuttingDown").set(true)
         report()
         assertEquals(0, budget().retries)

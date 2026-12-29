@@ -319,7 +319,7 @@ class SettingsBackupCodecTest {
     // 2026-12-15: the driver's other choices travel too, typed, so a wrong value cannot make a reader throw.
     @Test
     fun theDriversOtherChoicesTravelTyped() {
-        listOf("xcertplay_airplay", "diplay", "diplay_wheel_map_zoom", "diplay_car_hotspot", "diplay_screen_gestures",
+        listOf("xcertplay_airplay", "diplay", "diplay_wheel_map_zoom", "diplay_car_hotspot",
             "diplay_side_panel", "diplay_navigation_wheel").forEach { prefs(it).edit().clear().commit() }
         prefs("xcertplay_airplay").edit().putBoolean("car_phone_calls_only", false).putString("oem_label", "Monjaro")
             .putString("safe_area_1760x656", "1,2,3,4").putBoolean("safe_area_draw_outside", false).commit()
@@ -337,7 +337,7 @@ class SettingsBackupCodecTest {
         assertFalse(settings.getJSONObject("diplay_car_hotspot").has("rejoin_last_joined"))
         assertFalse(settings.getJSONObject("diplay_navigation_wheel").has("authorized"))
 
-        listOf("xcertplay_airplay", "diplay", "diplay_wheel_map_zoom", "diplay_screen_gestures", "diplay_side_panel")
+        listOf("xcertplay_airplay", "diplay", "diplay_wheel_map_zoom", "diplay_side_panel")
             .forEach { prefs(it).edit().clear().commit() }
         SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {
             "xcertplay_airplay": {"car_phone_calls_only": "no", "oem_label": 5, "safe_area_1760x656": 7, "safe_area_draw_outside": true},
@@ -356,7 +356,36 @@ class SettingsBackupCodecTest {
         assertFalse(prefs("diplay_wheel_map_zoom").contains("siri_trigger_delay"))
         assertEquals("1|2|x", prefs("diplay_wheel_map_zoom").getString("key_ZOOM_IN", null))
         assertFalse(prefs("diplay_wheel_map_zoom").contains("attempt"))
-        assertEquals("home", prefs("diplay_screen_gestures").getString("slot.two_down", null))
+        // The gestures experiment left in 1.13.0: an old backup must not bring it back.
+        assertTrue(prefs("diplay_screen_gestures").all.isEmpty())
         assertEquals(2, prefs("diplay_side_panel").getInt("carplay_sixths", 0))
+    }
+
+    @Test
+    fun theHudMapsOldDefaultsStayOutOfAnOldBackupOnly() {
+        fun restored(app: String, factor: Int, marker: Int): Map<String, *> {
+            prefs("geely_cluster_map").edit().clear().commit()
+            SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "app": "$app", "settings": {
+                "geely_cluster_map": {"hud_k": $factor, "hud_mx": $marker}}}""".toByteArray())
+            return prefs("geely_cluster_map").all
+        }
+        assertTrue(restored("1.12.0", 4, 30).isEmpty())
+        assertTrue(restored("0.2.22", 4, 30).isEmpty())
+        assertEquals(mapOf("hud_k" to 5, "hud_mx" to 45), restored("1.12.0", 5, 45))
+        assertEquals("chosen since", mapOf("hud_k" to 4, "hud_mx" to 30), restored("1.13.0", 4, 30))
+    }
+
+    /** A mode out of a backup is the driver's choice: closing CarPlay's map from the menu must not take it back. */
+    @Test
+    fun aRestoredHudModeIsNoLongerTheMenusMove() {
+        fun restore(values: String) {
+            prefs("geely_cluster_map").edit().clear().putBoolean("hud_mode", true).putBoolean("hud_mode_by_menu", true).commit()
+            SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {
+                "geely_cluster_map": {$values}}}""".toByteArray())
+        }
+        restore("\"hud_mode\": true")
+        assertFalse(prefs("geely_cluster_map").contains("hud_mode_by_menu"))
+        restore("\"hud_k\": 5")
+        assertTrue("the backup says nothing of the mode", prefs("geely_cluster_map").getBoolean("hud_mode_by_menu", false))
     }
 }

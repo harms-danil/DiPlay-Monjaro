@@ -6,11 +6,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.core.content.ContextCompat
 import com.shilapi.xcertplay.host.R
 
 /** Keeps an explicitly started connection alive when another car app is in the foreground. */
@@ -20,7 +22,8 @@ class DiPlaySessionService : Service() {
         DetailedLog.init(this)
         if (intent?.action == ACTION_STOP) {
             CarPlayBackgroundSession.stop("notification stop")
-            stopSelf()
+            // Not a start that came after this Stop: ending that one before its startForeground ends the app.
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -53,16 +56,36 @@ class DiPlaySessionService : Service() {
             }
             startForeground(1, notification, types)
         } else startForeground(1, notification)
+        gate.started { stopSelf(startId) }
         return START_NOT_STICKY
     }
     override fun onTaskRemoved(rootIntent: Intent?) {
         // BYD's recents force-stops the package ~10 ms after removing the task: end guidance first.
         com.shilapi.xcertplay.hud.NavigationOutputs.endNow()
         CarPlayBackgroundSession.stop("task removed from recents")
-        stopSelf()
+        gate.stop(gate.latestStart()) { stopSelf() }
     }
     companion object {
         const val ACTION_STOP = "com.shihab.diplay.DISCONNECT"
         private const val CHANNEL = "diplay_connection"
+        private const val START_WAIT_MILLIS = 1_000L
+        private val gate = ForegroundStartGate()
+
+        fun start(context: Context) = gate.start {
+            ContextCompat.startForegroundService(context, Intent(context, DiPlaySessionService::class.java))
+        }
+
+        /** The service start a session belongs to, for [stop]. */
+        fun latestStart(): Int = gate.latestStart()
+
+        /** Stops the service unless it was started again after [start]; a start still under way is let finish first. */
+        fun stop(context: Context, start: Int) =
+            gate.stop(start) { context.stopService(Intent(context, DiPlaySessionService::class.java)) }
+
+        /**
+         * Before DiPlay ends its own process: a start left open could bring the service back without a session.
+         * Not for the main thread, which answers the starts.
+         */
+        fun awaitStarted() = gate.awaitStarted(START_WAIT_MILLIS)
     }
 }

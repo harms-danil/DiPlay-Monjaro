@@ -295,19 +295,16 @@ class CarHotspotHelpTest {
         assertFalse(host.stopped())
     }
 
-    @Test fun theWatchEndsAndTheMenuStopsIt() {
-        for (menu in listOf(false, true)) {
-            CarHotspotOffConnectTest.HotspotState.on = false
-            val host = host()
-            host.report(hotspotOff)
-            ReflectionHelpers.callInstanceMethod<Unit>(host, "leaveForHotspotScreen", from(Boolean::class.javaPrimitiveType, true))
-            host.run("returnedFromHotspotScreen")
-            if (menu) ReflectionHelpers.setField(host, "menuOpen", true)
-            else shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.SECONDS)
-            CarHotspotOffConnectTest.HotspotState.on = true
-            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
-            assertTrue("menu=$menu", host.stopped())
-        }
+    @Test fun theWatchEnds() {
+        CarHotspotOffConnectTest.HotspotState.on = false
+        val host = host()
+        host.report(hotspotOff)
+        ReflectionHelpers.callInstanceMethod<Unit>(host, "leaveForHotspotScreen", from(Boolean::class.javaPrimitiveType, true))
+        host.run("returnedFromHotspotScreen")
+        shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.SECONDS)
+        CarHotspotOffConnectTest.HotspotState.on = true
+        shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
+        assertTrue(host.stopped())
     }
 
     // The automatic start is on and allowed, and the hotspot still reads off.

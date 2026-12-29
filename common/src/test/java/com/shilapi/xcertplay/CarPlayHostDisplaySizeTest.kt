@@ -7,18 +7,13 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
-import android.view.ViewGroup
-import android.widget.Switch
 import com.shilapi.xcertplay.airplay.*
-import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayNowPlaying
 import com.shilapi.xcertplay.media.CarPlayVideoLayout
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import com.shilapi.xcertplay.orchestration.CarPlayRuntimeConfig
-import com.shilapi.xcertplay.orchestration.CarPlayStatus
 import com.shilapi.xcertplay.orchestration.MfiTarget
-import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import java.time.Duration
 import java.util.concurrent.ExecutorService
@@ -217,21 +212,6 @@ class CarPlayHostDisplaySizeTest {
         assertEquals(0, getField("restartGeneration"))
     }
 
-    @Test fun resumingWhileEditingDoesNotOverwriteTheBarPreview() {
-        startSession()
-        setField("menuOpen", true)
-        setField("hideTopBar", false)
-        setField("hideBottomBar", true)
-
-        invoke("onResume")
-
-        assertEquals(false, getField("hideTopBar"))
-        assertEquals(true, getField("hideBottomBar"))
-        assertWindowBars(false, true)
-        assertTrue(AirPlayPersistence.loadHideTopBar(activity))
-        assertEquals(0, getField("restartGeneration"))
-    }
-
     @Test fun fullscreenApplicationSupportsAllFourBarCombinations() {
         for (hideTop in listOf(false, true)) {
             for (hideBottom in listOf(false, true)) {
@@ -295,39 +275,6 @@ class CarPlayHostDisplaySizeTest {
         setField("hideTopBar", true)
         setField("gestureFingerCount", 0)
         assertEquals(false, invoke("showTemporarySystemBars"))
-    }
-
-    @Test fun menuBarChangesPreviewWithoutSavingAndCancelRestoresTheSavedValues() {
-        invoke("loadPersistedSettings")
-        setField("settingsBaseline", invoke("captureSettingsBaseline"))
-        setField("menuOpen", true)
-        val controls = invoke("buildFullscreenSection") as ViewGroup
-
-        menuBarSwitch(controls, R.string.hide_the_navigation_bar).performClick()
-
-        assertEquals(false, getField("hideBottomBar"))
-        assertWindowBars(true, false)
-        assertTrue(AirPlayPersistence.loadHideBottomBar(activity))
-
-        invoke("cancelSettingsEdits")
-
-        assertEquals(true, getField("hideBottomBar"))
-        assertWindowBars(true, true)
-        assertTrue(AirPlayPersistence.loadHideBottomBar(activity))
-    }
-
-    @Test fun savingMenuBarsPreservesAnIndependentCombination() {
-        AirPlayPersistence.saveWirelessHotspotMode(activity, WirelessHotspotMode.WIFI_P2P)
-        invoke("loadPersistedSettings")
-        setField("menuOpen", true)
-        val controls = invoke("buildFullscreenSection") as ViewGroup
-        menuBarSwitch(controls, R.string.hide_the_status_bar).performClick()
-
-        invoke("saveSettingsAndReconnect")
-
-        assertFalse(AirPlayPersistence.loadHideTopBar(activity))
-        assertTrue(AirPlayPersistence.loadHideBottomBar(activity))
-        assertEquals(false, getField("menuOpen"))
     }
 
     @Test fun quickOpenAndCloseCancelsThePendingShrink() {
@@ -522,39 +469,6 @@ class CarPlayHostDisplaySizeTest {
         assertEquals(false, getField("touchOutsideContent"))
     }
 
-    // Galaxy Note20: after a language change, or Back and then Open CarPlay, the quick menu's connection
-    // page said only "Wireless hotspot: active". The new host never saw the session's HotspotReady.
-    @Test fun aHostThatAdoptsTheSessionStillNamesItsHotspot() {
-        val display = CarPlaySessionDisplay(1920, 990, Surface.ROTATION_0, true, true, 1920, 990)
-        val sink = AndroidMediaSink()
-        val controller = CarPlayController(activity,
-            CarPlayRuntimeConfig(mfiTarget = MfiTarget.LOCAL, identification = Iap2IdentificationConfig(
-                name = "test", modelIdentifier = "test", manufacturer = "test", serialNumber = "test",
-                firmwareVersion = "1", hardwareVersion = "1", carPlayUsbInterfaceNumber = 3)),
-            AirPlayConfig(deviceName = "test", deviceId = "02:00:00:00:00:02", btMac = "02:00:00:00:00:01",
-                sourceVersion = "1", main = AirPlayDisplayConfig(widthPixels = 1920, heightPixels = 990)),
-            AirPlayIdentity.generate(), PairingStore(), object : AirPlaySessionListener {},
-            object : AirPlayMediaHandler {}, {})
-        try {
-            CarPlayBackgroundSession.store(controller, sink, 1920, 990, Any(), display) {}
-            val starter = Robolectric.buildActivity(CarPlayHostActivity::class.java).get()
-            starter.javaClass.getDeclaredField("wirelessEnabled").apply { isAccessible = true }.set(starter, true)
-            starter.javaClass.getDeclaredMethod("updateHotspotStatus", CarPlayStatus::class.java)
-                .apply { isAccessible = true }
-                .invoke(starter, CarPlayStatus.HotspotReady("DIRECT-dp-test", "5 GHz", 36, "", "192.168.49.1", "Wi-Fi P2P"))
-            val adopted = activity.javaClass.getDeclaredMethod("adoptBackgroundSession")
-                .apply { isAccessible = true }.invoke(activity)
-            assertEquals(true, adopted)
-            val status = getField("hotspotStatus").toString()
-            assertTrue(status, status.contains("ssid=DIRECT-dp-test") && status.contains("band=5 GHz") &&
-                status.contains("channel=36") && status.contains("backend=Wi-Fi P2P"))
-        } finally {
-            controller.close()
-            CarPlayBackgroundSession.clear()
-        }
-        assertNull(CarPlayBackgroundSession.hotspotReady)
-    }
-
     @Test fun adoptingABackgroundSessionPreservesItsCanvasOnResize() {
         val display = CarPlaySessionDisplay(1536, 792, Surface.ROTATION_0, true, true, 1920, 990)
         val sink = AndroidMediaSink()
@@ -611,6 +525,25 @@ class CarPlayHostDisplaySizeTest {
         } finally {
             sink.close()
         }
+    }
+
+    /** A turn moves CarPlay to its other view area without a new session; the boundaries belong to the old window. */
+    @Test fun aViewAreaForTheTurnedScreenClosesTheSafeAreaEditor() {
+        val areas = CarPlayViewAreas.build(1920, 1920, listOf(
+            CarPlayViewAreas.Screen(1920, 990, portrait = false),
+            CarPlayViewAreas.Screen(990, 1920, portrait = true),
+        ), CarPlayDock.AUTOMATIC, splitWindow = { null }, startPortrait = false)!!
+        val controller = org.mockito.Mockito.mock(CarPlayController::class.java)
+        org.mockito.Mockito.`when`(controller.nowPlayingSnapshot()).thenReturn(CarPlayNowPlaying())
+        org.mockito.Mockito.`when`(controller.showViewArea(1)).thenReturn(true)
+        setField("controller", controller)
+        setField("sessionDisplay", startSession().copy(viewAreas = areas))
+        setField("safeAreaEditSize", size(1920, 990))
+        setField("safeAreaEditorActive", true)
+        applySize(990, 1920)
+        assertEquals(1, areas.current)
+        assertEquals(0, getField("restartGeneration"))
+        assertFalse(getField("safeAreaEditorActive") as Boolean)
     }
 
     private fun startSession(
@@ -685,11 +618,6 @@ class CarPlayHostDisplaySizeTest {
         assertEquals(hideTop, activity.window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0)
         assertEquals(hideBottom, activity.window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION != 0)
     }
-
-    private fun menuBarSwitch(controls: ViewGroup, label: Int): Switch = (0 until controls.childCount)
-        .mapNotNull { controls.getChildAt(it) as? ViewGroup }
-        .flatMap { row -> (0 until row.childCount).map { row.getChildAt(it) } }
-        .filterIsInstance<Switch>().single { it.contentDescription == activity.getString(label) }
 
     private fun setField(name: String, value: Any?) {
         activity.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(activity, value)

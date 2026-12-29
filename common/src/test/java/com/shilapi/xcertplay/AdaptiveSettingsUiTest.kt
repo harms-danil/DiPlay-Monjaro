@@ -665,6 +665,13 @@ class AdaptiveSettingsUiTest {
         assertEquals(SettingsCategory.AUDIO, categoryOf(R.string.contrib_audio_home_toggle_audio_focus))
         assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.car_bluetooth_mode))
         assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.settings_car_bluetooth))
+        // From the menu over CarPlay, gone in 1.13.0.
+        for (title in listOf(R.string.safe_area, R.string.draw_outside_safe_area, R.string.rect_fill_disable_safe_area,
+            R.string.black_corner_overlay, R.string.temporary_system_bars, R.string.physical_size_basis)) {
+            assertEquals(screen.getString(title), SettingsCategory.DISPLAY, categoryOf(title))
+        }
+        assertTrue(index.any { ReflectionHelpers.getField<String>(it, "title").startsWith(screen.getString(R.string.manufacturer)) &&
+            ReflectionHelpers.getField<SettingsCategory>(it, "category") == SettingsCategory.VEHICLE })
     }
 
     @Test fun aRowBeforeAButtonKeepsTheGap() {

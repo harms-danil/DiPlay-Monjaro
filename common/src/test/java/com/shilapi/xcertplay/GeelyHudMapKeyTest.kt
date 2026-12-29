@@ -330,6 +330,21 @@ class GeelyHudMapKeyTest {
         assertNull("the cluster map closes by its key again", width())
     }
 
+    /** The mode asked for over ADB or by MConfig+ is a choice; its other values alone leave the menu's move as it is. */
+    @Test fun theHudModeCommandMakesTheModeTheDriversChoice() {
+        val prefs = app.getSharedPreferences("geely_cluster_map", 0)
+        fun command(fill: android.content.Intent.() -> Unit) = ReflectionHelpers.callInstanceMethod<Unit>(GeelyClusterMap, "setHudMode",
+            ReflectionHelpers.ClassParameter.from(android.content.Intent::class.java,
+                android.content.Intent(GeelyClusterMap.ACTION_HUD_MODE).apply(fill)))
+        prefs.edit().putBoolean("hud_mode_by_menu", true).commit()
+        command { putExtra("k", 5) }
+        assertEquals(5, prefs.getInt("hud_k", 0))
+        assertFalse("a value the command did not name keeps following the default", prefs.contains("hud_mx"))
+        assertTrue(prefs.getBoolean("hud_mode_by_menu", false))
+        command { putExtra("on", true) }
+        assertFalse(prefs.contains("hud_mode_by_menu"))
+    }
+
     /** Presses are seconds apart; the wait lets the echo window pass. */
     private fun press(action: String = GeelyClusterMap.ACTION_TOGGLE) {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(2))

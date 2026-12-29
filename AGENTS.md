@@ -48,7 +48,7 @@ DiPlay has two languages, and each MUST use its form: `(experimental)` in Englis
 
 A title carries the suffix if and only if the setting is on the Experiments page.
 
-1. Register the feature in `Experiments.all` (`common/.../Experiments.kt`) with a key from `ExperimentKeys` (`shared/...`), its title, its group (Connection, Display, Audio, Dashboard, Wheel), how to read it and how to turn it off.
+1. Register the feature in `Experiments.all` (`common/.../Experiments.kt`) with a key from `ExperimentKeys` (`shared/...`), its title, its group (Connection, Audio, Dashboard, Wheel), how to read it and how to turn it off.
    An action that changes the head unit once (for example one Wi-Fi channel) has `state = null`: it is not counted and "Turn off all" leaves it.
 2. Draw its control in the group's function on the Experiments page with `experimentToggle(...)`.
    It writes `exp <key>: off → on` to the session log before it saves.

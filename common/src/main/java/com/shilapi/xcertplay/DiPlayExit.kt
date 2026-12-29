@@ -2,7 +2,6 @@ package com.shilapi.xcertplay
 
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
-import android.content.Intent
 import android.util.Log
 import com.shilapi.xcertplay.hud.BluetoothSuspend
 import com.shilapi.xcertplay.network.CarHotspotSettings
@@ -48,7 +47,10 @@ internal object DiPlayExit {
         // The car's Bluetooth music for the CarPlay iPhone, turned off for the session: back before the process ends,
         // or it would wait for the next boot.
         val music = GeelyBluetoothMusic.restoreAndWait(app)
-        runCatching { app.stopService(Intent(app, DiPlaySessionService::class.java)) }
+        runCatching {
+            DiPlaySessionService.awaitStarted()
+            DiPlaySessionService.stop(app, DiPlaySessionService.latestStart())
+        }
         val cleared = listOfNotNull(app.cacheDir, app.externalCacheDir).sumOf { clear(it) }
         val failure = notes.lastOrNull { "unavailable" in it || "failed" in it || "rejected" in it }
         val summary = "hotspot $hotspot; car Bluetooth $bluetooth; car Bluetooth music $music; cache entries cleared=$cleared" +

@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +25,24 @@ class RetiredSettingsTest {
         ClusterMusicSettings.saveEnabled(context, true)
         RetiredSettings.apply(context)
         assertTrue(ClusterMusicSettings.enabled(context))
+    }
+
+    @Test fun theHudMapsOldDefaultsGiveWayOnceAndChosenValuesStay() {
+        val hud = context.getSharedPreferences("geely_cluster_map", 0)
+        val retired = context.getSharedPreferences("diplay_retired_settings", 0)
+        fun view() = GeelyClusterMap.hudStream(context).let { it.factor to it.markerX }
+        assertEquals(5 to 36, view())
+        hud.edit().putInt("hud_k", 4).putInt("hud_mx", 30).commit()
+        RetiredSettings.apply(context)
+        assertEquals(5 to 36, view())
+        hud.edit().putInt("hud_k", 4).commit()
+        RetiredSettings.apply(context)
+        assertEquals("chosen afterwards", 4 to 36, view())
+
+        retired.edit().clear().commit()
+        hud.edit().putInt("hud_k", 3).putInt("hud_mx", 45).commit()
+        RetiredSettings.apply(context)
+        assertEquals(3 to 45, view())
     }
 
     // The sync switch only hid the centre-screen card; off, it becomes the card's own switch off, once.

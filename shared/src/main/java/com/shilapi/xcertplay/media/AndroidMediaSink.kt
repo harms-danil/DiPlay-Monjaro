@@ -882,10 +882,11 @@ class AndroidMediaSink(
         /** AirPlay's main audio stream: Siri, calls and alerts; music comes as 102. */
         private const val MAIN_AUDIO_STREAM = 100
         const val TELEPHONY_AUDIO_TYPE = "telephony"
-        /** A call and Siri: the voice streams that loss concealment and the voice latencies concern. */
-        val VOICE_AUDIO_TYPES = setOf(TELEPHONY_AUDIO_TYPE, "speechRecognition")
     }
 }
+
+/** A call and Siri: the voice streams that loss concealment, played silence and the voice latencies concern. */
+private val VOICE_AUDIO_TYPES = setOf("telephony", "speechRecognition")
 
 /** CarPlay's main screen stream type. */
 private const val MAIN_SCREEN_TYPE = 110
@@ -1775,6 +1776,9 @@ private class AudioRenderer(
     private var inputQueued = 0
     private var inputDropped = 0
     private var shortOpusPackets = 0
+    private var lateSilencePackets = 0
+    /** Voice plays the iPhone's silence frames. Prompts still skip them: they are not to look like speech to the wheel keys. */
+    private val minOpusPacketBytes = if (format.audioType in VOICE_AUDIO_TYPES) OPUS_SILENCE_BYTES else OPUS_SILENCE_BYTES + 1
     /**
      * Start level for a call, set before [start]; 0 keeps the low-latency level. A property, not a
      * constructor parameter: tests find the constructor by its parameter count.
@@ -2280,7 +2284,7 @@ private class AudioRenderer(
             }
             AudioCodecKind.OPUS -> {
                 val accessUnit = rtp.copyOfRange(12, rtp.size)
-                if (accessUnit.size < MIN_OPUS_PACKET_BYTES) {
+                if (accessUnit.size < minOpusPacketBytes) {
                     shortOpusPackets++
                     if (!firstOpusShortPacketLogged) {
                         firstOpusShortPacketLogged = true
@@ -2291,10 +2295,28 @@ private class AudioRenderer(
                     }
                     return
                 }
+                if (accessUnit.size == OPUS_SILENCE_BYTES && voiceRunsLate(packet)) {
+                    lateSilencePackets++
+                    return
+                }
                 concealer?.let { concealAndWrite(it, rtp, packet.lostBefore); return }
                 feedCodec(accessUnit, timestampUs)
             }
         }
+    }
+
+    /**
+     * After a Wi-Fi stall the speech held back arrives at once and would play late to the end of the call: nothing
+     * else shortens a voice stream. While more than the start level is waiting, its silence is left out.
+     */
+    private fun voiceRunsLate(packet: AudioPacket): Boolean {
+        val clockRate = format.rtpClockRate.coerceAtLeast(1)
+        val compressed = (newestRtpSample.toLong() - packet.sample) and 0xffff_ffffL
+        // A longer jump is the iPhone restarting its timestamps, not audio.
+        val compressedMs = if (compressed > clockRate * MAX_VOICE_BACKLOG_SECONDS) 0L else compressed * 1000L / clockRate
+        val waiting = track?.let { bufferProgress.queuedBytes(it.playbackHeadPosition) } ?: 0L
+        val perSecond = bytesPerSecond.coerceAtLeast(1)
+        return compressedMs + (waiting - startThresholdBytes) * 1000L / perSecond > LATE_VOICE_MILLIS
     }
 
     private fun sampleTimestampUs(sample: Int): Long =
@@ -2632,7 +2654,7 @@ private class AudioRenderer(
             // Keep this separate: the exported diagnostic recorder caps each line at 700 characters.
             val decoderLine = "Audio: decoder stats audioType=${format.audioType} codec=${format.codec} " +
                 "inputQueuedTotal=$inputQueued inputDroppedTotal=$inputDropped " +
-                "shortOpusPacketsTotal=$shortOpusPackets decoderUnavailablePacketsTotal=$decoderUnavailablePackets " +
+                "shortOpusPacketsTotal=$shortOpusPackets lateSilencePacketsTotal=$lateSilencePackets decoderUnavailablePacketsTotal=$decoderUnavailablePackets " +
                 "outputBuffersTotal=$outputBuffers " +
                 (if (lostMusicFill != null) "lostFramesFilledTotal=$lostFramesFilled " else "") + "ended=$force"
             Log.i(STATS_TAG, decoderLine)
@@ -2719,7 +2741,13 @@ private class AudioRenderer(
     private companion object {
         const val TAG = "xcertplay-usb"
         const val AAC_OBJECT_TYPE_LC = 2
-        const val MIN_OPUS_PACKET_BYTES = 4
+        /**
+         * A whole frame of silence (`F8 FF FE`): the iPhone sends them while the other side of a call is quiet.
+         * Skipped, they drain the call's start buffer in every pause. Shorter packets carry no frame.
+         */
+        const val OPUS_SILENCE_BYTES = 3
+        const val LATE_VOICE_MILLIS = 100L
+        const val MAX_VOICE_BACKLOG_SECONDS = 10L
         const val RTP_HEADER_BYTES = 12
         const val OPUS_CODEC_DELAY_NANOS = 6_500_000L
         const val OPUS_SEEK_PRE_ROLL_NANOS = 80_000_000L

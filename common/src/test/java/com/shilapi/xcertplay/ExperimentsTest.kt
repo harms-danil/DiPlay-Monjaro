@@ -135,7 +135,7 @@ class ExperimentsTest {
             it.startsWith("cluster_music:") || it.startsWith("call_card:") })
         assertTrue(report.first(), report.first().startsWith("enabled "))
         assertTrue(report.toString(), report.any { it.startsWith("speech_without_low_rates: on, changed ") && it.endsWith("(2 min ago)") })
-        assertTrue(report.toString(), report.any { it == "screen_gestures: off, never changed" })
+        assertTrue(report.toString(), report.any { it == "mconfig_commands: off, never changed" })
         assertEquals("exp active: " + Experiments.enabled(context, CarMake.GEELY).joinToString(", ") { it.key },
             ExperimentLog.activeLine(context, CarMake.GEELY))
     }

@@ -51,6 +51,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.airplay.AirPlayDisplaySettings
+import com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.airplay.ClusterTurnCardOverlay
@@ -132,7 +133,6 @@ internal enum class SettingsSection {
     CONNECTION_REPAIR,
     LANGUAGE,
     EXPERIMENTS_CONNECTION,
-    EXPERIMENTS_DISPLAY,
     EXPERIMENTS_AUDIO,
     EXPERIMENTS_WHEEL,
 }
@@ -171,7 +171,6 @@ internal object SettingsInformationArchitecture {
         SettingsCategory.DIAGNOSTICS to setOf(SettingsSection.DIAGNOSTICS),
         SettingsCategory.EXPERIMENTS to setOf(
             SettingsSection.EXPERIMENTS_CONNECTION,
-            SettingsSection.EXPERIMENTS_DISPLAY,
             SettingsSection.EXPERIMENTS_AUDIO,
             SettingsSection.EXPERIMENTS_WHEEL,
         ),
@@ -180,7 +179,6 @@ internal object SettingsInformationArchitecture {
     /** The Experiments page's card for each group. */
     val experimentSections: Map<ExperimentGroup, SettingsSection> = mapOf(
         ExperimentGroup.CONNECTION to SettingsSection.EXPERIMENTS_CONNECTION,
-        ExperimentGroup.DISPLAY to SettingsSection.EXPERIMENTS_DISPLAY,
         ExperimentGroup.AUDIO to SettingsSection.EXPERIMENTS_AUDIO,
         ExperimentGroup.WHEEL to SettingsSection.EXPERIMENTS_WHEEL,
     )
@@ -485,9 +483,24 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (page != "home") navigateBack()
-                else { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
+                else {
+                    isEnabled = false
+                    try { onBackPressedDispatcher.onBackPressed() } catch (error: IllegalArgumentException) { leaveUnfinished(error) }
+                    finally { isEnabled = true }
+                }
             }
         })
+    }
+
+    /**
+     * Android 9 on the Geely KX11 can refuse to finish the screen while it moves DiPlay's task to another stack
+     * ("removeChild: container=Task is not a child of container=Stack"), and Back ended the app. The driver still
+     * leaves: the task goes to the background, with the screen kept.
+     */
+    private fun leaveUnfinished(error: IllegalArgumentException) {
+        Log.w("DiPlay", "Back: Android refused to finish the screen", error)
+        SessionLogLines.append(applicationContext, "Back: Android refused to finish the screen (${error.javaClass.simpleName}); moved to the background")
+        runCatching { moveTaskToBack(true) }
     }
 
     /**
@@ -2788,6 +2801,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 column.addView(detailedNote(getString(R.string.settings_picture_note),
                     getString(R.string.settings_picture_note_details), 14))
             }, joined = 3)
+            physicalSizeBasisControl(card)
             // DiPlay's own text size, beside CarPlay's size and resolution so the two are not mistaken for each
             // other (2026-12-15: it sat at the end of the card, its note far below the row).
             // Laid out as the row above, so its note sits as near its button.
@@ -2804,6 +2818,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 AirPlayPersistence.saveHevcEnabled(this, it)
                 markReconnectNeeded()
                 render()
+            }
+            // The host reads this one from Android 10 on; the row is here while HEVC itself is on.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && AirPlayPersistence.loadHevcEnabled(this)) {
+                toggle(card, getString(R.string.hevc_software_decoder), getString(R.string.settings_hevc_software_short),
+                    AirPlayPersistence.loadHevcSoftwareDecoderEnabled(this)) {
+                    AirPlayPersistence.saveHevcSoftwareDecoderEnabled(this, it)
+                    markReconnectNeeded()
+                }
             }
             // Both on by default on a Geely head unit, off elsewhere (AirPlayPersistence); out of Experiments in 1.4.0.
             // The video view is chosen when the host starts a session, so it waits for the next connection.
@@ -2822,15 +2844,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 markReconnectNeeded()
             }
             carPlayDockControl(card)
-            // The safe area is drawn on the picture itself, so this screen opens over a running CarPlay.
-            inlineActionRow(card, getString(R.string.settings_screen_parameters_text), MUTED,
-                getString(R.string.settings_screen_parameters_open),
-                title = getString(R.string.settings_screen_parameters_title)) {
-                if (CarPlayBackgroundSession.active) {
-                    CarPlayBackgroundSession.parametersRequested = true
-                    openProjection()
-                } else toast(getString(R.string.settings_screen_parameters_no_session))
-            }
+            safeAreaControls(card)
+            blackCornerControl(card)
             addSystemBarControls(
                 hideTopBar = AirPlayPersistence.loadHideTopBar(this),
                 hideBottomBar = AirPlayPersistence.loadHideBottomBar(this),
@@ -2838,6 +2853,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 onHideBottomBarChanged = { AirPlayPersistence.saveHideBottomBar(this, it); applyFullscreenMode() },
             ) { label, checked, onChanged ->
                 toggle(card, getString(label), getString(R.string.hide_the_car_s_system_bars_while_carplay_is_open), checked, save = onChanged)
+            }
+            toggle(card, getString(R.string.temporary_system_bars), getString(R.string.settings_temporary_system_bars_short),
+                AirPlayPersistence.loadTemporarySystemBars(this),
+                details = getString(R.string.temporary_system_bars_description)) {
+                AirPlayPersistence.saveTemporarySystemBars(this, it)
             }
             toggle(card, getString(R.string.adapt_pip_resolution), getString(R.string.settings_adapt_pip_resolution_short),
                 AirPlayPersistence.loadAdaptPipResolution(this),
@@ -3101,14 +3121,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             if (group !in shown) continue
             val (title, icon) = when (group) {
                 ExperimentGroup.CONNECTION -> R.string.connection to R.drawable.ic_dp_connection
-                ExperimentGroup.DISPLAY -> R.string.settings_display to R.drawable.ic_dp_display
                 ExperimentGroup.AUDIO -> R.string.audio to R.drawable.ic_dp_audio
                 ExperimentGroup.WHEEL -> R.string.settings_experiments_group_wheel to R.drawable.ic_dp_controls
             }
             filteredSection(content, SettingsInformationArchitecture.experimentSections.getValue(group), getString(title), icon) { card ->
                 when (group) {
                     ExperimentGroup.CONNECTION -> connectionExperiments(card)
-                    ExperimentGroup.DISPLAY -> displayExperiments(card)
                     ExperimentGroup.AUDIO -> audioExperiments(card)
                     ExperimentGroup.WHEEL -> wheelExperiments(card)
                 }
@@ -3346,49 +3364,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             CarHotspotRootSync.release(claim)
             CarHotspotRootSync.log(app, "read at launch → error: ${ExperimentLog.errorName(failure)}")
         }
-    }
-
-    /** exp screen_gestures: the switch and, while on, one choice row per gesture. */
-    private fun screenGestureControls(card: LinearLayout) {
-        experimentToggle(card, ExperimentKeys.SCREEN_GESTURES, getString(R.string.settings_screen_gestures_short),
-            details = getString(R.string.settings_screen_gestures_description)) {
-            ScreenGestureSettings.setEnabled(this, it)
-            render()
-        } ?: return
-        if (!ScreenGestureSettings.enabled(this)) return
-        if (AirPlayPersistence.loadSettingsGestureFingers(this) == 0) {
-            card.addView(label(getString(R.string.settings_screen_gestures_no_fingers), 14, MUTED).apply {
-                setPadding(0, dp(SETTINGS_NOTE_GAP_DP), 0, 0)
-            })
-        }
-        ScreenGestureSlot.entries.forEach { slot ->
-            val title = getString(slot.title)
-            searchIndexSink?.add(title)
-            card.addView(button("$title · ${getString(ScreenGestureSettings.action(this, slot).title)}", false) {
-                chooseScreenGestureAction(slot)
-            }, matchButton(8, 56))
-        }
-    }
-
-    private fun chooseScreenGestureAction(slot: ScreenGestureSlot) {
-        val actions = ScreenGestureAction.entries
-        val current = ScreenGestureSettings.action(this, slot)
-        appDialogBuilder().setTitle(getString(slot.title))
-            .setSingleChoiceItems(actions.map { getString(it.title) }.toTypedArray(), actions.indexOf(current)) { dialog, which ->
-                val chosen = actions[which]
-                if (chosen != current) {
-                    ScreenGestureSettings.setAction(this, slot, chosen)
-                    ExperimentLog.event(this, ExperimentKeys.SCREEN_GESTURES, "${slot.key}: ${current.key} → ${chosen.key}")
-                }
-                dialog.dismiss()
-                render()
-            }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .show()
-    }
-
-    private fun displayExperiments(card: LinearLayout) {
-        screenGestureControls(card)
     }
 
     private fun audioExperiments(card: LinearLayout) {
@@ -3690,6 +3665,45 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         // Both columns end on one line: the version card and the last right card take the height left over.
         if (wide) listOf(left.getChildAt(0), right.getChildAt(right.childCount - 1)).forEach { card ->
             (card.layoutParams as LinearLayout.LayoutParams).apply { height = 0; weight = 1f; bottomMargin = 0 }
+        }
+        // Below the columns: they fill the car's window, and this card is found only by scrolling.
+        if (repository != null) {
+            if (wide) content.addView(space(SETTINGS_BLOCK_GAP_DP))
+            section(content, getString(R.string.settings_support_title), build = ::supportControls)
+        }
+    }
+
+    /**
+     * Tips for the author of this build, not of DiPlay as a whole. Voluntary: it unlocks nothing. DiPlay never opens
+     * the address itself, the phone does.
+     */
+    private fun supportControls(card: LinearLayout) {
+        val texts = column().apply {
+            addView(label(getString(R.string.settings_support_text), 15, MUTED))
+            addView(label(SUPPORT_URL.removePrefix("https://"), 15, TEXT).apply { setPadding(0, dp(CONTROL_GAP_DP), 0, 0) })
+            addView(button(getString(R.string.settings_support_copy), false) {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("DiPlay", SUPPORT_URL))
+                toast(getString(R.string.settings_author_copied))
+            }, matchButton(CONTROL_GAP_DP, CONTROL_HEIGHT_DP))
+        }
+        val side = dp(SUPPORT_QR_DP)
+        val code = ImageView(this).apply {
+            setImageBitmap(SettingsQrCode.encode(SUPPORT_URL, side))
+            contentDescription = getString(R.string.settings_support_qr)
+        }
+        // The full layout can be forced on a small window: there the code would leave the texts no width.
+        if (isExpandedSettingsLayout && resources.configuration.screenWidthDp >= SUPPORT_ROW_MIN_WIDTH_DP) {
+            card.addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(GROUP_GAP_DP) })
+                addView(code, LinearLayout.LayoutParams(side, side))
+            })
+        } else {
+            card.addView(texts)
+            card.addView(code, LinearLayout.LayoutParams(side, side).apply {
+                topMargin = dp(CONTROL_GAP_DP); gravity = Gravity.CENTER_HORIZONTAL
+            })
         }
     }
 
@@ -5310,11 +5324,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             AirPlayPersistence.saveManualHotspotSecurity(this, ManualHotspotSecurity.WPA2)
             Log.i("DiPlay-Hotspot", "provisioned a generated hotspot")
             return HotspotCredentials(generated.ssid, generated.passphrase,
-                ManualHotspotSecurity.WPA2, AirPlayPersistence.loadManualHotspotBand(this))
+                ManualHotspotSecurity.WPA2)
         }
         if (ManualHotspotValidation.error(ssid, passphrase) != null) return null
         return HotspotCredentials(ssid, passphrase,
-            AirPlayPersistence.loadManualHotspotSecurity(this), AirPlayPersistence.loadManualHotspotBand(this))
+            AirPlayPersistence.loadManualHotspotSecurity(this))
     }
 
     private fun startupHotspotEligible(): Boolean =
@@ -5963,8 +5977,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         AirPlayPersistence.saveManualHotspotSsid(this, ssid)
         AirPlayPersistence.saveManualHotspotPassphrase(this, password)
         AirPlayPersistence.saveManualHotspotSecurity(this, security)
-        AirPlayPersistence.saveManualHotspotBand(this, com.shilapi.xcertplay.orchestration.ManualHotspotBand.AUTO)
-        AirPlayPersistence.saveManualHotspotChannel(this, 0)
         AirPlayPersistence.saveManualHotspotInterface(this, interfaceName)
         markReconnectNeeded()
         val fromCar = importedCarHotspot == CarHotspotSavedCredentials(ssid, password, security)
@@ -6700,6 +6712,72 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         card.addView(label(getString(R.string.cluster_safe_area_hint), 14, MUTED))
     }
 
+    /**
+     * CarPlay's safe area. It is drawn for the size CarPlay is shown at, so the editor opens over a running CarPlay.
+     * Square corners and the iPhone's corner mask both ask for a picture without a safe area.
+     */
+    private fun safeAreaControls(card: LinearLayout) {
+        val squareCorners = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
+        val unused = squareCorners ||
+            AirPlayPersistence.loadBlackCornerRadiusDp(this) == CarPlayBlackCornerOverlay.IPHONE_MASK
+        inlineActionRow(card, getString(if (unused) R.string.settings_safe_area_unused else R.string.settings_safe_area_text),
+            MUTED, getString(R.string.settings_safe_area_open), title = getString(R.string.safe_area)) {
+            if (CarPlayBackgroundSession.active) {
+                CarPlayBackgroundSession.safeAreaRequested = true
+                openProjection()
+            } else toast(getString(R.string.settings_safe_area_no_session))
+        }
+        toggle(card, getString(R.string.draw_outside_safe_area), getString(R.string.allow_carplay_ui_outside_the_safe_area),
+            AirPlayPersistence.loadSafeAreaDrawOutside(this)) {
+            AirPlayPersistence.saveSafeAreaDrawOutside(this, it)
+            markReconnectNeeded()
+        }
+        toggle(card, getString(R.string.rect_fill_disable_safe_area), getString(R.string.settings_square_corners_short),
+            squareCorners, details = getString(R.string.rect_fill_disable_safe_area_description)) {
+            AirPlayPersistence.saveMainDisplayDisableSafeArea(this, it)
+            markReconnectNeeded()
+            render()
+        }
+    }
+
+    /** A radius is DiPlay's own drawing and applies on return to CarPlay; the iPhone's mask comes with a new session. */
+    private fun blackCornerControl(card: LinearLayout) {
+        val mask = CarPlayBlackCornerOverlay.IPHONE_MASK
+        val radii = CarPlayBlackCornerOverlay.RADII_DP
+        val current = AirPlayPersistence.loadBlackCornerRadiusDp(this)
+        choice(card, getString(R.string.black_corner_overlay), radii.map {
+            when (it) {
+                mask -> getString(R.string.iphone_corner_mask_mode)
+                0 -> getString(R.string.black_corner_overlay_off)
+                else -> getString(R.string.black_corner_overlay_value, it)
+            }
+        }, radii.indexOf(current), nextConnection = false) { index ->
+            val before = AirPlayPersistence.loadBlackCornerRadiusDp(this)
+            AirPlayPersistence.saveBlackCornerRadiusDp(this, radii[index])
+            if (before == mask || radii[index] == mask) {
+                markReconnectNeeded()
+                render()
+            }
+        }
+        card.addView(detailedNote(getString(R.string.settings_black_corners_short),
+            getString(R.string.black_corner_overlay_description), 14).apply { setPadding(0, 0, 0, dp(18)) })
+    }
+
+    /** What CarPlay takes the car for; the iPhone shows both in the car's own page. */
+    private fun carIdentityControls(card: LinearLayout) {
+        fun name(title: Int, saved: String, save: (String) -> Unit) = card.addView(button("${getString(title)} · $saved", false) {
+            textInput(getString(title), saved, secret = false) {
+                if (it == saved) return@textInput
+                save(it)
+                markReconnectNeeded()
+                render()
+            }
+        }, matchButton(10, 60))
+        name(R.string.manufacturer, AirPlayPersistence.loadManufacturer(this)) { AirPlayPersistence.saveManufacturer(this, it) }
+        name(R.string.model, AirPlayPersistence.loadModel(this)) { AirPlayPersistence.saveModel(this, it) }
+        card.addView(label(getString(R.string.settings_car_identity_note), 14, MUTED).apply { setPadding(0, dp(8), 0, 0) })
+    }
+
     private fun openClusterSafeAreaEditor() {
         clusterSafeAreaDialog?.dismiss()
         val initial = AirPlayPersistence.loadClusterSafeAreaRect(this)
@@ -7107,6 +7185,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0)
             })
         }
+        carIdentityControls(card)
     }
 
     private fun carButtonControls(parent: LinearLayout) {
@@ -7254,11 +7333,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         parent.addView(button, matchButton(0, 60)); parent.addView(space(12))
     }
 
-    // The CarPlay menu's slider also saves the steps between 30 and 60 fps. Such a rate is listed as it is, so the
-    // row shows the rate in use and 30 or 60 can still be chosen from it.
+    private fun physicalSizeBasisControl(parent: LinearLayout) {
+        val bases = AirPlayPhysicalSizeBasis.entries
+        choice(parent, getString(R.string.physical_size_basis),
+            listOf(getString(R.string.widest_width), getString(R.string.longest_height)),
+            bases.indexOf(AirPlayPersistence.loadPhysicalSizeBasis(this))) {
+            AirPlayPersistence.savePhysicalSizeBasis(this, bases[it])
+        }
+        parent.addView(label(getString(R.string.settings_physical_size_basis_note), 14, MUTED).apply {
+            setPadding(0, 0, 0, dp(18))
+        })
+    }
+
     private fun frameRateControl(parent: LinearLayout) {
         val current = AirPlayPersistence.loadFps(this)
-        val rates = listOf(30, current, 60).distinct()
+        val rates = (AirPlayDisplaySettings.MIN_FPS..AirPlayDisplaySettings.MAX_FPS step AirPlayDisplaySettings.FPS_STEP).toList()
         val labels = rates.map {
             when (it) {
                 30 -> getString(R.string.s_30_fps_lighter_load)
@@ -8686,6 +8775,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         /** Half a card of the About page holds "Копировать ссылку" on one line from this window width on. */
         private const val ABOUT_PAIR_MIN_WIDTH_DP = 1300
         private const val AUTHOR_TELEGRAM = "@harms"
+        internal const val SUPPORT_URL = "https://pay.cloudtips.ru/p/611907cd"
+        private const val SUPPORT_QR_DP = 200
+        /** The code stands beside the texts from this window width on, else under them. */
+        private const val SUPPORT_ROW_MIN_WIDTH_DP = 840
         private const val CHANGES_WINDOW_TAG = "changes_window"
         /** The window's title, its button and the margins around it. */
         private const val CHANGES_WINDOW_REST_DP = 190

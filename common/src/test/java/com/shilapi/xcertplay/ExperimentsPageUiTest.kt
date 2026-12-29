@@ -57,8 +57,6 @@ class ExperimentsPageUiTest {
         AirPlayPersistence.saveSpeechWithout8And16Khz(context, true)
         AirPlayPersistence.saveExternalController(context, true)
         // The 1.0.14 experiments, open with their own rows.
-        ScreenGestureSettings.setEnabled(context, true)
-        ScreenGestureSettings.setAction(context, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
         MConfigCommands.setEnabled(context, true)
         val screen = Robolectric.buildActivity(DiPlayActivity::class.java,
             Intent(context, DiPlayActivity::class.java).putExtra("page", "settings")).setup().get().also { activity = it }

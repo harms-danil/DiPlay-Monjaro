@@ -85,7 +85,7 @@ internal object GeelyClusterMap {
      * `--ez on` turns the HUD map on or off (left out: the saved choice, off until set); `--ez auto` (default false) opens the window by
      * itself while a route is guided instead of by SRC, `--ez always` (default false) while CarPlay is connected;
      * `--ei x y w h` moves it (display 2 pixels).
-     * The iPhone draws a stream `k` times the window (default 4: it takes a 192x96 display for a tiny
+     * The iPhone draws a stream `k` times the window (default 5: it takes a 192x96 display for a tiny
      * screen with huge controls), shown scaled down in the window; `--es content map|instruments`,
      * `--ei mx my` (where the iPhone puts the car, percent of the stream) and `--ei sa` (percent of each
      * edge kept clear) tune its view. They apply at the next connection.
@@ -108,7 +108,7 @@ internal object GeelyClusterMap {
     private const val KEY_H = "h"
     private const val KEY_HUD_MODE = "hud_mode"
     /** The menu over CarPlay, not the driver in Settings, turned [KEY_HUD_MODE] on. */
-    private const val KEY_HUD_MODE_BY_MENU = "hud_mode_by_menu"
+    internal const val KEY_HUD_MODE_BY_MENU = "hud_mode_by_menu"
     private const val KEY_HUD_AUTO = "hud_auto"
     private const val KEY_HUD_ALWAYS = "hud_always"
     private const val KEY_HUD_KEY_MOVES = "hud_key_moves"
@@ -123,8 +123,10 @@ internal object GeelyClusterMap {
     private const val KEY_HUD_SA = "hud_sa"
     /** The free band of MConfig+'s HUD between its street and track lines (tested on the windshield 2026-10-28). */
     internal val HUD_DEFAULT = HudRect(0, 762, 192, 96)
-    /** Where the iPhone puts the car on the HUD map, percent from the left: about the middle of the small window (tested 2026-10-28). */
-    private const val HUD_MARKER_X = 30
+    /** The stream's size as a multiple of the HUD window: 5 shows more of the map than the 4 used before 1.13.0. */
+    private const val HUD_FACTOR = 5
+    /** Where the iPhone puts the car on the HUD map, percent from the left; 30 before 1.13.0. */
+    private const val HUD_MARKER_X = 36
     private const val HUD_TICK_MILLIS = 1_000L
     /** After a failed attempt to open the HUD window, to log once and not every second. */
     private const val HUD_RETRY_MILLIS = 30_000L
@@ -336,9 +338,21 @@ internal object GeelyClusterMap {
         val content = prefs.getString(KEY_HUD_CONTENT, null)
             ?.let { name -> CarPlayClusterDisplay.Content.entries.firstOrNull { it.name == name } }
             ?: CarPlayClusterDisplay.Content.MAP
-        return HudStream(prefs.getInt(KEY_HUD_K, 4).coerceIn(1, 8), content,
+        return HudStream(prefs.getInt(KEY_HUD_K, HUD_FACTOR).coerceIn(1, 8), content,
             prefs.getInt(KEY_HUD_MX, HUD_MARKER_X).coerceIn(5, 95), prefs.getInt(KEY_HUD_MY, 50).coerceIn(5, 95),
             prefs.getInt(KEY_HUD_SA, 0).coerceIn(0, 40))
+    }
+
+    /**
+     * [ACTION_HUD_MODE] used to save the defaults of its time with whatever it changed. Those 4 and 30 were nobody's
+     * choice, so the present defaults take their place; see [RetiredSettings].
+     */
+    fun forgetOldHudDefaults(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val edit = prefs.edit()
+        if (prefs.getInt(KEY_HUD_K, 0) == 4) edit.remove(KEY_HUD_K)
+        if (prefs.getInt(KEY_HUD_MX, 0) == 30) edit.remove(KEY_HUD_MX)
+        edit.apply()
     }
 
     private fun setHeld(context: Context, held: Boolean) {
@@ -491,13 +505,19 @@ internal object GeelyClusterMap {
         }
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HUD_MODE, on)
             .putInt(KEY_HUD_X, next.x).putInt(KEY_HUD_Y, next.y).putInt(KEY_HUD_W, next.width)
-            .putInt(KEY_HUD_H, next.height).putInt(KEY_HUD_K, intent.getIntExtra("k", stream.factor))
+            .putInt(KEY_HUD_H, next.height)
             .putString(KEY_HUD_CONTENT, content.name)
-            .putInt(KEY_HUD_MX, intent.getIntExtra("mx", stream.markerX))
-            .putInt(KEY_HUD_MY, intent.getIntExtra("my", stream.markerY))
-            .putInt(KEY_HUD_SA, intent.getIntExtra("sa", stream.edge))
+            // Only what the sender named: a default saved here would outlive a change of the default.
+            .apply {
+                for ((extra, key) in listOf("k" to KEY_HUD_K, "mx" to KEY_HUD_MX, "my" to KEY_HUD_MY, "sa" to KEY_HUD_SA)) {
+                    val value = intent.getIntExtra(extra, Int.MIN_VALUE)
+                    if (value != Int.MIN_VALUE) putInt(key, value)
+                }
+            }
             .putBoolean(KEY_HUD_AUTO, if (intent.hasExtra("auto")) intent.getBooleanExtra("auto", false) else hudAuto(app))
             .putBoolean(KEY_HUD_ALWAYS, if (intent.hasExtra("always")) intent.getBooleanExtra("always", false) else hudAlways(app))
+            // The sender chose the place now: the menu over CarPlay no longer takes the HUD back off.
+            .apply { if (intent.hasExtra("on")) remove(KEY_HUD_MODE_BY_MENU) }
             .apply()
         hudAuto = hudAuto(app)
         hudAlways = hudAlways(app)

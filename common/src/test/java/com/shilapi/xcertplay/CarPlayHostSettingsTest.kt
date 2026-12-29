@@ -1,10 +1,6 @@
 package com.shilapi.xcertplay
 
 import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
-import android.os.Build
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.hardware.usb.UsbDevice
@@ -14,10 +10,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.SeekBar
-import android.widget.Switch
-import android.widget.RadioButton
-import android.widget.ScrollView
 import android.widget.TextView
 import com.shilapi.xcertplay.airplay.*
 import com.shilapi.xcertplay.host.R
@@ -27,9 +19,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Locale
 import org.junit.After
-import android.app.AlertDialog
 import android.os.Looper
 import org.junit.Assert.*
 import org.junit.Before
@@ -42,7 +32,6 @@ import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
@@ -82,18 +71,6 @@ class CarPlayHostSettingsTest {
         controllers.close()
     }
 
-    @Test
-    @Config(sdk = [28])
-    fun wifiDirectStaysAChoiceBeforeAndroid10() {
-        // Wi-Fi Direct starts on Android 9 and earlier since 2db15060, and Settings offers it there.
-        val menu = invoke("buildSettingsMenu") as View
-        val modes = views(menu).filterIsInstance<RadioButton>().filter { it.tag is WirelessHotspotMode }.toList()
-        assertEquals(listOf(WirelessHotspotMode.MANUAL, WirelessHotspotMode.WIFI_P2P, WirelessHotspotMode.EXISTING_WIFI),
-            modes.map { it.tag })
-        assertTrue(modes.single { it.tag == WirelessHotspotMode.WIFI_P2P }.isChecked)
-        assertFalse(views(menu).filterIsInstance<TextView>().any { it.text.contains("LocalOnlyHotspot") })
-    }
-
     @Test fun disabledGesturePersistsAndDoesNotOpenTheMenu() {
         AirPlayPersistence.saveSettingsGestureFingers(activity, 0)
         invoke("loadPersistedSettings")
@@ -103,293 +80,8 @@ class CarPlayHostSettingsTest {
             assertNull(field("quickMenu"))
             assertFalse(field("gestureSequenceActive") as Boolean)
         }
-        invoke("openSettingsMenu")
-        val button = views(menu()).filterIsInstance<Button>()
-            .first { it.text == activity.getString(R.string.settings_gesture_disabled_action) }
-        button.performClick()
-        assertEquals(2, field("gestureFingerCount"))
-        invoke("cancelSettingsEdits")
-        assertEquals(0, field("gestureFingerCount"))
     }
 
-    /** With no fingers no gesture runs, so nothing could undo the dimming afterwards. */
-    @Test fun noFingersEndsTheDimmingAGestureStarted() {
-        ScreenGestureSettings.setEnabled(activity, true)
-        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
-        AirPlayPersistence.saveSettingsGestureFingers(activity, 3)
-        invoke("loadPersistedSettings")
-        val dim = View(activity).apply { visibility = View.VISIBLE }
-        setField("dimOverlay", dim)
-        invoke("openSettingsMenu")
-        val button = views(menu()).filterIsInstance<Button>()
-            .first { it.text == activity.getString(R.string.settings_gesture_fingers, 3) }
-        button.performClick()
-        assertEquals(4, field("gestureFingerCount"))
-        assertEquals(View.VISIBLE, dim.visibility)
-        button.performClick()
-        assertEquals(0, field("gestureFingerCount"))
-        // Not saved yet: the cycle passes 0 on its way to 2.
-        assertEquals(View.VISIBLE, dim.visibility)
-        invoke("saveSettingsAndReconnect")
-        assertEquals(0, AirPlayPersistence.loadSettingsGestureFingers(activity))
-        assertEquals(View.GONE, dim.visibility)
-    }
-
-    @Test fun theEffectsFollowTheSavedFingerCountNotTheOneInTheMenu() {
-        ScreenGestureSettings.setEnabled(activity, true)
-        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
-        AirPlayPersistence.saveSettingsGestureFingers(activity, 3)
-        val dim = View(activity).apply { visibility = View.VISIBLE }
-        setField("dimOverlay", dim)
-        invoke("loadScreenGestures")
-        assertEquals(View.VISIBLE, dim.visibility)
-        // The screen resumes while the menu holds an unsaved 0.
-        setField("gestureFingerCount", 0)
-        invoke("dropUnreachableGestureEffects")
-        assertEquals(View.VISIBLE, dim.visibility)
-        // 0 is saved while the menu shows another count: no gesture could undo the dimming.
-        AirPlayPersistence.saveSettingsGestureFingers(activity, 0)
-        setField("gestureFingerCount", 3)
-        invoke("dropUnreachableGestureEffects")
-        assertEquals(View.GONE, dim.visibility)
-    }
-
-    @Test fun aCancelledFingerCountKeepsTheDimming() {
-        ScreenGestureSettings.setEnabled(activity, true)
-        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DIM)
-        AirPlayPersistence.saveSettingsGestureFingers(activity, 4)
-        invoke("loadPersistedSettings")
-        val dim = View(activity).apply { visibility = View.VISIBLE }
-        setField("dimOverlay", dim)
-        invoke("openSettingsMenu")
-        views(menu()).filterIsInstance<Button>()
-            .first { it.text == activity.getString(R.string.settings_gesture_fingers, 4) }.performClick()
-        assertEquals(0, field("gestureFingerCount"))
-        invoke("cancelSettingsEdits")
-        assertEquals(4, field("gestureFingerCount"))
-        assertEquals(View.VISIBLE, dim.visibility)
-    }
-
-    @Test fun noFingersSavedEndsTheDayOrNightAGestureChose() {
-        ScreenGestureSettings.setEnabled(activity, true)
-        ScreenGestureSettings.setAction(activity, ScreenGestureSlot.LONG_PRESS, ScreenGestureAction.DAY_NIGHT)
-        AirPlayPersistence.saveSettingsGestureFingers(activity, 4)
-        invoke("loadPersistedSettings")
-        setField("sessionNightOverride", true)
-        invoke("openSettingsMenu")
-        views(menu()).filterIsInstance<Button>()
-            .first { it.text == activity.getString(R.string.settings_gesture_fingers, 4) }.performClick()
-        assertEquals(true, field("sessionNightOverride"))
-        invoke("saveSettingsAndReconnect")
-        assertEquals(false, field("sessionNightOverride"))
-    }
-
-    @Test fun menuStaysCenteredAndUsesAvailableWidthAcrossWindowSizes() {
-        invoke("openSettingsMenu")
-        val overlay = menu() as ViewGroup
-        val panel = overlay.getChildAt(0)
-        val density = activity.resources.displayMetrics.density
-        for (widthDp in listOf(320, 600, 1024, 1600)) {
-            val width = (widthDp * density + 0.5f).toInt()
-            val height = (480 * density + 0.5f).toInt()
-            repeat(3) {
-                overlay.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-                overlay.layout(0, 0, width, height)
-            }
-            val expected = (minOf(720, widthDp - 32) * density + 0.5f).toInt()
-            assertEquals(expected, panel.width)
-            assertTrue(kotlin.math.abs(panel.left - (width - panel.right)) <= 1)
-            val title = views(panel).filterIsInstance<TextView>()
-                .first { it.text == activity.getString(R.string.carplay_settings) }
-            val close = views(panel).filterIsInstance<Button>()
-                .first { it.text == activity.getString(R.string.close) }
-            val titleBounds = android.graphics.Rect(0, 0, title.width, title.height)
-            val closeBounds = android.graphics.Rect(0, 0, close.width, close.height)
-            (panel as ViewGroup).offsetDescendantRectToMyCoords(title, titleBounds)
-            panel.offsetDescendantRectToMyCoords(close, closeBounds)
-            assertTrue(kotlin.math.abs(titleBounds.exactCenterY() - closeBounds.exactCenterY()) <= 1f)
-            assertTrue(panel.top > 0)
-            assertTrue(panel.bottom < height)
-            val scroll = views(panel).filterIsInstance<ScrollView>().first {
-                it.getChildAt(0) is android.widget.FrameLayout
-            }
-            fun action(label: Int) = views(panel).filterIsInstance<Button>().first { it.text == activity.getString(label) }
-            // Save stays pinned below the list while it scrolls.
-            val save = action(R.string.save_and_reconnect)
-            assertFalse(views(scroll).any { it === save })
-            val bounds = android.graphics.Rect(0, 0, save.width, save.height)
-            panel.offsetDescendantRectToMyCoords(save, bounds)
-            assertTrue(bounds.top >= scroll.bottom)
-            assertTrue(bounds.bottom <= panel.height)
-            // Exit ends CarPlay: it stays at the end of the More page, never pinned next to Save.
-            val exit = action(R.string.exit_application)
-            val pageHost = scroll.getChildAt(0) as ViewGroup
-            val morePage = pageHost.getChildAt(pageHost.childCount - 1) as ViewGroup
-            assertTrue(morePage.getChildAt(morePage.childCount - 1) === exit)
-            assertTrue(views(scroll).any { it === exit })
-        }
-    }
-
-    private fun settingsMenuPages(): ViewGroup {
-        invoke("openSettingsMenu")
-        val panel = (menu() as ViewGroup).getChildAt(0)
-        return views(panel).filterIsInstance<ScrollView>().first { it.getChildAt(0) is android.widget.FrameLayout }
-            .getChildAt(0) as ViewGroup
-    }
-
-    @Test fun withoutTheSoundSettingTheMenuHasNoEmptyAudioPage() {
-        // This module's config leaves "other iPhone sound as music" out.
-        val pages = settingsMenuPages()
-        assertTrue((0 until pages.childCount).none { pages.getChildAt(it).tag == "audio" })
-    }
-
-    @Test fun otherSoundAsMusicHasItsOwnAudioPageWithDetails() {
-        setField("advancedAudioChannelMappingSupported", true)
-        val pages = settingsMenuPages()
-        val keys = (0 until pages.childCount).map { pages.getChildAt(it).tag }
-        assertEquals(keys.indexOf("display") + 1, keys.indexOf("audio"))
-        val audio = pages.getChildAt(keys.indexOf("audio"))
-        val title = activity.getString(R.string.settings_other_sound_as_music)
-        assertTrue(views(audio).filterIsInstance<TextView>().any { it.text == title })
-        val more = activity.getString(R.string.settings_more_details)
-        // The menu's own row shows the "i", not only the cards of DiPlay's settings screen.
-        views(audio).single { it.contentDescription?.toString() == more }.performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        val dialog = ShadowAlertDialog.getLatestAlertDialog()
-        assertEquals(title, shadowOf(dialog).title)
-        assertEquals(activity.getString(R.string.settings_other_sound_as_music_description), shadowOf(dialog).message)
-    }
-
-    @Test fun categoryNavigationShowsOnePageAndKeepsSavePinned() {
-        invoke("openSettingsMenu")
-        val panel = (menu() as ViewGroup).getChildAt(0)
-        val scroll = views(panel).filterIsInstance<ScrollView>().first {
-            it.getChildAt(0) is android.widget.FrameLayout
-        }
-        val pages = scroll.getChildAt(0) as ViewGroup
-        assertEquals(1, (0 until pages.childCount).count { pages.getChildAt(it).visibility == View.VISIBLE })
-        val save = views(panel).filterIsInstance<Button>().first {
-            it.text == activity.getString(R.string.save_and_reconnect)
-        }
-        assertFalse(views(scroll).contains(save))
-
-        views(panel).filterIsInstance<Button>().first {
-            it.text == activity.getString(R.string.settings_display)
-        }.performClick()
-        assertEquals("display", field("settingsMenuCategoryKey"))
-        assertEquals(1, (0 until pages.childCount).count { pages.getChildAt(it).visibility == View.VISIBLE })
-        fun page(key: String) = (0 until pages.childCount).map(pages::getChildAt).single { it.tag == key }
-        assertTrue(views(page("display")).filterIsInstance<TextView>().any {
-            it.text == activity.getString(R.string.frame_rate)
-        })
-        assertTrue(views(page("display")).filterIsInstance<TextView>().any {
-            it.text == activity.getString(R.string.carplay_dock)
-        })
-        // HEVC sits with the picture, as in DiPlay's Display settings; the menu has no Advanced page.
-        assertTrue(views(page("display")).filterIsInstance<TextView>().any { it.text == "HEVC (H.265)" })
-        assertTrue(pages.childCount > 0 && (0 until pages.childCount).none { pages.getChildAt(it).tag == "advanced" })
-        assertTrue(views(page("vehicle")).filterIsInstance<Button>().any {
-            it.text == activity.getString(R.string.settings_gesture_fingers, 3)
-        })
-    }
-
-    @Test
-    @Config(qualifiers = "en-w320dp-h480dp-xhdpi")
-    fun narrowHighDensityMenuKeepsCategoryAndActionsInThePanel() {
-        setField("settingsMenuCategoryKey", "more")
-        invoke("openSettingsMenu")
-        val overlay = menu() as ViewGroup
-        repeat(2) {
-            overlay.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY))
-            overlay.layout(0, 0, 640, 960)
-        }
-        val panel = overlay.getChildAt(0) as ViewGroup
-        assertTrue(panel.left > 0 && panel.right < overlay.width)
-        val contentScroll = views(panel).filterIsInstance<ScrollView>().first {
-            it.getChildAt(0) is android.widget.FrameLayout
-        }
-        val save = views(panel).filterIsInstance<Button>().first {
-            it.text == activity.getString(R.string.save_and_reconnect)
-        }
-        val exit = views(contentScroll).filterIsInstance<Button>().first {
-            it.text == activity.getString(R.string.exit_application)
-        }
-        assertFalse(views(contentScroll).contains(save))
-        assertTrue(exit.width <= contentScroll.width)
-        assertEquals("more", field("settingsMenuCategoryKey"))
-    }
-
-    @Test
-    @Config(qualifiers = "en-w1920dp-h1080dp-mdpi")
-    fun appearanceChangeRestoresContentScrollRatherThanCategoryRail() {
-        setField("settingsMenuCategoryKey", "display")
-        invoke("openSettingsMenu")
-        fun layoutMenu() {
-            repeat(2) {
-                menu().measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
-                menu().layout(0, 0, 1920, 1080)
-            }
-        }
-        layoutMenu()
-        (field("settingsMenuContentScroll") as ScrollView).scrollTo(0, 180)
-        assertEquals(180, (field("settingsMenuContentScroll") as ScrollView).scrollY)
-        AirPlayPersistence.saveAppAppearance(activity, AppAppearance.LIGHT)
-        invoke("refreshAppAppearance")
-        layoutMenu()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("display", field("settingsMenuCategoryKey"))
-        assertEquals(180, (field("settingsMenuContentScroll") as ScrollView).scrollY)
-    }
-
-    @Test
-    @Config(qualifiers = "en-w600dp-h720dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun compactLargeFontSwipeMenuScreenshot() = checkSwipeMenuScreenshot("upstream-swipe-compact-large-font.png", 600, 720)
-
-    @Test
-    @Config(qualifiers = "en-w1920dp-h1080dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun fullLargeFontSwipeMenuScreenshot() = checkSwipeMenuScreenshot("upstream-swipe-full-large-font.png", 1920, 1080)
-
-    @Test
-    @Config(qualifiers = "en-w600dp-h720dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun lightLargeFontSwipeMenuScreenshot() = checkSwipeMenuScreenshot("upstream-swipe-light-large-font.png", 600, 720)
-
-    @Test
-    @Config(qualifiers = "ar-rSA-w600dp-h720dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun arabicLargeFontSwipeMenuScreenshot() = checkSwipeMenuScreenshot("upstream-swipe-arabic-large-font.png", 600, 720)
-
-    @Test
-    @Config(qualifiers = "en-w600dp-h720dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun compactGroupedMenuScreenshot() = checkSwipeMenuScreenshot("grouped-swipe-compact-large-font.png", 600, 720)
-
-    @Test
-    @Config(qualifiers = "en-w1920dp-h1080dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun fullGroupedMenuScreenshot() = checkSwipeMenuScreenshot("grouped-swipe-full-large-font.png", 1920, 1080)
-
-    @Test
-    @Config(qualifiers = "ar-rSA-w600dp-h720dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun arabicGroupedMenuScreenshot() = checkSwipeMenuScreenshot("grouped-swipe-arabic-large-font.png", 600, 720)
-
-    @Test fun closeButtonDiscardsEditsWithoutRestartingCarPlay() {
-        val controller = attachController()
-        invoke("openSettingsMenu")
-        resolutionSlider().progress = 0
-        val close = views(menu()).filterIsInstance<Button>()
-            .first { it.text == activity.getString(R.string.close) }
-        close.performClick()
-        assertFalse(field("menuOpen") as Boolean)
-        assertSame(controller, field("controller"))
-        assertEquals(0, field("restartGeneration"))
-    }
     @Test fun configuredFingerCountsOpenTheMountedMenuWithoutLeavingCarPlay() {
         assertEquals(3, AirPlayPersistence.loadSettingsGestureFingers(activity))
         for (fingers in 2..4) {
@@ -397,22 +89,20 @@ class CarPlayHostSettingsTest {
             invoke("loadPersistedSettings")
             gesture(fingers)
             assertNotNull((field("quickMenu") as View).parent)
-            assertFalse("the quick menu holds no connection work back", field("menuOpen") as Boolean)
             assertNull(shadowOf(activity).nextStartedActivity)
             invoke("closeQuickMenu")
         }
     }
 
-    @Test fun theQuickMenuDimsAndChangesTheLookWithoutTheGestureExperiment() {
-        ScreenGestureSettings.setEnabled(activity, false)
-        invoke("loadScreenGestures")
+    @Test fun theQuickMenuDimsAndChangesTheLook() {
+        invoke("loadQuickMenuGesture")
         val dim = View(activity).apply { visibility = View.GONE }
         setField("dimOverlay", dim)
         gesture(3)
         pressQuick(R.string.quick_menu_dim)
         assertEquals(View.VISIBLE, dim.visibility)
         // Coming back to the screen reloads the gestures: the menu can still undo the dimming.
-        invoke("loadScreenGestures")
+        invoke("loadQuickMenuGesture")
         assertEquals(View.VISIBLE, dim.visibility)
         gesture(3)
         pressQuick(R.string.quick_menu_dim_off)
@@ -427,22 +117,157 @@ class CarPlayHostSettingsTest {
         pressQuick(if (night) R.string.quick_menu_night else R.string.quick_menu_day)
     }
 
-    @Test fun diPlaysSettingsOpenTheParametersOverCarPlay() {
+    @Test fun diPlaysSettingsOpenTheSafeAreaOverCarPlay() {
         attachController()
-        CarPlayBackgroundSession.parametersRequested = true
+        CarPlayBackgroundSession.safeAreaRequested = true
         invoke("onResume")
         setField("pendingDisplaySize", field("activeDisplaySize"))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
-        assertFalse("a size the system bars just changed settles first", field("menuOpen") as Boolean)
+        assertFalse("a size the system bars just changed settles first", field("safeAreaEditorActive") as Boolean)
         setField("pendingDisplaySize", null)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
-        assertFalse("CarPlay is only connecting", field("menuOpen") as Boolean)
+        assertFalse("CarPlay is only connecting", field("safeAreaEditorActive") as Boolean)
         CarPlayBackgroundSession.active = true
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
         CarPlayBackgroundSession.active = false
-        assertTrue(field("menuOpen") as Boolean)
-        assertFalse(CarPlayBackgroundSession.parametersRequested)
-        invoke("cancelSettingsEdits")
+        assertTrue(field("safeAreaEditorActive") as Boolean)
+        assertFalse(CarPlayBackgroundSession.safeAreaRequested)
+        invoke("closeSafeAreaEditor")
+    }
+
+    @Test fun savingTheSafeAreaReconnectsOnceAndCancellingChangesNothing() {
+        attachController()
+        val area = SafeAreaRect(20, 20, 1800, 900)
+        invoke("openSafeAreaEditor")
+        (field("safeAreaEditorView") as SafeAreaEditorView).setRect(area, 1920, 990)
+        pressSafeArea(R.string.cancel)
+        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
+        assertEquals(0, field("restartGeneration"))
+        invoke("openSafeAreaEditor")
+        (field("safeAreaEditorView") as SafeAreaEditorView).setRect(area, 1920, 990)
+        pressSafeArea(R.string.save_and_reconnect)
+        assertFalse(field("safeAreaEditorActive") as Boolean)
+        assertEquals(area, AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
+        assertEquals(1, field("restartGeneration"))
+    }
+
+    @Test fun theWholeScreenForgetsTheSafeAreaAndAnUnchangedOneDoesNotReconnect() {
+        AirPlayPersistence.saveSafeAreaRect(activity, 1920, 990, SafeAreaRect(20, 20, 1800, 900))
+        attachController()
+        invoke("openSafeAreaEditor")
+        pressSafeArea(R.string.save_and_reconnect)
+        assertEquals(0, field("restartGeneration"))
+        invoke("openSafeAreaEditor")
+        pressSafeArea(R.string.safe_area_full_screen)
+        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
+        assertEquals(1, field("restartGeneration"))
+    }
+
+    @Test fun withoutASafeAreaTheLinesStartAtTheEdgesAndSavingThemKeepsTheWholeScreen() {
+        attachController()
+        invoke("openSafeAreaEditor")
+        assertEquals(SafeAreaRect(0, 0, 1920, 990), (field("safeAreaEditorView") as SafeAreaEditorView).currentRectForSource())
+        pressSafeArea(R.string.save_and_reconnect)
+        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
+        assertEquals(0, field("restartGeneration"))
+    }
+
+    @Test fun nothingUnderTheSafeAreaEditorReachesTheIPhoneOrOpensTheQuickMenu() {
+        val controller = mock(CarPlayController::class.java)
+        setField("controller", controller)
+        invoke("openQuickMenu")
+        invoke("openSafeAreaEditor")
+        assertNull("the quick menu makes room for the editor", field("quickMenu"))
+        org.mockito.Mockito.clearInvocations(controller)
+        gesture(3)
+        touch(MotionEvent.ACTION_DOWN, 1, 300f)
+        touch(MotionEvent.ACTION_UP, 1, 300f)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertNull(field("quickMenu"))
+        assertTrue(sentTouches(controller).isEmpty())
+    }
+
+    private fun pressSafeArea(text: Int) = views(field("safeAreaEditor") as View).filterIsInstance<Button>()
+        .single { it.text == activity.getString(text) }.performClick()
+
+    /** DiPlay's settings save while this screen lives, and a reconnect does not build it anew. */
+    @Test fun aNewSessionAsksForWhatTheSettingsSavedMeanwhile() {
+        AirPlayPersistence.saveManufacturer(activity, "Geely")
+        AirPlayPersistence.saveModel(activity, "Monjaro")
+        AirPlayPersistence.saveSafeAreaDrawOutside(activity, false)
+        AirPlayPersistence.saveMainDisplayDisableSafeArea(activity, true)
+        AirPlayPersistence.saveHevcEnabled(activity, false)
+        AirPlayPersistence.savePhysicalSizeBasis(activity, com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis.HEIGHT)
+        val size = field("activeDisplaySize")!!
+        // The mocked controller has no media to attach, long after the settings are read.
+        runCatching {
+            activity.javaClass.getDeclaredMethod("startCarPlay", size.javaClass).apply { isAccessible = true }.invoke(activity, size)
+        }
+        assertEquals("Geely", field("manufacturer"))
+        assertEquals("Monjaro", field("model"))
+        assertEquals(false, field("safeAreaDrawOutside"))
+        assertEquals(true, field("mainDisplayDisableSafeArea"))
+        assertEquals(false, field("hevcEnabled"))
+        assertEquals(com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis.HEIGHT, field("physicalSizeBasis"))
+    }
+
+    /** With no fingers the quick menu cannot open, so nothing could undo what its buttons did. */
+    @Test fun noFingersEndsTheDimmingAndTheChosenLook() {
+        val dim = View(activity).apply { visibility = View.VISIBLE }
+        setField("dimOverlay", dim)
+        setField("sessionNightOverride", true)
+        invoke("onResume")
+        assertEquals(View.VISIBLE, dim.visibility)
+        assertEquals(true, field("sessionNightOverride"))
+        AirPlayPersistence.saveSettingsGestureFingers(activity, 0)
+        invoke("onResume")
+        assertEquals(View.GONE, dim.visibility)
+        assertEquals(false, field("sessionNightOverride"))
+    }
+
+    @Test fun aBlackCornerRadiusAppliesOnReturnFromTheSettings() {
+        val mask = field("blackCornerOverlay") as CarPlayBlackCornerOverlay
+        val root = mask.parent as ViewGroup
+        assertTrue(root.indexOfChild(field("videoView") as View) < root.indexOfChild(mask))
+        assertTrue(root.indexOfChild(mask) < root.indexOfChild(field("gestureOverlay") as View))
+        assertEquals(0, mask.radiusDp)
+        AirPlayPersistence.saveBlackCornerRadiusDp(activity, 36)
+        invoke("onResume")
+        assertEquals(36, mask.radiusDp)
+        assertEquals(0, field("restartGeneration"))
+    }
+
+    @Test @Config(qualifiers = "ru-w1760dp-h720dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun safeAreaEditorInTheCarScreenshot() = checkSafeAreaEditor("safe-area-car-ru.png", 1760, 720, 1f)
+
+    @Test @Config(qualifiers = "ru-w400dp-h800dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun safeAreaEditorOnANarrowScreenScreenshot() = checkSafeAreaEditor("safe-area-narrow-ru.png", 400, 800, 1.5f)
+
+    /** The buttons stand clear of every edge, where the boundaries are taken, and show their whole text. */
+    private fun checkSafeAreaEditor(name: String, width: Int, height: Int, fontScale: Float) {
+        org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
+        AirPlayPersistence.saveSafeAreaRect(activity, 1920, 990, SafeAreaRect(120, 40, 1860, 950))
+        invoke("openSafeAreaEditor")
+        val root = field("safeAreaEditor") as ViewGroup
+        repeat(2) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, width, height)
+        }
+        val card = field("safeAreaCard") as View
+        assertTrue(card.left >= 40 && card.top >= 40 && card.right <= width - 40 && card.bottom <= height - 40)
+        assertTrue(views(card).filterIsInstance<TextView>().all { text ->
+            text.layout.lineCount * text.lineHeight <= text.height && (0 until text.layout.lineCount).all { text.layout.getEllipsisCount(it) == 0 }
+        })
+        val destination = System.getenv("DIPLAY_SCREENSHOT_DIR") ?: return
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(0xFF35506B.toInt())
+        root.draw(canvas)
+        val file = File(destination, name)
+        check(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
     }
 
     @Test fun theOpenQuickMenuFollowsTheEndOfTheSession() {
@@ -542,7 +367,7 @@ class CarPlayHostSettingsTest {
         setField("temporarySystemBarsEnabled", true)
         invoke("applyFullscreenMode")
         gesture(3, y = -500f)
-        assertFalse(field("menuOpen") as Boolean)
+        assertNull(field("quickMenu"))
         assertTrue(field("temporarySystemBarsVisible") as Boolean)
         assertTrue(AirPlayPersistence.loadHideTopBar(activity))
         assertTrue(AirPlayPersistence.loadHideBottomBar(activity))
@@ -616,7 +441,7 @@ class CarPlayHostSettingsTest {
         val controller = mock(CarPlayController::class.java)
         setField("controller", controller)
         touch(MotionEvent.ACTION_DOWN, 1, 300f, view = carPlayView())
-        invoke("openSettingsMenu")
+        invoke("openQuickMenu")
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
         assertTrue(sentTouches(controller).all { it.isEmpty() })
     }
@@ -636,27 +461,6 @@ class CarPlayHostSettingsTest {
         org.mockito.Mockito.mockingDetails(controller).invocations
             .filter { it.method.name == "sendTouch" }.map { it.arguments[0] as List<AirPlayContact> }
 
-    @Test fun temporaryBarsSettingIsStagedInFullscreenSettingsAndDiscardable() {
-        AirPlayPersistence.saveTemporarySystemBars(activity, false)
-        invoke("loadPersistedSettings")
-        assertEquals(false, field("temporarySystemBarsEnabled"))
-        invoke("openSettingsMenu")
-        val controls = invoke("buildFullscreenSection") as ViewGroup
-        views(controls).filterIsInstance<Switch>()
-            .single { it.contentDescription == activity.getString(R.string.temporary_system_bars_description) }
-            .performClick()
-        assertEquals(true, field("temporarySystemBarsEnabled"))
-        assertFalse(AirPlayPersistence.loadTemporarySystemBars(activity))
-        invoke("cancelSettingsEdits")
-        assertEquals(false, field("temporarySystemBarsEnabled"))
-        invoke("openSettingsMenu")
-        setField("temporarySystemBarsEnabled", true)
-        invoke("persistMenuSettings")
-        invoke("loadPersistedSettings")
-        assertTrue(AirPlayPersistence.loadTemporarySystemBars(activity))
-        assertEquals(true, field("temporarySystemBarsEnabled"))
-    }
-
     @Test fun liftingAFingerCancelsTrackingUntilTheNextGesture() {
         touch(MotionEvent.ACTION_DOWN, 1, 100f)
         touch(MotionEvent.ACTION_POINTER_DOWN, 2, 100f)
@@ -664,80 +468,14 @@ class CarPlayHostSettingsTest {
         touch(MotionEvent.ACTION_POINTER_UP, 3, 100f)
         touch(MotionEvent.ACTION_POINTER_DOWN, 3, 100f)
         touch(MotionEvent.ACTION_MOVE, 3, 700f)
-        assertFalse(field("menuOpen") as Boolean)
+        assertNull(field("quickMenu"))
         touch(MotionEvent.ACTION_UP, 1, 700f)
         gesture(3)
         assertNotNull(field("quickMenu"))
     }
 
-    @Test fun fullSettingsShortcutDiscardsPreviewWithoutRestartingTheSession() {
-        val controller = attachController()
-        invoke("openSettingsMenu")
-        val original = AirPlayPersistence.loadDisplayScalePercent(activity)
-        resolutionSlider().progress = 0
-        fullSettingsButton().performClick()
-        // A staged edit is pending, so leaving asks first and nothing has been thrown away yet.
-        assertTrue(field("menuOpen") as Boolean)
-        assertNull(shadowOf(activity).nextStartedActivity)
-        discardPendingEdits()
-        assertFalse(field("menuOpen") as Boolean)
-        assertNull(field("settingsBaseline"))
-        assertEquals(original, field("displayScalePercent"))
-        assertEquals(original, AirPlayPersistence.loadDisplayScalePercent(activity))
-        assertSame(controller, field("controller"))
-        assertEquals(0, field("restartGeneration"))
-        val intent = shadowOf(activity).nextStartedActivity
-        assertEquals(DiPlayActivity::class.java.name, intent.component!!.className)
-        assertEquals("settings", intent.getStringExtra("page"))
-    }
-
-    @Test fun leavingWithoutAPendingEditDoesNotAsk() {
-        attachController()
-        invoke("openSettingsMenu")
-        fullSettingsButton().performClick()
-        assertNull(ShadowAlertDialog.getLatestAlertDialog())
-        assertFalse(field("menuOpen") as Boolean)
-        assertEquals(DiPlayActivity::class.java.name,
-            shadowOf(activity).nextStartedActivity.component!!.className)
-    }
-
-    @Test fun theQuestionAloneChangesNothing() {
-        attachController()
-        invoke("openSettingsMenu")
-        val original = AirPlayPersistence.loadDisplayScalePercent(activity)
-        resolutionSlider().progress = 0
-        val staged = field("displayScalePercent")
-        assertNotEquals(original, staged)
-
-        fullSettingsButton().performClick()
-        assertNotNull(ShadowAlertDialog.getLatestAlertDialog())
-        assertTrue(field("menuOpen") as Boolean)
-        assertNotNull(field("settingsBaseline"))
-        assertEquals(staged, field("displayScalePercent"))
-        assertEquals(original, AirPlayPersistence.loadDisplayScalePercent(activity))
-        assertNull(shadowOf(activity).nextStartedActivity)
-    }
-
-    @Test fun answeringSaveKeepsTheStagedEditInsteadOfDiscardingIt() {
-        attachController()
-        invoke("openSettingsMenu")
-        resolutionSlider().progress = 0
-        val staged = field("displayScalePercent")
-
-        fullSettingsButton().performClick()
-        val dialog = ShadowAlertDialog.getLatestAlertDialog()
-            ?: error("leaving the menu with a pending edit should ask before discarding")
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-
-        assertFalse(field("menuOpen") as Boolean)
-        assertEquals(staged, AirPlayPersistence.loadDisplayScalePercent(activity))
-    }
-
     @Test fun returningFromFullSettingsReloadsSavedConnectionPreferences() {
         attachController()
-        invoke("openSettingsMenu")
-        fullSettingsButton().performClick()
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.LOCAL)
         AirPlayPersistence.saveWirelessHotspotMode(activity, WirelessHotspotMode.MANUAL)
         AirPlayPersistence.saveManualHotspotSsid(activity, "Updated in full settings")
@@ -747,226 +485,9 @@ class CarPlayHostSettingsTest {
         assertEquals("Updated in full settings", field("manualHotspotSsid"))
     }
 
-    @Test fun openingAndCancellingKeepsTheCurrentControllerAndRestoresControls() {
-        val controller = attachController()
-        invoke("openSettingsMenu")
-        val original = AirPlayPersistence.loadDisplayScaleTenths(activity)
-        resolutionSlider().progress = 0
-        gestureButton().performClick()
-        assertEquals(3, AirPlayPersistence.loadSettingsGestureFingers(activity))
-        invoke("cancelSettingsEdits")
-        assertSame(controller, field("controller"))
-        assertEquals(0, field("restartGeneration"))
-        assertEquals(original, field("displayScaleTenths"))
-        assertEquals(3, field("gestureFingerCount"))
-        invoke("openSettingsMenu")
-        assertEquals(original * 10 - CarPlayDisplayScale.MIN_PERCENT, resolutionSlider().progress)
-        assertEquals(activity.getString(R.string.settings_gesture_fingers, 3), gestureButton().text)
-    }
-
-    @Test fun customResolutionSurvivesCancelAndUnrelatedSettingsSave() {
-        for (percent in listOf(73, 157, 160)) {
-            AirPlayPersistence.saveDisplayScalePercent(activity, percent)
-            invoke("openSettingsMenu")
-            val slider = resolutionSlider()
-            assertEquals(percent - CarPlayDisplayScale.MIN_PERCENT, slider.progress)
-            val listener = SeekBar::class.java.getDeclaredField("mOnSeekBarChangeListener")
-                .apply { isAccessible = true }.get(slider) as SeekBar.OnSeekBarChangeListener
-            listener.onProgressChanged(slider, 0, true)
-            assertEquals(percent, AirPlayPersistence.loadDisplayScalePercent(activity))
-            invoke("cancelSettingsEdits")
-            assertEquals(percent, field("displayScalePercent"))
-            assertEquals(percent, AirPlayPersistence.loadDisplayScalePercent(activity))
-            invoke("openSettingsMenu")
-            invoke("persistMenuSettings")
-            assertEquals(percent, AirPlayPersistence.loadDisplayScalePercent(activity))
-            invoke("cancelSettingsEdits")
-        }
-    }
-
-    @Test fun physicalLengthMovesInFiveMillimetreSteps() {
-        for ((saved, label) in listOf(275 to "275 mm", 225 to "225 mm", 300 to "300 mm")) {
-            AirPlayPersistence.saveWidthPhysicalMm(activity, saved)
-            invoke("loadPersistedSettings")
-            invoke("openSettingsMenu")
-            val slider = lengthSlider()
-            assertEquals(60, slider.max)
-            assertEquals((saved - 100) / 5, slider.progress)
-            assertTrue(views(menu()).filterIsInstance<TextView>().any { it.text == label })
-            val listener = SeekBar::class.java.getDeclaredField("mOnSeekBarChangeListener")
-                .apply { isAccessible = true }.get(slider) as SeekBar.OnSeekBarChangeListener
-            listener.onProgressChanged(slider, slider.progress + 1, true)
-            assertEquals(saved + 5, field("widthPhysicalMm"))
-            invoke("cancelSettingsEdits")
-        }
-    }
-
-    @Test fun resolutionEndpointLabelsMatchTheActualSliderRange() {
-        invoke("openSettingsMenu")
-        val labels = views(menu()).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-        assertTrue(labels.contains(activity.getString(R.string.custom_resolution_summary, 30)))
-        assertTrue(labels.contains(activity.getString(R.string.custom_resolution_summary, 160)))
-        assertFalse(labels.contains("2.0x"))
-    }
-
-    @Test fun resumingWithTheMenuOpenPreservesUnsavedConnectionEdits() {
-        invoke("openSettingsMenu")
-        setField("wirelessHotspotMode", WirelessHotspotMode.MANUAL)
-        setField("manualHotspotSsid", "Draft hotspot")
-        setField("mfiTarget", MfiTarget.LOCAL)
-        invoke("onResume")
-        assertEquals(WirelessHotspotMode.MANUAL, field("wirelessHotspotMode"))
-        assertEquals("Draft hotspot", field("manualHotspotSsid"))
-        assertEquals(MfiTarget.LOCAL, field("mfiTarget"))
-        invoke("cancelSettingsEdits")
-        assertEquals(WirelessHotspotMode.WIFI_P2P, field("wirelessHotspotMode"))
-        assertEquals(MfiTarget.USB_CH341, field("mfiTarget"))
-    }
-
-    @Test fun lightAppearanceRepaintsAnOpenMenuWithoutLosingDraftState() {
-        invoke("openSettingsMenu")
-        setField("manualHotspotSsid", "Unsaved hotspot")
-        val oldMenu = menu()
-        val scroll = views(oldMenu).filterIsInstance<android.widget.ScrollView>().single()
-        scroll.scrollTo(0, 120)
-
-        AirPlayPersistence.saveAppAppearance(activity, AppAppearance.LIGHT)
-        invoke("refreshAppAppearance")
-        shadowOf(android.os.Looper.getMainLooper()).idle()
-
-        assertNotSame(oldMenu, menu())
-        assertEquals("Unsaved hotspot", field("manualHotspotSsid"))
-        assertEquals(false, field("appNight"))
-        assertEquals(
-            0xB3000000.toInt(),
-            (menu().background as android.graphics.drawable.ColorDrawable).color,
-        )
-        val heading = views(menu()).filterIsInstance<TextView>()
-            .first { it.text == activity.getString(R.string.carplay_settings) }
-        assertEquals(DiPlayPalette.LIGHT.overlayPrimaryText, heading.currentTextColor)
-    }
-
-    @Test fun savingPersistsSettingsAndRestartsOnce() {
+    @Test fun wifiResetFailureRequiresManualRecovery() {
         attachController()
-        invoke("openSettingsMenu")
-        resolutionSlider().progress = 0
-        gestureButton().performClick()
-        invoke("saveSettingsAndReconnect")
-        assertFalse(field("menuOpen") as Boolean)
-        assertEquals(CarPlayDisplayScale.MIN_TENTHS, AirPlayPersistence.loadDisplayScaleTenths(activity))
-        assertEquals(4, AirPlayPersistence.loadSettingsGestureFingers(activity))
-        assertEquals(1, field("restartGeneration"))
-        assertTrue(field("handshakeResetInProgress") as Boolean)
-    }
-
-    // #848: a fresh install keeps the default car hotspot mode, and a driver on USB never sets it up.
-    @Test fun savingWorksWhileTheUnusedCarHotspotIsNotSetUp() {
-        AirPlayPersistence.saveWirelessEnabled(activity, false)
-        AirPlayPersistence.saveWirelessHotspotMode(activity, WirelessHotspotMode.MANUAL)
-        AirPlayPersistence.saveManualHotspotSsid(activity, "")
-        invoke("loadPersistedSettings")
-        attachController()
-        invoke("openSettingsMenu")
-        resolutionSlider().progress = 0
-        saveButton().performClick()
-        assertFalse("Save and reconnect left the menu open", field("menuOpen") as Boolean)
-        assertEquals(CarPlayDisplayScale.MIN_TENTHS, AirPlayPersistence.loadDisplayScaleTenths(activity))
-        assertEquals(1, field("restartGeneration"))
-    }
-
-    // Switching to wireless puts the hotspot to use, so its details are checked although nobody touched them.
-    @Test fun switchingToWirelessChecksTheUnsetHotspot() {
-        AirPlayPersistence.saveWirelessEnabled(activity, false)
-        AirPlayPersistence.saveWirelessHotspotMode(activity, WirelessHotspotMode.MANUAL)
-        AirPlayPersistence.saveManualHotspotSsid(activity, "")
-        invoke("loadPersistedSettings")
-        attachController()
-        invoke("openSettingsMenu")
-        setField("wirelessEnabled", true)
-        saveButton().performClick()
-        assertTrue("Save stored wireless CarPlay without a hotspot", field("menuOpen") as Boolean)
-        assertEquals("connection", field("settingsMenuCategoryKey"))
-        val message = field("manualHotspotErrorView") as TextView
-        assertEquals(View.VISIBLE, message.visibility)
-        assertEquals(activity.getString(R.string.hotspot_ssid_is_required), message.text.toString())
-        assertFalse(AirPlayPersistence.loadWirelessEnabled(activity))
-        assertEquals(0, field("restartGeneration"))
-    }
-
-    @Test fun aRejectedHotspotEditOpensTheConnectionPageWithItsMessage() {
-        AirPlayPersistence.saveWirelessHotspotMode(activity, WirelessHotspotMode.MANUAL)
-        AirPlayPersistence.saveManualHotspotSsid(activity, "Car hotspot")
-        AirPlayPersistence.saveManualHotspotPassphrase(activity, "password1")
-        AirPlayPersistence.saveManualHotspotSecurity(activity, ManualHotspotSecurity.WPA2)
-        invoke("loadPersistedSettings")
-        attachController()
-        invoke("openSettingsMenu")
-        views(menu()).filterIsInstance<Button>().first { it.text == activity.getString(R.string.settings_more) }
-            .performClick()
-        setField("manualHotspotSsid", "")
-        saveButton().performClick()
-        assertTrue(field("menuOpen") as Boolean)
-        assertEquals("connection", field("settingsMenuCategoryKey"))
-        assertEquals(View.VISIBLE, views(menu()).first { it.tag == "connection" }.visibility)
-        assertEquals(View.GONE, views(menu()).first { it.tag == "more" }.visibility)
-        val message = field("manualHotspotErrorView") as TextView
-        assertEquals(View.VISIBLE, message.visibility)
-        assertEquals(activity.getString(R.string.hotspot_ssid_is_required), message.text.toString())
-        assertEquals("Car hotspot", AirPlayPersistence.loadManualHotspotSsid(activity))
-        assertEquals(0, field("restartGeneration"))
-    }
-
-    // Galaxy Note20 in portrait: the menu said "1080 x 2249 -> 1080 x 2250" while DiPlay asked for 1080x2248.
-    @Test fun theDisplaySummaryNamesTheSizeThatIsRequested() {
-        setField("activeDisplaySize", displaySize(1080, 2249))
-        invoke("openSettingsMenu")
-        invoke("updateResolutionMenu")
-        val summary = (field("resolutionPreviewView") as TextView).text.toString()
-        assertTrue(summary, summary.contains("1080 x 2248 -> 1080 x 2248"))
-    }
-
-    @Test @Config(qualifiers = "ru")
-    fun theDisplaySummaryIsInTheMenuLanguage() {
-        AirPlayPersistence.saveHevcEnabled(activity, true)
-        AirPlayPersistence.saveHevcSoftwareDecoderEnabled(activity, true)
-        setField("hevcDecoders\$delegate", lazyOf(listOf(HevcSupport.Decoder("c2.test.hevc.decoder", hardware = false))))
-        invoke("openSettingsMenu")
-        invoke("updateResolutionMenu")
-        val summary = (field("resolutionPreviewView") as TextView).text.toString()
-        assertTrue(summary, summary.contains("HEVC (H.265, программный)"))
-        assertTrue(summary, summary.contains("верхняя панель скрыта, нижняя панель скрыта"))
-        assertFalse(summary, summary.contains("software"))
-    }
-
-    private fun displaySize(width: Int, height: Int): Any =
-        Class.forName("com.shilapi.xcertplay.CarPlayHostActivity\$DisplaySize")
-            .getDeclaredConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }.newInstance(width, height)
-
-    @Test fun failedStartupWhileMenuIsOpenRecoversOnCancel() {
-        attachController()
-        invoke("openSettingsMenu")
-        report(CarPlayStatus.Failed("Authentication failed"))
-        assertEquals(0, field("restartGeneration"))
-        invoke("cancelSettingsEdits")
-        assertEquals(1, field("restartGeneration"))
-    }
-
-    @Test fun transportLossWhileMenuIsOpenRecoversOnCancel() {
-        attachController()
-        invoke("openSettingsMenu")
-        val listener = activity.javaClass.getDeclaredMethod("createSessionListener", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }.invoke(activity, 0) as AirPlaySessionListener
-        listener.onTransportError("transport lost")
-        invoke("cancelSettingsEdits")
-        assertEquals(1, field("restartGeneration"))
-    }
-
-    @Test fun wifiResetFailureRequiresManualRecoveryAfterCancel() {
-        attachController()
-        invoke("openSettingsMenu")
         report(CarPlayStatus.Failed("Wi-Fi needs a reset", wifiResetRequired = true))
-        invoke("cancelSettingsEdits")
         assertEquals(View.VISIBLE, (field("wifiRecoveryButton") as View).visibility)
         assertEquals(0, field("restartGeneration"))
         assertFalse(field("reconnectScheduled") as Boolean)
@@ -1023,69 +544,21 @@ class CarPlayHostSettingsTest {
         assertEquals(1, field("restartGeneration"))
     }
 
-    @Test fun savingWirelessAfterWifiResetFailureStillRequiresManualRecovery() {
-        attachController()
-        AirPlayPersistence.saveWirelessEnabled(activity, true)
-        invoke("openSettingsMenu")
-        report(CarPlayStatus.Failed("Wi-Fi needs a reset", wifiResetRequired = true))
-        invoke("saveSettingsAndReconnect")
-        assertEquals(View.VISIBLE, (field("wifiRecoveryButton") as View).visibility)
-        assertEquals(0, field("restartGeneration"))
-    }
-
-    @Test fun savingWiredModeAfterWifiResetFailureRestartsWithTheNewSettings() {
-        attachController()
-        AirPlayPersistence.saveWirelessEnabled(activity, true)
-        invoke("openSettingsMenu")
-        report(CarPlayStatus.Failed("Wi-Fi needs a reset", wifiResetRequired = true))
-        setField("wirelessEnabled", false)
-        invoke("saveSettingsAndReconnect")
-        assertFalse(AirPlayPersistence.loadWirelessEnabled(activity))
-        assertEquals(1, field("restartGeneration"))
-    }
-
-    @Test fun staleFailureDoesNotRestartWhenTheMenuCloses() {
+    @Test fun aStaleFailureDoesNotRestart() {
         val controller = attachController()
-        invoke("openSettingsMenu")
         report(CarPlayStatus.Failed("old failure"), generation = -1)
-        invoke("cancelSettingsEdits")
         assertSame(controller, field("controller"))
         assertEquals(0, field("restartGeneration"))
     }
 
-    @Test fun authenticationChoicesOnlyExposeLocalAndCh341() {
-        invoke("openSettingsMenu")
-        val options = views(menu()).filterIsInstance<RadioButton>().filter { it.tag is MfiTarget }.toList()
-        assertEquals(listOf(MfiTarget.LOCAL, MfiTarget.USB_CH341), options.map { it.tag })
-        options.first().performClick()
-        invoke("cancelSettingsEdits")
-        assertEquals(MfiTarget.USB_CH341, AirPlayPersistence.loadMfiTarget(activity))
-        assertEquals(MfiTarget.USB_CH341, field("mfiTarget"))
-    }
-
-    @Test fun selectingLocalWithoutIdentityKeepsTheMenuAndSavedUsbChoice() {
-        attachController()
-        invoke("openSettingsMenu")
-        views(menu()).filterIsInstance<RadioButton>().first { it.tag == MfiTarget.LOCAL }.performClick()
-        invoke("saveSettingsAndReconnect")
-        assertTrue(field("menuOpen") as Boolean)
-        assertEquals(MfiTarget.USB_CH341, AirPlayPersistence.loadMfiTarget(activity))
-        assertEquals(View.VISIBLE, (field("mfiErrorView") as View).visibility)
-        assertEquals(0, field("restartGeneration"))
-    }
-
-    @Test fun switchingToUsbPersistsAndPassesUsbToTheRuntime() {
+    @Test fun switchingToUsbInTheSettingsPassesUsbToTheRuntime() {
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.LOCAL)
         attachController()
-        invoke("openSettingsMenu")
-        views(menu()).filterIsInstance<RadioButton>().first { it.tag == MfiTarget.USB_CH341 }.performClick()
-        invoke("saveSettingsAndReconnect")
-        assertFalse(field("menuOpen") as Boolean)
-        assertEquals(MfiTarget.USB_CH341, AirPlayPersistence.loadMfiTarget(activity))
+        AirPlayPersistence.saveMfiTarget(activity, MfiTarget.USB_CH341)
+        invoke("onResume")
         val config = invoke("createRuntimeConfig") as CarPlayRuntimeConfig
         assertEquals(MfiTarget.USB_CH341, config.mfiTarget)
         assertEquals(listOf(com.shilapi.xcertplay.transport.UsbDeviceId(0x1a86, 0x5512)), config.ch341Devices)
-        assertEquals(1, field("restartGeneration"))
     }
 
     @Test fun localRuntimeDoesNotRequestCh341Devices() {
@@ -1152,19 +625,19 @@ class CarPlayHostSettingsTest {
         assertFalse(activity.isFinishing)
     }
 
-    @Test fun usbAttachmentClosesSettingsAndRestartsInPlace() {
+    @Test fun usbAttachmentClosesTheSafeAreaEditorAndRestartsInPlace() {
         org.robolectric.shadows.ShadowVpnService.setPrepareResult(null)
         attachController()
         AirPlayPersistence.saveWirelessEnabled(activity, true)
         invoke("loadPersistedSettings")
-        invoke("openSettingsMenu")
-        assertTrue(field("menuOpen") as Boolean)
+        invoke("openSafeAreaEditor")
+        assertTrue(field("safeAreaEditorActive") as Boolean)
         val device = mock(UsbDevice::class.java)
         `when`(device.vendorId).thenReturn(0x05ac)
         val intent = Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED).putExtra(UsbManager.EXTRA_DEVICE, device)
         activity.javaClass.getDeclaredMethod("onNewIntent", Intent::class.java).apply { isAccessible = true }
             .invoke(activity, intent)
-        assertFalse(field("menuOpen") as Boolean)
+        assertFalse(field("safeAreaEditorActive") as Boolean)
         assertFalse(field("wirelessEnabled") as Boolean)
         assertTrue(field("vpnReady") as Boolean)
         assertNull(field("controller"))
@@ -1183,128 +656,11 @@ class CarPlayHostSettingsTest {
         assertEquals(false, method.invoke(activity, Intent(UsbManager.ACTION_USB_DEVICE_DETACHED).putExtra(UsbManager.EXTRA_DEVICE, device)))
     }
 
-    // Galaxy Note20: closing the quick menu with nothing changed left its connection page saying
-    // "Wireless hotspot: stopped" for a session still running on that hotspot.
-    @Test fun closingTheMenuKeepsTheHotspotItShowed() {
-        setField("wirelessEnabled", true)
-        activity.javaClass.getDeclaredMethod("updateHotspotStatus", CarPlayStatus::class.java)
-            .apply { isAccessible = true }
-            .invoke(activity, CarPlayStatus.HotspotReady("DIRECT-dp-test", "5 GHz", 36, "", "192.168.49.1", "Wi-Fi P2P"))
-        val shown = field("hotspotStatus")
-        invoke("openSettingsMenu")
-        invoke("cancelSettingsEdits")
-        assertEquals(shown, field("hotspotStatus"))
-    }
-
-    @Test fun cancelRestoresSafeAreaResetAfterTheWindowChangesSize() {
-        val original = SafeAreaRect(20, 20, 1800, 900)
-        AirPlayPersistence.saveSafeAreaRect(activity, 1920, 942, original)
-        invoke("openSettingsMenu")
-        resizeWindow(1920, 942)
-        invoke("resetSafeAreaForCurrentSize")
-        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 942))
-
-        invoke("cancelSettingsEdits")
-
-        assertEquals(original, AirPlayPersistence.loadSafeAreaRect(activity, 1920, 942))
-    }
-
-    @Test fun cancelRemovesNewSafeAreaSavedAtAnotherWindowSize() {
-        invoke("openSettingsMenu")
-        resizeWindow(1920, 942)
-        invoke("openSafeAreaEditor")
-        val editor = field("safeAreaEditorView") as SafeAreaEditorView
-        editor.setRect(SafeAreaRect(20, 20, 1800, 900), 1920, 942)
-        invoke("saveSafeAreaEditor")
-        assertNotNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 942))
-
-        invoke("cancelSettingsEdits")
-
-        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 942))
-    }
-
-    @Test fun savingKeepsSafeAreaEditsMadeAfterAWindowResize() {
-        invoke("openSettingsMenu")
-        resizeWindow(1920, 942)
-        invoke("openSafeAreaEditor")
-        val edited = SafeAreaRect(20, 20, 1800, 900)
-        (field("safeAreaEditorView") as SafeAreaEditorView).setRect(edited, 1920, 942)
-        invoke("saveSafeAreaEditor")
-
-        invoke("saveSettingsAndReconnect")
-
-        assertFalse(field("menuOpen") as Boolean)
-        assertEquals(edited, AirPlayPersistence.loadSafeAreaRect(activity, 1920, 942))
-    }
-
-    @Test fun localBlackCornerSettingPreviewsWithoutChangingVideoSessionAndCanBeCancelled() {
-        assertEquals(0, AirPlayPersistence.loadBlackCornerRadiusDp(activity))
-        val maskLayer = field("blackCornerOverlay") as CarPlayBlackCornerOverlay
-        val root = maskLayer.parent as ViewGroup
-        assertTrue(root.indexOfChild(field("videoView") as View) < root.indexOfChild(maskLayer))
-        assertTrue(root.indexOfChild(maskLayer) < root.indexOfChild(field("gestureOverlay") as View))
-        invoke("openSettingsMenu")
-        val mask = field("blackCornerOverlay") as CarPlayBlackCornerOverlay
-        assertEquals(0, mask.radiusDp)
-        setField("blackCornerRadiusDp", 36)
-        mask.radiusDp = 36
-        assertEquals(36, mask.radiusDp)
-        invoke("cancelSettingsEdits")
-        assertEquals(0, mask.radiusDp)
-        assertEquals(0, AirPlayPersistence.loadBlackCornerRadiusDp(activity))
-        // The local overlay is saved with the other menu settings and survives a settings reload.
-        invoke("openSettingsMenu")
-        setField("blackCornerRadiusDp", 24)
-        invoke("persistMenuSettings")
-        invoke("loadPersistedSettings")
-        assertEquals(24, mask.radiusDp)
-        assertEquals(24, AirPlayPersistence.loadBlackCornerRadiusDp(activity))
-        invoke("cancelSettingsEdits")
-    }
-
     private fun resizeWindow(width: Int, height: Int) {
         val sizeClass = Class.forName("com.shilapi.xcertplay.CarPlayHostActivity\$DisplaySize")
         val size = sizeClass.getDeclaredConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
             .apply { isAccessible = true }.newInstance(width, height)
         setField("activeDisplaySize", size)
-    }
-
-    private fun checkSwipeMenuScreenshot(name: String, width: Int, height: Int) {
-        val config = Configuration(activity.resources.configuration).apply {
-            fontScale = 1.5f
-            val locale = Locale.forLanguageTag(if (name.contains("arabic")) "ar-SA" else "en-US")
-            setLocale(locale)
-            setLayoutDirection(locale)
-        }
-        @Suppress("DEPRECATION")
-        activity.resources.updateConfiguration(config, activity.resources.displayMetrics)
-        if (name.contains("light")) {
-            AirPlayPersistence.saveAppAppearance(activity, AppAppearance.LIGHT)
-            invoke("refreshAppAppearance")
-        }
-        if (name.contains("grouped")) setField("settingsMenuCategoryKey", "display")
-        invoke("openSettingsMenu")
-        val root = menu()
-        repeat(3) {
-            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-            root.layout(0, 0, width, height)
-        }
-        val panel = (root as ViewGroup).getChildAt(0)
-        assertTrue(panel.left > 0)
-        assertTrue(panel.top > 0)
-        assertTrue(panel.right < width)
-        assertTrue(panel.bottom < height)
-        val close = views(panel).filterIsInstance<Button>()
-            .first { it.text == activity.getString(R.string.close) }
-        assertTrue(close.width >= close.height)
-        val destination = System.getenv("DIPLAY_SCREENSHOT_DIR") ?: return
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bitmap))
-        val file = File(destination, name)
-        check(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
     }
 
     private fun gesture(fingers: Int, x: Float = 400f, y: Float = 700f) {
@@ -1338,24 +694,6 @@ class CarPlayHostSettingsTest {
         val reporter = activity.javaClass.getDeclaredMethod("createStatusReporter", Int::class.javaPrimitiveType)
             .apply { isAccessible = true }.invoke(activity, generation) as (CarPlayStatus) -> Unit
         reporter(status)
-    }
-
-    private fun menu() = field("settingsMenu") as View
-    private fun saveButton() = views(menu()).filterIsInstance<Button>()
-        .single { it.text == activity.getString(R.string.save_and_reconnect) }
-    private fun resolutionSlider() = views(menu()).filterIsInstance<SeekBar>()
-        .first { it.max == CarPlayDisplayScale.MAX_PERCENT - CarPlayDisplayScale.MIN_PERCENT }
-    private fun lengthSlider() = views(menu()).filterIsInstance<SeekBar>().first { it.max == 60 }
-    private fun gestureButton() = views(menu()).filterIsInstance<Button>()
-        .first { it.text == activity.getString(R.string.settings_gesture_fingers, field("gestureFingerCount")) }
-    private fun fullSettingsButton() = views(menu()).filterIsInstance<Button>()
-        .first { it.text == activity.getString(R.string.app_name) + " " + activity.getString(R.string.settings) }
-    /** Answers the "Discard your changes?" dialog that an exit with staged edits now shows. */
-    private fun discardPendingEdits() {
-        val dialog = ShadowAlertDialog.getLatestAlertDialog()
-            ?: error("leaving the menu with a pending edit should ask before discarding")
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun views(view: View): Sequence<View> = sequence {

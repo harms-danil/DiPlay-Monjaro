@@ -117,6 +117,45 @@ class UpdateRollbackUiTest {
         assertTrue(shown(screen, licences))
     }
 
+    @Test fun theTipsAreOnlyInTheAuthorsBuildAndTheirCodeHoldsTheLink() {
+        val link = "https://pay.cloudtips.ru/p/611907cd"
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        assertTrue(shown(screen, "pay.cloudtips.ru/p/611907cd"))
+        texts(screen).single { it.text == screen.getString(R.string.settings_support_copy) }.performClick()
+        val clip = screen.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+        assertEquals(link, clip.getItemAt(0).text.toString())
+
+        val code = descendants(screen.window.decorView).filterIsInstance<android.widget.ImageView>()
+            .single { it.contentDescription == screen.getString(R.string.settings_support_qr) }
+        assertEquals(link, read((code.drawable as android.graphics.drawable.BitmapDrawable).bitmap))
+
+        GeelyUpdates.configure(null)
+        openAbout(screen)
+        assertFalse(shown(screen, screen.getString(R.string.settings_support_title)))
+    }
+
+    @Test @Config(qualifiers = "ru-w640dp-h360dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theTipsKeepTheirWidthInAFullLayoutForcedOnASmallWindow() {
+        SettingsLayoutPreferences.saveForceFull(RuntimeEnvironment.getApplication(), true)
+        val screen = about(repository = "harms-danil/DiPlay-Monjaro")
+        laidOut(screen)
+        val top = { view: View -> IntArray(2).also(view::getLocationInWindow)[1] }
+        val copy = texts(screen).single { it.text == screen.getString(R.string.settings_support_copy) }
+        val code = descendants(screen.window.decorView).filterIsInstance<android.widget.ImageView>()
+            .single { it.contentDescription == screen.getString(R.string.settings_support_qr) }
+        assertTrue("code at ${top(code)}, button at ${top(copy)}", top(code) >= top(copy) + copy.height)
+        assertTrue("code ${code.width} px", code.width == 200 && code.height == 200)
+    }
+
+    /** What a phone reads from the code. */
+    private fun read(code: android.graphics.Bitmap): String {
+        val pixels = IntArray(code.width * code.height)
+        code.getPixels(pixels, 0, code.width, 0, 0, code.width, code.height)
+        val source = com.google.zxing.RGBLuminanceSource(code.width, code.height, pixels)
+        return com.google.zxing.qrcode.QRCodeReader()
+            .decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source))).text
+    }
+
     // Real fonts, or every letter is one pixel wide. 853 dp is the narrowest window with two columns, 1300 the first with paired buttons.
     @Test @Config(qualifiers = "ru-w853dp-h480dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aboutButtonsKeepTheirWordsOnTheNarrowestTwoColumns() = aboutButtonsFit(paired = false)
@@ -130,7 +169,7 @@ class UpdateRollbackUiTest {
         aboutButtonsFit(paired = true)
     }
 
-    // The car reports 656 dp, but draws the page over all 720, the status bar on top: it stands whole, without scrolling.
+    // The car reports 656 dp, but draws the page over all 720, the status bar on top: all but the tips stands without scrolling.
     @Test @Config(qualifiers = "ru-w1760dp-h656dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aboutFitsTheCarWindow() {
         // After setup, as the repository: the first activity reads both from its manifest.
@@ -140,9 +179,15 @@ class UpdateRollbackUiTest {
             openAbout(screen)
             assertTrue(shown(screen, screen.getString(R.string.about_based_on, "0.2.22")))
             laidOut(screen, height = 720)
-            var parent = texts(screen).single { it.text == screen.getString(R.string.settings_author_copy) }.parent
-            while (parent !is android.widget.ScrollView) parent = parent.parent
-            assertTrue("${parent.getChildAt(0).height} in ${parent.height}", parent.getChildAt(0).height <= parent.height)
+            // The version and author cards end on one line, inside the window; only the tips are below them.
+            val top = { view: View -> IntArray(2).also(view::getLocationInWindow)[1] }
+            val card = { title: Int -> texts(screen).single { it.text == screen.getString(title) }.parent.parent as View }
+            val author = card(R.string.settings_author)
+            var page = author.parent
+            while (page !is android.widget.ScrollView) page = page.parent
+            val end = top(author) + author.height
+            assertTrue("$end in ${top(page) + page.height}", end <= top(page) + page.height)
+            assertTrue(top(card(R.string.settings_support_title)) > end)
         } finally {
             ReflectionHelpers.setField(GeelyUpdates, "upstreamBase", null)
         }

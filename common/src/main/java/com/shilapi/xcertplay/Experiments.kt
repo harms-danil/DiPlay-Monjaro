@@ -13,7 +13,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /** The groups of the Experiments page, in page order. */
-internal enum class ExperimentGroup { CONNECTION, DISPLAY, AUDIO, WHEEL }
+internal enum class ExperimentGroup { CONNECTION, AUDIO, WHEEL }
 
 /**
  * An experimental feature. The Experiments page, its "Enabled" count, "Turn off all" and the diagnostic
@@ -50,9 +50,6 @@ internal object Experiments {
         switch(Key.HOTSPOT_IMPORT, R.string.settings_car_hotspot_config_title, ExperimentGroup.CONNECTION,
             CarHotspotSettings::configWrite, CarHotspotSettings::setConfigWrite,
             available = { carHotspot(it) && com.shilapi.xcertplay.network.CarHotspotConfigWrite.supported() }),
-
-        switch(Key.SCREEN_GESTURES, R.string.settings_screen_gestures_title, ExperimentGroup.DISPLAY,
-            ScreenGestureSettings::enabled, ScreenGestureSettings::setEnabled),
 
         switch(Key.SPEECH_WITHOUT_LOW_RATES, R.string.settings_speech_without_low_rates, ExperimentGroup.AUDIO,
             AirPlayPersistence::loadSpeechWithout8And16Khz, AirPlayPersistence::saveSpeechWithout8And16Khz),

@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.backup
 import android.content.Context
 import android.content.SharedPreferences.Editor
 import com.shilapi.xcertplay.CarPlayPicture
+import com.shilapi.xcertplay.GeelyClusterMap
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,7 +29,7 @@ object SettingsBackupCodec {
         "navigation_prompt_audio_focus", "disable_media_key_audio_focus", "media_audio_channel", "navigation_audio_channel",
         "navigation_stream_type", "wireless_enabled", "wireless_hotspot_mode", "wifi_p2p_preferred_channel", "wifi_direct_scan_pause",
         "navigation_audio_attenuation_db",
-        "manual_hotspot_band", "manual_hotspot_channel", "manual_hotspot_security", "app_appearance",
+        "manual_hotspot_security", "app_appearance",
         "ambient_lux_threshold", "display_fps", "media_buffer_ms", "wired_media_buffer_ms", "main_buffered_audio",
         "ambient_delay_seconds",
         "speech_without_8_16_khz", "call_echo_cancellation", "call_voice_filter",
@@ -111,7 +112,6 @@ object SettingsBackupCodec {
         "diplay_early_start" to typed("enabled" to KeyType.BOOLEAN),
         // The switch only: the rest is the last release found.
         "diplay_update_availability" to typed("background_checks" to KeyType.BOOLEAN),
-        "diplay_screen_gestures" to typed("enabled" to KeyType.BOOLEAN, prefixTypes = mapOf("slot." to KeyType.STRING)),
         "diplay_mconfig_commands" to typed("enabled" to KeyType.BOOLEAN),
         // The switch only: "authorized" records a permission the car gave, not a choice.
         "diplay_navigation_wheel" to typed("enabled" to KeyType.BOOLEAN),
@@ -217,9 +217,18 @@ object SettingsBackupCodec {
                 }
                 if (stored) applied++ else skipped++
             }
+            // The restored HUD mode is a choice, not the menu's move: nothing takes the HUD back off after it.
+            if (name == "geely_cluster_map" && file.has("hud_mode")) editor.remove(GeelyClusterMap.KEY_HUD_MODE_BY_MENU)
             editor.apply()
+            if (name == "geely_cluster_map" && before113(root.optString("app"))) GeelyClusterMap.forgetOldHudDefaults(context)
         }
         return SettingsImportOutcome(applied, skipped, invalid = false)
+    }
+
+    /** Until 1.13 a backup could carry the HUD map's defaults of its time as if they were chosen. */
+    private fun before113(appVersion: String): Boolean {
+        val (major, minor) = Regex("""^(\d+)\.(\d+)""").find(appVersion)?.destructured ?: return true
+        return major.toInt() < 1 || (major.toInt() == 1 && minor.toInt() < 13)
     }
 
     private fun storeTyped(editor: Editor, key: String, value: Any?, type: KeyType): Boolean = when (type) {
