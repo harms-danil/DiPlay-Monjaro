@@ -112,7 +112,15 @@ object AirPlayPersistence {
     private const val KEY_HIDE_TOP_BAR = "hide_top_bar"
     private const val KEY_HIDE_BOTTOM_BAR = "hide_bottom_bar"
     private const val KEY_TEMPORARY_SYSTEM_BARS = "temporary_system_bars"
-    private const val KEY_SAFE_AREA_DRAW_OUTSIDE = "safe_area_draw_outside"
+    /**
+     * TODO(tech debt): remove "Square corners". Hidden in 1.13.1: the row is not shown and a saved choice is ignored,
+     * since nothing could turn it off. To go: this flag, load/saveMainDisplayDisableSafeArea and the key, its backup
+     * entry, DiPlayActivity.squareCornersControl, CarPlayHostActivity.mainDisplayDisableSafeArea (disableSafeArea there
+     * becomes nativeMasks), the strings rect_fill_disable_safe_area, its _description and settings_square_corners_short,
+     * and the checks in CarPlayHostSettingsTest and PictureSettingsUiTest. The iPhone corner mask still needs
+     * AirPlayDisplayConfig.mainDisplayDisableSafeArea.
+     */
+    internal const val SQUARE_CORNERS_OFFERED = false
     private const val KEY_MAIN_DISPLAY_DISABLE_SAFE_AREA = "main_display_disable_safe_area"
     private const val KEY_BLACK_CORNER_RADIUS = "black_corner_radius_dp"
     private const val KEY_ADAPT_PIP_RESOLUTION = "adapt_pip_resolution"
@@ -126,7 +134,6 @@ object AirPlayPersistence {
     private const val KEY_MFI_I2C_PATH = "mfi_i2c_path"
     private const val KEY_REMOTE_MFI_SERVER = "remote_mfi_server"
     private const val KEY_REMOTE_MFI_TOKEN = "remote_mfi_token"
-    private const val SAFE_AREA_KEY_PREFIX = "safe_area_"
     private const val CUSTOM_ICON_FILE = "airplay-icon.png"
 
     /** What DiPlay calls itself to the iPhone, as maker and as model. */
@@ -1133,19 +1140,9 @@ object AirPlayPersistence {
             .apply()
     }
 
-    fun loadSafeAreaDrawOutside(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_SAFE_AREA_DRAW_OUTSIDE, true)
-
-    fun saveSafeAreaDrawOutside(context: Context, drawOutside: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_SAFE_AREA_DRAW_OUTSIDE, drawOutside)
-            .apply()
-    }
-
     /** Off by default: square full-screen video is for screens that show a gap or wallpaper corners (#578, #586). */
     fun loadMainDisplayDisableSafeArea(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        SQUARE_CORNERS_OFFERED && context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_MAIN_DISPLAY_DISABLE_SAFE_AREA, false)
 
     fun saveMainDisplayDisableSafeArea(context: Context, disable: Boolean) {
@@ -1164,46 +1161,6 @@ object AirPlayPersistence {
         require(value in CarPlayBlackCornerOverlay.RADII_DP)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_BLACK_CORNER_RADIUS, value).apply()
-    }
-
-    fun loadSafeAreaRect(context: Context, widthPixels: Int, heightPixels: Int): SafeAreaRect? {
-        require(widthPixels > 0 && heightPixels > 0) { "Activity dimensions must be positive" }
-        return SafeAreaCodec.decode(
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(safeAreaKey(widthPixels, heightPixels), null),
-        )
-    }
-
-    fun saveSafeAreaRect(
-        context: Context,
-        activityWidthPixels: Int,
-        activityHeightPixels: Int,
-        rect: SafeAreaRect,
-        commit: Boolean = false,
-    ) {
-        require(activityWidthPixels > 0 && activityHeightPixels > 0) {
-            "Activity dimensions must be positive"
-        }
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(
-                safeAreaKey(activityWidthPixels, activityHeightPixels),
-                SafeAreaCodec.encode(rect.clampTo(activityWidthPixels, activityHeightPixels)),
-            )
-        if (commit) editor.commit() else editor.apply()
-    }
-
-    fun clearSafeAreaRect(
-        context: Context,
-        activityWidthPixels: Int,
-        activityHeightPixels: Int,
-        commit: Boolean = false,
-    ) {
-        require(activityWidthPixels > 0 && activityHeightPixels > 0) {
-            "Activity dimensions must be positive"
-        }
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(safeAreaKey(activityWidthPixels, activityHeightPixels))
-        if (commit) editor.commit() else editor.apply()
     }
 
     fun loadCustomAirPlayIconFile(context: Context): File? =
@@ -1320,9 +1277,6 @@ object AirPlayPersistence {
             substring(index * 2, index * 2 + 2).toInt(16).toByte()
         }
     }
-
-    private fun safeAreaKey(widthPixels: Int, heightPixels: Int): String =
-        "$SAFE_AREA_KEY_PREFIX${widthPixels}x$heightPixels"
 }
 
 /** What DiPlay does with the car's Bluetooth while CarPlay runs; the order is the order in Settings. */

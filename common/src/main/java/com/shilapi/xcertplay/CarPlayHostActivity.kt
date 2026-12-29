@@ -72,11 +72,9 @@ import com.shilapi.xcertplay.airplay.AirPlayInsets
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.airplay.AirPlayIcon
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
-import com.shilapi.xcertplay.airplay.AirPlaySafeArea
 import com.shilapi.xcertplay.airplay.AirPlaySession
 import com.shilapi.xcertplay.airplay.AirPlaySessionListener
 import com.shilapi.xcertplay.airplay.CarPlayMediaEngine
-import com.shilapi.xcertplay.airplay.SafeAreaRect
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.location.AndroidCarPlayLocationProvider
 import com.shilapi.xcertplay.media.AndroidMediaSink
@@ -361,30 +359,9 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var picturePanelGeneration = 0
     private var gestureOverlay: View? = null
     private var quickMenu: QuickMenu? = null
-    private var safeAreaWaits = 0
-    /**
-     * The safe area is drawn for one window size: with the system bars just switched in Settings, the editor opens
-     * only after the size settled and CarPlay followed it.
-     */
-    private val openSafeAreaWhenSettled = object : Runnable {
-        override fun run() {
-            if (isFinishing || isDestroyed || !hostAppearanceResumed) return
-            val busy = pendingDisplaySize != null || handshakeResetInProgress || controller == null ||
-                !CarPlayBackgroundSession.active
-            if (busy && safeAreaWaits++ < SAFE_AREA_MAX_WAITS) {
-                mainHandler.postDelayed(this, SAFE_AREA_SETTLE_MILLIS)
-            } else if (!busy) openSafeAreaEditor()
-        }
-    }
     private var statusView: TextView? = null
     private var statusScrollView: ScrollView? = null
     private var stageStatusView: TextView? = null
-    private var safeAreaEditor: View? = null
-    private var safeAreaEditorView: SafeAreaEditorView? = null
-    private var safeAreaCard: LinearLayout? = null
-    private var safeAreaCancel: View? = null
-    private var safeAreaEditSize: DisplaySize? = null
-    private var safeAreaEditorActive = false
     private var sink: AndroidMediaSink? = null
     private var controller: CarPlayController? = null
     private val videoSurfaceOwner = CarPlayVideoSurfaceOwner<Surface>(
@@ -486,7 +463,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         temporarySystemBarsVisible = false
         applyFullscreenMode()
     }
-    private var safeAreaDrawOutside = true
     private var mainDisplayDisableSafeArea = false
     private var blackCornerRadiusDp = 0
     private var locationReportingEnabled = false
@@ -815,8 +791,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                         closePicturePanel()
                     } else if (quickMenu != null) {
                         closeQuickMenu()
-                    } else if (safeAreaEditorActive) {
-                        closeSafeAreaEditor()
                     } else {
                         showDiPlayHome()
                     }
@@ -887,7 +861,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         widthPhysicalMm = AirPlayPersistence.loadWidthPhysicalMm(this)
         physicalSizeBasis = AirPlayPersistence.loadPhysicalSizeBasis(this)
         rightHandDrive = AirPlayPersistence.loadRightHandDrive(this)
-        safeAreaDrawOutside = AirPlayPersistence.loadSafeAreaDrawOutside(this)
         mainDisplayDisableSafeArea = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
     }
 
@@ -1109,7 +1082,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         if (isNewUsbAttachment(intent, savedInstanceState = null)) {
             CarPlayBackgroundSession.connectionStarted()
             if (wirelessEnabled) {
-                closeSafeAreaEditor()
                 AirPlayPersistence.saveWirelessEnabled(this, false)
                 wirelessEnabled = false
                 wirelessPermissionsReady = true
@@ -1187,12 +1159,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             languagePreferenceAtCreate = languagePreference
             recreate()
             return
-        }
-        if (CarPlayBackgroundSession.safeAreaRequested) {
-            CarPlayBackgroundSession.safeAreaRequested = false
-            mainHandler.removeCallbacks(openSafeAreaWhenSettled)
-            safeAreaWaits = 0
-            mainHandler.postDelayed(openSafeAreaWhenSettled, SAFE_AREA_SETTLE_MILLIS)
         }
         // The settings screen returns here with FLAG_ACTIVITY_REORDER_TO_FRONT, so this screen is
         // resumed, not recreated: refresh what that screen can change before it is used again.
@@ -1452,7 +1418,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             }
         } else WheelZoomKeys.Action.PASS
         if (remappedMedia != WheelZoomKeys.Action.PASS) return true
-        val overlayOpen = safeAreaEditorActive || quickMenu != null
+        val overlayOpen = quickMenu != null
         val knobPrimary = !overlayOpen && AndroidTvInputMode.shouldUseKnobAsPrimaryInput(this)
         val fromController = CarPlayRemoteKeys.fromExternalController(event, AirPlayPersistence.loadExternalController(this))
         val externalController = !overlayOpen && !knobPrimary && fromController
@@ -1984,8 +1950,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 setMargins(0, dp(12), dp(12), 0)
             })
         }
-        safeAreaEditor = buildSafeAreaEditor().apply { visibility = View.GONE }
-        root.addView(safeAreaEditor, FrameLayout.LayoutParams(-1, -1))
         videoView = video
         directVideoOutput = AirPlayPersistence.loadDirectVideoOutput(this)
         observeVideoWindow(video)
@@ -2522,12 +2486,10 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private val overlayPalette: DiPlayPalette get() = DiPlayPalette.of(appNight)
-    private val MENU_BACKGROUND: Int get() = overlayPalette.overlayBackground
     // The side panel card follows the app theme: black when dark, white (for now) when light.
     private val SIDE_PANEL_CARD: Int get() = if (appNight) Color.BLACK else Color.WHITE
     private val SIDE_PANEL_PRIMARY: Int get() = MENU_PRIMARY
     private val MENU_PRIMARY: Int get() = overlayPalette.overlayPrimaryText
-    private val MENU_SECONDARY: Int get() = overlayPalette.overlaySecondaryText
 
     private fun refreshAppAppearance() {
         val nextNight = resolveAppNightNow(darkMode)
@@ -2535,19 +2497,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         appNight = nextNight
         paintWaitingScreen()
         refreshQuickMenu()
-
-        safeAreaCard?.let { card ->
-            safeAreaEditorView?.applyPalette(overlayPalette)
-            card.background = safeAreaCardBackground()
-            (card.getChildAt(0) as? TextView)?.setTextColor(MENU_PRIMARY)
-            (card.getChildAt(1) as? TextView)?.setTextColor(MENU_SECONDARY)
-            (card.getChildAt(2) as? ViewGroup)?.let { buttons ->
-                for (index in 0 until buttons.childCount) {
-                    (buttons.getChildAt(index) as? DiPlayButton)?.style(
-                        if (index == 0) DiPlayButtonKind.PRIMARY else DiPlayButtonKind.SECONDARY, overlayPalette, overlay = true)
-                }
-            }
-        }
         sidePanel?.let { panel ->
             panel.background = sidePanelBackground()
             val contents = sidePanelContents ?: return@let
@@ -2565,63 +2514,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         MfiTarget.USB_CH341 -> getString(R.string.usb_ch341)
         MfiTarget.I2C -> getString(R.string.i2c)
         MfiTarget.REMOTE -> getString(R.string.remote)
-    }
-
-    /** The boundaries lie over the picture itself; the buttons stand in the middle, where no boundary is dragged. */
-    private fun buildSafeAreaEditor(): View {
-        val editor = SafeAreaEditorView(this, overlayPalette).apply { isFocusable = false }
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun add(text: Int, kind: DiPlayButtonKind, onClick: () -> Unit) = DiPlayButton(this).apply {
-            setText(text)
-            style(kind, overlayPalette, overlay = true)
-            setOnClickListener { onClick() }
-            buttons.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
-            })
-        }
-        add(R.string.save_and_reconnect, DiPlayButtonKind.PRIMARY) {
-            safeAreaEditorView?.currentRectForSource()?.let(::saveSafeArea)
-        }
-        add(R.string.safe_area_full_screen, DiPlayButtonKind.SECONDARY) { saveSafeArea(null) }
-        safeAreaCancel = add(R.string.cancel, DiPlayButtonKind.SECONDARY) { closeSafeAreaEditor() }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = safeAreaCardBackground()
-            isClickable = true
-            isFocusable = false
-            setPadding(dp(20), dp(16), dp(20), dp(16))
-            addView(menuText(getString(R.string.safe_area), 22f, MENU_PRIMARY, bold = true))
-            addView(menuText(getString(R.string.safe_area_editor_hint), 15f, MENU_SECONDARY).apply {
-                setPadding(0, dp(6), 0, dp(6))
-            })
-            addView(buttons)
-        }
-        safeAreaEditorView = editor
-        safeAreaCard = card
-        return FrameLayout(this).apply {
-            isClickable = true
-            isFocusable = false
-            addView(editor, FrameLayout.LayoutParams(-1, -1))
-            addView(card, FrameLayout.LayoutParams(dp(SAFE_AREA_CARD_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        }
-    }
-
-    private fun safeAreaCardBackground() = GradientDrawable().apply {
-        setColor(MENU_BACKGROUND)
-        cornerRadius = dp(24).toFloat()
-    }
-
-    private fun menuText(
-        text: String,
-        sizeSp: Float,
-        color: Int,
-        bold: Boolean = false,
-    ): TextView = TextView(this).apply {
-        this.text = text
-        textSize = sizeSp
-        setTextColor(color)
-        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        includeFontPadding = false
     }
 
     private data class CanvasSupport(val supported: Boolean, val reason: String, val details: String)
@@ -2738,14 +2630,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val nativeMasks = blackCornerRadiusDp == CarPlayBlackCornerOverlay.IPHONE_MASK
         val disableSafeArea = mainDisplayDisableSafeArea || nativeMasks
         val display = scaledDisplay.copy(
-            safeArea = if (disableSafeArea) null else AirPlaySafeArea.toInsets(
-                mapping = AirPlayPersistence.loadSafeAreaRect(this, size.width, size.height),
-                activityWidthPixels = size.width,
-                activityHeightPixels = size.height,
-                displayWidthPixels = scaledDisplay.widthPixels,
-                displayHeightPixels = scaledDisplay.heightPixels,
-            ),
-            safeAreaDrawOutside = if (nativeMasks) false else safeAreaDrawOutside,
+            safeAreaDrawOutside = !nativeMasks,
             mainDisplayCornerMasks = if (disableSafeArea) true else null,
             mainDisplayDisableSafeArea = disableSafeArea,
             useIphoneCornerMask = nativeMasks,
@@ -2895,55 +2780,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             referenceMillimeters = widthPhysicalMm,
             basis = physicalSizeBasis,
         )
-
-    /** Opens over CarPlay from DiPlay's settings: the four boundaries are dragged at the size CarPlay is shown at. */
-    private fun openSafeAreaEditor() {
-        val size = currentActivitySize()
-        if (size == null) {
-            appendLog("Safe area editor is unavailable before display layout")
-            return
-        }
-        val editorView = safeAreaEditorView ?: return
-        closeQuickMenu()
-        closePicturePanel()
-        cancelTemporarySystemBars()
-        releaseCarPlayTouches()
-        val initial = AirPlayPersistence.loadSafeAreaRect(this, size.width, size.height)
-            ?: SafeAreaRect(0, 0, size.width, size.height)
-        safeAreaEditSize = size
-        safeAreaEditorActive = true
-        safeAreaEditor?.visibility = View.VISIBLE
-        editorView.setRect(initial, size.width, size.height)
-        // A knob would stop on the whole screen and never reach the buttons.
-        gestureOverlay?.isFocusable = false
-        safeAreaCancel?.requestFocus()
-        appendLog("Safe area editor opened for ${size.width}x${size.height}")
-    }
-
-    private fun closeSafeAreaEditor() {
-        if (!safeAreaEditorActive) return
-        safeAreaEditorActive = false
-        safeAreaEditSize = null
-        safeAreaEditor?.visibility = View.GONE
-        letGestureLayerTakeFocus()
-        appendLog("Safe area editor closed")
-    }
-
-    /** Null goes back to the full screen. The iPhone takes the area only when a session starts. */
-    private fun saveSafeArea(chosen: SafeAreaRect?) {
-        val size = safeAreaEditSize ?: return
-        val rect = chosen?.takeIf { it != SafeAreaRect(0, 0, size.width, size.height) }
-        val before = AirPlayPersistence.loadSafeAreaRect(this, size.width, size.height)
-        closeSafeAreaEditor()
-        if (rect == before) return
-        if (rect != null) AirPlayPersistence.saveSafeAreaRect(this, size.width, size.height, rect)
-        else AirPlayPersistence.clearSafeAreaRect(this, size.width, size.height)
-        appendLog("Safe area for ${size.width}x${size.height}: " +
-            (rect?.let { "${it.width}x${it.height} at (${it.left}, ${it.top})" } ?: "full screen"))
-        startupRetryBudget.manualRetry()
-        startupRetryStopped = false
-        restartCarPlay("Safe area changed; reconnecting")
-    }
 
     private fun refreshDisplaySizeAfterLayout() {
         videoView?.post {
@@ -3514,8 +3350,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private fun applyDisplaySize(size: DisplaySize) {
-        // The boundaries were drawn for the window that is gone.
-        if (safeAreaEditSize != size) closeSafeAreaEditor()
         val display = sessionDisplay
         if (display != null && applyViewArea(size, display)) return
         val layoutChanged = displayLayoutChanged(size)
@@ -3525,7 +3359,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             maybeStartCarPlay()
             return
         }
-        closeSafeAreaEditor()
         val previous = activeDisplaySize
         if (previous != null) appendLog("Window ${previous.width}x${previous.height} -> ${size.width}x${size.height} " +
             windowBarsDiagnostic())
@@ -3972,7 +3805,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
 
     /** [focus]: the button a knob or a remote was on. */
     private fun openQuickMenu(focus: CharSequence?) {
-        if (safeAreaEditorActive || quickMenu != null) return
+        if (quickMenu != null) return
         val root = videoView?.parent as? FrameLayout ?: return
         cancelTemporarySystemBars()
         closePicturePanel()
@@ -4284,7 +4117,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     }
 
     private fun onHostTouch(view: View, event: MotionEvent): Boolean {
-        if (safeAreaEditorActive || quickMenu != null) return true
+        if (quickMenu != null) return true
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -4862,9 +4695,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         const val SETTINGS_SWIPE_HOLD_MILLIS = 80L
         const val SWIPE_DISTANCE_DP = 72
         const val SWIPE_DIRECTION_RATIO = 1.15f
-        const val SAFE_AREA_SETTLE_MILLIS = 800L
-        const val SAFE_AREA_MAX_WAITS = 25
-        const val SAFE_AREA_CARD_WIDTH_DP = 320
         const val HOTSPOT_ACTION_WIDTH_DP = 330
         const val HOTSPOT_WATCHES = 15
         const val HOTSPOT_WATCH_MILLIS = 1_000L
@@ -4915,8 +4745,6 @@ internal fun shrunkByAnotherAppsStatusBar(replaced: CarPlaySessionDisplay, width
 /** Process-local hand-off for keeping the CarPlay session alive while no Activity is visible. */
 internal object CarPlayBackgroundSession {
     @Volatile var active = false
-    /** DiPlay's settings asked for the safe area editor, which opens over CarPlay at its window size. */
-    @Volatile var safeAreaRequested = false
     private var stopAction: (((() -> Unit)) -> Unit)? = null
     private var stopping = false
     private var owner: Any? = null

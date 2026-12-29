@@ -143,6 +143,27 @@ class ClusterContentTest {
         } finally { session.close() }
     }
 
+    @Test fun aMapShownJustBeforeTheRepeatIsNotStopped() {
+        val session = session(CarPlayClusterDisplay.MAP_URL)
+        try {
+            setup(session)
+            val event = eventReady(session)
+            assertTrue(session.setClusterUiShown(false))
+            val lock = AirPlaySession::class.java.getDeclaredField("clusterCommandLock").apply { isAccessible = true }.get(session)!!
+            val frames = Thread { mapFrames(session, 0, 8) }.apply { isDaemon = true }
+            synchronized(lock) {
+                frames.start()
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (frames.state != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.sleep(5)
+                assertEquals("the repeat waits for its turn", Thread.State.BLOCKED, frames.state)
+                assertTrue(session.setClusterUiShown(true))
+            }
+            frames.join(10_000)
+            assertFalse("the frames thread is stuck", frames.isAlive)
+            assertEquals(listOf("stopUI", "showUI", "forceKeyFrame"), commands(event).map { it["type"] })
+        } finally { session.close() }
+    }
+
     @Test fun aRepeatedStopUiThatOutlastsStreamReplacementInvalidatesTheNewRoute() {
         val session = session(CarPlayClusterDisplay.MAP_URL)
         try {

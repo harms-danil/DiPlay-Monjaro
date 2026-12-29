@@ -2844,7 +2844,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 markReconnectNeeded()
             }
             carPlayDockControl(card)
-            safeAreaControls(card)
+            if (AirPlayPersistence.SQUARE_CORNERS_OFFERED) squareCornersControl(card)
             blackCornerControl(card)
             addSystemBarControls(
                 hideTopBar = AirPlayPersistence.loadHideTopBar(this),
@@ -6712,31 +6712,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         card.addView(label(getString(R.string.cluster_safe_area_hint), 14, MUTED))
     }
 
-    /**
-     * CarPlay's safe area. It is drawn for the size CarPlay is shown at, so the editor opens over a running CarPlay.
-     * Square corners and the iPhone's corner mask both ask for a picture without a safe area.
-     */
-    private fun safeAreaControls(card: LinearLayout) {
-        val squareCorners = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
-        val unused = squareCorners ||
-            AirPlayPersistence.loadBlackCornerRadiusDp(this) == CarPlayBlackCornerOverlay.IPHONE_MASK
-        inlineActionRow(card, getString(if (unused) R.string.settings_safe_area_unused else R.string.settings_safe_area_text),
-            MUTED, getString(R.string.settings_safe_area_open), title = getString(R.string.safe_area)) {
-            if (CarPlayBackgroundSession.active) {
-                CarPlayBackgroundSession.safeAreaRequested = true
-                openProjection()
-            } else toast(getString(R.string.settings_safe_area_no_session))
-        }
-        toggle(card, getString(R.string.draw_outside_safe_area), getString(R.string.allow_carplay_ui_outside_the_safe_area),
-            AirPlayPersistence.loadSafeAreaDrawOutside(this)) {
-            AirPlayPersistence.saveSafeAreaDrawOutside(this, it)
-            markReconnectNeeded()
-        }
+    /** Asks the iPhone for a picture without a safe area. */
+    private fun squareCornersControl(card: LinearLayout) {
         toggle(card, getString(R.string.rect_fill_disable_safe_area), getString(R.string.settings_square_corners_short),
-            squareCorners, details = getString(R.string.rect_fill_disable_safe_area_description)) {
+            AirPlayPersistence.loadMainDisplayDisableSafeArea(this),
+            details = getString(R.string.rect_fill_disable_safe_area_description)) {
             AirPlayPersistence.saveMainDisplayDisableSafeArea(this, it)
             markReconnectNeeded()
-            render()
         }
     }
 
@@ -6754,10 +6736,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         }, radii.indexOf(current), nextConnection = false) { index ->
             val before = AirPlayPersistence.loadBlackCornerRadiusDp(this)
             AirPlayPersistence.saveBlackCornerRadiusDp(this, radii[index])
-            if (before == mask || radii[index] == mask) {
-                markReconnectNeeded()
-                render()
-            }
+            if (before == mask || radii[index] == mask) markReconnectNeeded()
         }
         card.addView(detailedNote(getString(R.string.settings_black_corners_short),
             getString(R.string.black_corner_overlay_description), 14).apply { setPadding(0, 0, 0, dp(18)) })
@@ -7333,13 +7312,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
 
     private fun frameRateControl(parent: LinearLayout) {
         val current = AirPlayPersistence.loadFps(this)
-        val rates = (AirPlayDisplaySettings.MIN_FPS..AirPlayDisplaySettings.MAX_FPS step AirPlayDisplaySettings.FPS_STEP).toList()
+        val rates = AirPlayDisplaySettings.FRAME_RATES
         val labels = rates.map {
-            when (it) {
-                30 -> getString(R.string.s_30_fps_lighter_load)
-                60 -> getString(R.string.s_60_fps_smoother_motion)
-                else -> getString(R.string.frame_rate_value, it)
-            }
+            getString(if (it == 30) R.string.s_30_fps_lighter_load else R.string.s_60_fps_smoother_motion)
         }
         // The button shares its row with two others: the explanation after the rate would not fit.
         val shown = rates.map { getString(R.string.frame_rate_value, it) }

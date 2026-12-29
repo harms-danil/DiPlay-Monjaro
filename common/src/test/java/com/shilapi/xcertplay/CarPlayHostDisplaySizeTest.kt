@@ -527,8 +527,8 @@ class CarPlayHostDisplaySizeTest {
         }
     }
 
-    /** A turn moves CarPlay to its other view area without a new session; the boundaries belong to the old window. */
-    @Test fun aViewAreaForTheTurnedScreenClosesTheSafeAreaEditor() {
+    /** A turn moves CarPlay to its other view area without a new session. */
+    @Test fun aTurnedScreenTakesItsViewAreaWithoutReconnecting() {
         val areas = CarPlayViewAreas.build(1920, 1920, listOf(
             CarPlayViewAreas.Screen(1920, 990, portrait = false),
             CarPlayViewAreas.Screen(990, 1920, portrait = true),
@@ -538,12 +538,9 @@ class CarPlayHostDisplaySizeTest {
         org.mockito.Mockito.`when`(controller.showViewArea(1)).thenReturn(true)
         setField("controller", controller)
         setField("sessionDisplay", startSession().copy(viewAreas = areas))
-        setField("safeAreaEditSize", size(1920, 990))
-        setField("safeAreaEditorActive", true)
         applySize(990, 1920)
         assertEquals(1, areas.current)
         assertEquals(0, getField("restartGeneration"))
-        assertFalse(getField("safeAreaEditorActive") as Boolean)
     }
 
     private fun startSession(

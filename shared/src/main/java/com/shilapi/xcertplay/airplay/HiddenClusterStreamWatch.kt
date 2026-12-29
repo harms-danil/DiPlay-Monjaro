@@ -8,7 +8,8 @@ package com.shilapi.xcertplay.airplay
  * has stopped sends a few kbit/s.
  *
  * Each `stopUI` gets time to take effect, longer after every repeat, before the stream is measured over [WINDOW_NS].
- * After [MAX_REPEATS] without a quiet window the iPhone is left alone. Called from the stream's receive thread only.
+ * After [MAX_REPEATS] without a quiet window the iPhone is left alone. Called from the stream's receive
+ * thread; as one stream replaces another both may call for a moment, so the caller checks the token again before sending.
  */
 internal class HiddenClusterStreamWatch {
     data class Repeat(val number: Int, val kbps: Long)

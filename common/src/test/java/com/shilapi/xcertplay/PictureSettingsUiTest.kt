@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.Switch
 import android.widget.TextView
 import com.shilapi.xcertplay.host.R
@@ -20,7 +19,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowToast
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.io.FileOutputStream
@@ -36,37 +34,28 @@ class PictureSettingsUiTest {
     @After fun tearDown() {
         activity?.finish()
         CarPlayBackgroundSession.clear()
-        CarPlayBackgroundSession.safeAreaRequested = false
         PendingReconnect.clear()
     }
 
     @Test fun theSwitchesSaveWhatTheySay() {
         val screen = open(SettingsCategory.DISPLAY)
-        val outside = AirPlayPersistence.loadSafeAreaDrawOutside(context)
-        switch(screen, R.string.draw_outside_safe_area).performClick()
-        assertEquals(!outside, AirPlayPersistence.loadSafeAreaDrawOutside(context))
         val bars = AirPlayPersistence.loadTemporarySystemBars(context)
         switch(screen, R.string.temporary_system_bars).performClick()
         assertEquals(!bars, AirPlayPersistence.loadTemporarySystemBars(context))
         switch(screen, R.string.hevc_software_decoder).performClick()
         assertTrue(AirPlayPersistence.loadHevcSoftwareDecoderEnabled(context))
-        assertTrue(texts(screen).any { it == screen.getString(R.string.settings_safe_area_text) })
-        switch(screen, R.string.rect_fill_disable_safe_area).performClick()
-        assertTrue(AirPlayPersistence.loadMainDisplayDisableSafeArea(context))
-        assertTrue("the safe area says it is not used", texts(screen).any { it == screen.getString(R.string.settings_safe_area_unused) })
+        assertFalse(texts(screen).any { it == screen.getString(R.string.rect_fill_disable_safe_area) })
     }
 
-    @Test fun theSafeAreaNeedsARunningCarPlay() {
+    /** The car's Android 9 has no way to pick a software decoder. */
+    @Test @Config(sdk = [28]) fun android9HasNoSoftwareHevcRow() {
+        AirPlayPersistence.saveHevcEnabled(context, true)
         val screen = open(SettingsCategory.DISPLAY)
-        button(screen, R.string.settings_safe_area_open).performClick()
-        assertFalse(CarPlayBackgroundSession.safeAreaRequested)
-        assertEquals(screen.getString(R.string.settings_safe_area_no_session), ShadowToast.getTextOfLatestToast())
-        CarPlayBackgroundSession.active = true
-        button(screen, R.string.settings_safe_area_open).performClick()
-        assertTrue(CarPlayBackgroundSession.safeAreaRequested)
+        assertTrue(texts(screen).any { it == screen.getString(R.string.efficient_video) })
+        assertFalse(texts(screen).any { it == screen.getString(R.string.hevc_software_decoder) })
     }
 
-    @Test fun theDisplayPage() = draw(open(SettingsCategory.DISPLAY), "settings-display.png")
+    @Test @Config(sdk = [28]) fun theDisplayPage() = draw(open(SettingsCategory.DISPLAY), "settings-display.png")
 
     @Test fun theVehiclePage() {
         val screen = open(SettingsCategory.VEHICLE)
@@ -97,9 +86,6 @@ class PictureSettingsUiTest {
     private fun texts(screen: DiPlayActivity) = views(root(screen)).filterIsInstance<TextView>().map { it.text.toString() }.toList()
     private fun switch(screen: DiPlayActivity, title: Int) = views(root(screen)).filterIsInstance<Switch>()
         .single { it.contentDescription == screen.getString(title) }
-    private fun button(screen: DiPlayActivity, text: Int) = views(root(screen)).filterIsInstance<Button>()
-        .single { it.text == screen.getString(text) }
-
     /** The whole page, taller than the screen: every row is on the picture. */
     private fun draw(screen: DiPlayActivity, name: String) {
         val destination = System.getenv("DIPLAY_SCREENSHOT_DIR") ?: return

@@ -9,10 +9,9 @@ import android.view.View
 import com.shilapi.xcertplay.airplay.AirPlaySafeArea
 import com.shilapi.xcertplay.airplay.SafeAreaRect
 
-/** Full-screen editor for the two horizontal and two vertical safe-area boundaries. */
+/** Editor for the four boundaries of the dashboard map's safe area. */
 internal class SafeAreaEditorView(
     context: Context,
-    palette: DiPlayPalette = DiPlayPalette.DARK,
 ) : View(context) {
     private enum class Edge {
         LEFT,
@@ -21,6 +20,7 @@ internal class SafeAreaEditorView(
         BOTTOM,
     }
 
+    private val palette = DiPlayPalette.DARK
     private val density = resources.displayMetrics.density
     private val touchRadius = 40f * density
     private val dimPaint = Paint().apply { color = Color.argb(118, 0, 0, 0) }
@@ -52,14 +52,6 @@ internal class SafeAreaEditorView(
 
     init {
         isClickable = true
-    }
-
-    fun applyPalette(palette: DiPlayPalette) {
-        linePaint.color = palette.overlayAccent
-        borderPaint.color = palette.overlayPrimaryText
-        borderPaint.alpha = 210
-        textPaint.color = palette.overlayPrimaryText
-        invalidate()
     }
 
     fun setRect(value: SafeAreaRect, sourceWidthPixels: Int, sourceHeightPixels: Int) {
@@ -126,10 +118,13 @@ internal class SafeAreaEditorView(
         canvas.drawLine(0f, bottom.coerceIn(inset, height - inset), width, bottom.coerceIn(inset, height - inset), linePaint)
 
         val source = currentRectForSource() ?: safe
-        drawLabel(canvas, "x=${source.left}", left + 8f * density, top + 20f * density)
-        drawLabel(canvas, "x=${source.right}", right + 8f * density, bottom - 8f * density)
-        drawLabel(canvas, "y=${source.top}", left + 8f * density, top - 8f * density)
-        drawLabel(canvas, "y=${source.bottom}", right - 88f * density, bottom + 20f * density)
+        // Each label sits a quarter along its own line: in the corners two of them were drawn over each other.
+        val alongX = left + (right - left) / 4f
+        val alongY = top + (bottom - top) / 4f
+        drawLabel(canvas, "x=${source.left}", left + 8f * density, alongY)
+        drawLabel(canvas, "x=${source.right}", right + 8f * density, alongY)
+        drawLabel(canvas, "y=${source.top}", alongX, top + 20f * density)
+        drawLabel(canvas, "y=${source.bottom}", alongX, bottom - 8f * density)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

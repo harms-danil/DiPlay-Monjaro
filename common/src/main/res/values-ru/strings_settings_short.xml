@@ -63,16 +63,10 @@
     <string name="settings_wifi_direct_scan_pause_short">Без поиска сетей во время CarPlay, без рывков. Со следующего подключения.</string>
     <string name="settings_wifi_single_channel_short">Точка доступа на канале Wi-Fi машины, чтобы звук не заикался. Нужны root и перезагрузка.</string>
     <string name="settings_other_sound_as_music_short">Поток CarPlay «compatibility» играет как музыка, а не как подсказка. Со следующего звука.</string>
-    <string name="settings_safe_area_text">Отодвигает кнопки CarPlay от краёв экрана. Настраивается поверх CarPlay.</string>
-    <string name="settings_safe_area_unused">Сейчас не используется: её отключают прямые углы или маска iPhone.</string>
-    <string name="settings_safe_area_open">Настроить</string>
-    <string name="settings_safe_area_no_session">Сначала подключите CarPlay</string>
-    <string name="safe_area_full_screen">Весь экран</string>
     <string name="settings_square_corners_short">Если CarPlay оставляет полосу у края. Со следующего подключения.</string>
     <string name="settings_black_corners_short">Закрывает углы изображения CarPlay чёрным.</string>
     <string name="settings_hevc_software_short">Если с HEVC изображение рассыпается. Сильнее нагружает процессор. Со следующего подключения.</string>
     <string name="settings_temporary_system_bars_short">Свайп вверх поверх CarPlay показывает панели автомобиля.</string>
     <string name="settings_physical_size_basis_note">По какой стороне экрана считать размер CarPlay.</string>
-    <string name="safe_area_editor_hint">Перетащите линии у краёв экрана: кнопки CarPlay останутся внутри них.</string>
     <string name="frame_rate_value">%1$d кадров/с</string>
 </resources>

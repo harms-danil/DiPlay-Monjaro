@@ -1,8 +1,6 @@
 package com.shilapi.xcertplay
 
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Handler
@@ -17,8 +15,6 @@ import com.shilapi.xcertplay.orchestration.*
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.After
 import android.os.Looper
 import org.junit.Assert.*
@@ -33,7 +29,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import org.robolectric.android.util.concurrent.PausedExecutorService
 
@@ -117,82 +112,8 @@ class CarPlayHostSettingsTest {
         pressQuick(if (night) R.string.quick_menu_night else R.string.quick_menu_day)
     }
 
-    @Test fun diPlaysSettingsOpenTheSafeAreaOverCarPlay() {
-        attachController()
-        CarPlayBackgroundSession.safeAreaRequested = true
-        invoke("onResume")
-        setField("pendingDisplaySize", field("activeDisplaySize"))
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
-        assertFalse("a size the system bars just changed settles first", field("safeAreaEditorActive") as Boolean)
-        setField("pendingDisplaySize", null)
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
-        assertFalse("CarPlay is only connecting", field("safeAreaEditorActive") as Boolean)
-        CarPlayBackgroundSession.active = true
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900))
-        CarPlayBackgroundSession.active = false
-        assertTrue(field("safeAreaEditorActive") as Boolean)
-        assertFalse(CarPlayBackgroundSession.safeAreaRequested)
-        invoke("closeSafeAreaEditor")
-    }
-
-    @Test fun savingTheSafeAreaReconnectsOnceAndCancellingChangesNothing() {
-        attachController()
-        val area = SafeAreaRect(20, 20, 1800, 900)
-        invoke("openSafeAreaEditor")
-        (field("safeAreaEditorView") as SafeAreaEditorView).setRect(area, 1920, 990)
-        pressSafeArea(R.string.cancel)
-        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
-        assertEquals(0, field("restartGeneration"))
-        invoke("openSafeAreaEditor")
-        (field("safeAreaEditorView") as SafeAreaEditorView).setRect(area, 1920, 990)
-        pressSafeArea(R.string.save_and_reconnect)
-        assertFalse(field("safeAreaEditorActive") as Boolean)
-        assertEquals(area, AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
-        assertEquals(1, field("restartGeneration"))
-    }
-
-    @Test fun theWholeScreenForgetsTheSafeAreaAndAnUnchangedOneDoesNotReconnect() {
-        AirPlayPersistence.saveSafeAreaRect(activity, 1920, 990, SafeAreaRect(20, 20, 1800, 900))
-        attachController()
-        invoke("openSafeAreaEditor")
-        pressSafeArea(R.string.save_and_reconnect)
-        assertEquals(0, field("restartGeneration"))
-        invoke("openSafeAreaEditor")
-        pressSafeArea(R.string.safe_area_full_screen)
-        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
-        assertEquals(1, field("restartGeneration"))
-    }
-
-    @Test fun withoutASafeAreaTheLinesStartAtTheEdgesAndSavingThemKeepsTheWholeScreen() {
-        attachController()
-        invoke("openSafeAreaEditor")
-        assertEquals(SafeAreaRect(0, 0, 1920, 990), (field("safeAreaEditorView") as SafeAreaEditorView).currentRectForSource())
-        pressSafeArea(R.string.save_and_reconnect)
-        assertNull(AirPlayPersistence.loadSafeAreaRect(activity, 1920, 990))
-        assertEquals(0, field("restartGeneration"))
-    }
-
-    @Test fun nothingUnderTheSafeAreaEditorReachesTheIPhoneOrOpensTheQuickMenu() {
-        val controller = mock(CarPlayController::class.java)
-        setField("controller", controller)
-        invoke("openQuickMenu")
-        invoke("openSafeAreaEditor")
-        assertNull("the quick menu makes room for the editor", field("quickMenu"))
-        org.mockito.Mockito.clearInvocations(controller)
-        gesture(3)
-        touch(MotionEvent.ACTION_DOWN, 1, 300f)
-        touch(MotionEvent.ACTION_UP, 1, 300f)
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
-        assertNull(field("quickMenu"))
-        assertTrue(sentTouches(controller).isEmpty())
-    }
-
-    private fun pressSafeArea(text: Int) = views(field("safeAreaEditor") as View).filterIsInstance<Button>()
-        .single { it.text == activity.getString(text) }.performClick()
-
     /** DiPlay's settings save while this screen lives, and a reconnect does not build it anew. */
     @Test fun aNewSessionAsksForWhatTheSettingsSavedMeanwhile() {
-        AirPlayPersistence.saveSafeAreaDrawOutside(activity, false)
         AirPlayPersistence.saveMainDisplayDisableSafeArea(activity, true)
         AirPlayPersistence.saveHevcEnabled(activity, false)
         AirPlayPersistence.savePhysicalSizeBasis(activity, com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis.HEIGHT)
@@ -201,8 +122,7 @@ class CarPlayHostSettingsTest {
         runCatching {
             activity.javaClass.getDeclaredMethod("startCarPlay", size.javaClass).apply { isAccessible = true }.invoke(activity, size)
         }
-        assertEquals(false, field("safeAreaDrawOutside"))
-        assertEquals(true, field("mainDisplayDisableSafeArea"))
+        assertEquals("square corners are hidden: a saved choice is ignored", false, field("mainDisplayDisableSafeArea"))
         assertEquals(false, field("hevcEnabled"))
         assertEquals(com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis.HEIGHT, field("physicalSizeBasis"))
     }
@@ -231,39 +151,6 @@ class CarPlayHostSettingsTest {
         invoke("onResume")
         assertEquals(36, mask.radiusDp)
         assertEquals(0, field("restartGeneration"))
-    }
-
-    @Test @Config(qualifiers = "ru-w1760dp-h720dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun safeAreaEditorInTheCarScreenshot() = checkSafeAreaEditor("safe-area-car-ru.png", 1760, 720, 1f)
-
-    @Test @Config(qualifiers = "ru-w400dp-h800dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun safeAreaEditorOnANarrowScreenScreenshot() = checkSafeAreaEditor("safe-area-narrow-ru.png", 400, 800, 1.5f)
-
-    /** The buttons stand clear of every edge, where the boundaries are taken, and show their whole text. */
-    private fun checkSafeAreaEditor(name: String, width: Int, height: Int, fontScale: Float) {
-        org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
-        AirPlayPersistence.saveSafeAreaRect(activity, 1920, 990, SafeAreaRect(120, 40, 1860, 950))
-        invoke("openSafeAreaEditor")
-        val root = field("safeAreaEditor") as ViewGroup
-        repeat(2) {
-            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-            root.layout(0, 0, width, height)
-        }
-        val card = field("safeAreaCard") as View
-        assertTrue(card.left >= 40 && card.top >= 40 && card.right <= width - 40 && card.bottom <= height - 40)
-        assertTrue(views(card).filterIsInstance<TextView>().all { text ->
-            text.layout.lineCount * text.lineHeight <= text.height && (0 until text.layout.lineCount).all { text.layout.getEllipsisCount(it) == 0 }
-        })
-        val destination = System.getenv("DIPLAY_SCREENSHOT_DIR") ?: return
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(0xFF35506B.toInt())
-        root.draw(canvas)
-        val file = File(destination, name)
-        check(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
     }
 
     @Test fun theOpenQuickMenuFollowsTheEndOfTheSession() {
@@ -621,19 +508,16 @@ class CarPlayHostSettingsTest {
         assertFalse(activity.isFinishing)
     }
 
-    @Test fun usbAttachmentClosesTheSafeAreaEditorAndRestartsInPlace() {
+    @Test fun usbAttachmentRestartsInPlace() {
         org.robolectric.shadows.ShadowVpnService.setPrepareResult(null)
         attachController()
         AirPlayPersistence.saveWirelessEnabled(activity, true)
         invoke("loadPersistedSettings")
-        invoke("openSafeAreaEditor")
-        assertTrue(field("safeAreaEditorActive") as Boolean)
         val device = mock(UsbDevice::class.java)
         `when`(device.vendorId).thenReturn(0x05ac)
         val intent = Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED).putExtra(UsbManager.EXTRA_DEVICE, device)
         activity.javaClass.getDeclaredMethod("onNewIntent", Intent::class.java).apply { isAccessible = true }
             .invoke(activity, intent)
-        assertFalse(field("safeAreaEditorActive") as Boolean)
         assertFalse(field("wirelessEnabled") as Boolean)
         assertTrue(field("vpnReady") as Boolean)
         assertNull(field("controller"))

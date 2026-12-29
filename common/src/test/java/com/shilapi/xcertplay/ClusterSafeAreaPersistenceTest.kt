@@ -11,17 +11,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class ClusterSafeAreaPersistenceTest {
-    @Test fun clusterBoxDoesNotOverwriteTheMainMappingAtTheSameSize() {
+    @Test fun theClusterBoxIsSavedAndCleared() {
         val context = RuntimeEnvironment.getApplication()
-        val main = SafeAreaRect(20, 30, 1900, 700)
+        assertNull(AirPlayPersistence.loadClusterSafeAreaRect(context))
         val cluster = SafeAreaRect(300, 100, 1500, 620)
-        AirPlayPersistence.saveSafeAreaRect(context, 1920, 720, main)
         AirPlayPersistence.saveClusterSafeAreaRect(context, cluster)
-        assertEquals(main, AirPlayPersistence.loadSafeAreaRect(context, 1920, 720))
         assertEquals(cluster, AirPlayPersistence.loadClusterSafeAreaRect(context))
         AirPlayPersistence.clearClusterSafeAreaRect(context)
         assertNull(AirPlayPersistence.loadClusterSafeAreaRect(context))
-        assertEquals(main, AirPlayPersistence.loadSafeAreaRect(context, 1920, 720))
     }
 
     @Test fun mapIsTheDefaultWithoutTheGeelyClusterButSavedChoicesRemain() {

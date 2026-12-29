@@ -60,7 +60,6 @@
     <string name="a_previous_wi_fi_direct_connection_is_still_running_reset">A previous Wi-Fi Direct connection is still running. Reset it to connect.</string>
     <string name="about">About</string>
     <string name="about_diplay">About DiPlay</string>
-    <string name="allow_carplay_ui_outside_the_safe_area">Allow CarPlay UI outside the safe area</string>
     <string name="allow_nearby_devices_and_on_older_android_versions_locatio">Allow Nearby devices and, on older Android versions, Location before resetting CarPlay Wi-Fi.</string>
     <string name="allow_nearby_devices_for_diplay_in_the_head_unit_s_app_per">Allow Nearby devices for DiPlay in the head unit’s app permissions.</string>
     <string name="allow_nearby_devices_so_diplay_can_connect_to_your_paired">Allow Nearby devices so DiPlay can connect to your paired iPhone.</string>
@@ -152,9 +151,8 @@
     <string name="display_and_performance">Display and performance</string>
     <string name="done">Done</string>
     <string name="drag_to_move_pinch_to_zoom">Drag to move, pinch to zoom</string>
-    <string name="draw_outside_safe_area">Draw outside safe area</string>
-    <string name="rect_fill_disable_safe_area">Square corners, no safe area</string>
-    <string name="rect_fill_disable_safe_area_description">Asks the iPhone for a full-screen picture with square corners. Try it when CarPlay leaves a strip at an edge or shows the wallpaper color in its rounded corners. The safe area is not used while this is on. Applies at the next CarPlay connection.</string>
+    <string name="rect_fill_disable_safe_area">Square corners</string>
+    <string name="rect_fill_disable_safe_area_description">Asks the iPhone for a full-screen picture with square corners. Try it when CarPlay leaves a strip at an edge or shows the wallpaper color in its rounded corners. Applies at the next CarPlay connection.</string>
     <string name="efficient_video">Efficient video (HEVC)</string>
     <string name="enable_the_car_s_bluetooth_and_pair_your_iphone_first">Enable the car’s Bluetooth and pair your iPhone first.</string>
     <string name="finish_setup_save_your_hotspot_details_to_use_this_mode">Finish setup · Save your hotspot details to use this mode.</string>
@@ -256,10 +254,8 @@
     <string name="s_60_fps_smoother_motion">60 fps · smoother motion</string>
     <string name="s_60_lightest_load" formatted="false">60% · lightest load</string>
     <string name="s_80_lighter_load" formatted="false">80% · lighter load</string>
-    <string name="safe_area">Safe area</string>
     <string name="save">Save</string>
     <string name="save_1_1">Save 1:1</string>
-    <string name="save_and_reconnect">Save and reconnect</string>
     <string name="save_details">Save details</string>
     <string name="save_diagnostic_report">Save diagnostic report</string>
     <string name="save_hotspot_details_and_use_this_mode">Save hotspot details and use this mode</string>
@@ -745,7 +741,7 @@
     <string name="wheel_key_role_media_play_pause">Play/pause</string>
     <string name="wheel_media_navigation_reserved">TV remote navigation, Home, volume, voice-assistant and media buttons keep their original functions. Choose a spare key.</string>
     <string name="black_corner_overlay">Black rounded corners</string>
-    <string name="black_corner_overlay_description">Covers the corners of the CarPlay picture in black. A radius shows as soon as you return to CarPlay. The iPhone mask (experimental) needs a new connection, turns the safe area off and falls back to 24 dp if no valid mask arrives.</string>
+    <string name="black_corner_overlay_description">Covers the corners of the CarPlay picture in black. A radius shows as soon as you return to CarPlay. The iPhone mask (experimental) needs a new connection and falls back to 24 dp if no valid mask arrives.</string>
     <string name="black_corner_overlay_off">Off</string>
     <string name="black_corner_overlay_value">%1$d dp</string>
     <string name="iphone_corner_mask_mode">iPhone mask (experimental)</string>

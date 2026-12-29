@@ -19,18 +19,28 @@ import org.robolectric.shadows.ShadowAlertDialog
 class FrameRateSettingTest {
     private val activity = Robolectric.buildActivity(DiPlayActivity::class.java).get()
 
-    @Test fun everyStepCanBeChosenAndTheRowShowsTheOneInUse() {
+    @Test fun thirtyAndSixtyCanBeChosenAndTheRowShowsTheOneInUse() {
         val title = activity.getString(R.string.frame_rate)
         val lightest = activity.getString(R.string.s_30_fps_lighter_load)
-        AirPlayPersistence.saveFps(activity, 45)
+        AirPlayPersistence.saveFps(activity, 60)
         val row = row()
-        assertEquals("$title · 45 fps", row.text.toString())
-        assertEquals(listOf(lightest, "35 fps", "40 fps", "45 fps", "50 fps", "55 fps",
-            activity.getString(R.string.s_60_fps_smoother_motion)), choose(row, 0))
+        assertEquals("$title · 60 fps", row.text.toString())
+        assertEquals(listOf(lightest, activity.getString(R.string.s_60_fps_smoother_motion)), choose(row, 0))
         assertEquals(30, AirPlayPersistence.loadFps(activity))
         assertEquals("the row has no room for the explanation", "$title · 30 fps", row.text.toString())
-        choose(row, 4)
-        assertEquals(50, AirPlayPersistence.loadFps(activity))
+        choose(row, 1)
+        assertEquals(60, AirPlayPersistence.loadFps(activity))
+    }
+
+    /** Builds up to 1.13.0 also offered the steps between. */
+    @Test fun aRateNoLongerOfferedBecomesSixty() {
+        val prefs = activity.getSharedPreferences("xcertplay_airplay", android.content.Context.MODE_PRIVATE)
+        for ((saved, used) in listOf(30 to 30, 35 to 60, 45 to 60, 55 to 60, 60 to 60)) {
+            prefs.edit().putInt("display_fps", saved).commit()
+            assertEquals("saved $saved", used, AirPlayPersistence.loadFps(activity))
+        }
+        prefs.edit().putInt("display_fps", 45).commit()
+        assertEquals("${activity.getString(R.string.frame_rate)} · 60 fps", row().text.toString())
     }
 
     private fun row(): Button {

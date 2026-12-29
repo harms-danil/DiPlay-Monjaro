@@ -39,7 +39,7 @@ object SettingsBackupCodec {
         "settings_gesture_fingers", "display_width_physical_mm",
         "display_physical_size_basis", "right_hand_drive", "hide_top_bar", "hide_bottom_bar",
         "temporary_system_bars",
-        "safe_area_draw_outside", "main_display_disable_safe_area",
+        "main_display_disable_safe_area",
         "black_corner_radius_dp",
         "adapt_pip_resolution", "auto_start_on_boot", "bt_suspend_during_carplay",
         "launcher_bubble", "launcher_bubble_size",
@@ -58,8 +58,6 @@ object SettingsBackupCodec {
 
     /** Families of layout settings with many keys and nothing sensitive in them. */
     private val AIRPLAY_PREFIXES = listOf("cluster_", "carplay_night_")
-    /** The safe area drawn for one window size, `safe_area_<width>x<height>`: an encoded rectangle. */
-    private val AIRPLAY_PREFIX_TYPES = mapOf("safe_area_" to KeyType.STRING)
     private val DIPLAY_KEYS = setOf(
         "auto_connect",
         "connect_on_phone_bluetooth",
@@ -83,8 +81,8 @@ object SettingsBackupCodec {
         .associateWith { KeyType.INT }
     private val FILES = mapOf(
         // The music card left in 1.5.0 with no switch to turn it off: an old backup must not bring it back.
-        "xcertplay_airplay" to Policy.Allow(AIRPLAY_KEYS + AIRPLAY_TYPES.keys, AIRPLAY_PREFIXES + AIRPLAY_PREFIX_TYPES.keys,
-            types = AIRPLAY_TYPES, excludedPrefixes = listOf("cluster_music_"), prefixTypes = AIRPLAY_PREFIX_TYPES),
+        "xcertplay_airplay" to Policy.Allow(AIRPLAY_KEYS + AIRPLAY_TYPES.keys, AIRPLAY_PREFIXES,
+            types = AIRPLAY_TYPES, excludedPrefixes = listOf("cluster_music_")),
         "diplay" to Policy.Allow(DIPLAY_KEYS + DIPLAY_TYPES.keys, types = DIPLAY_TYPES),
         // These readers call getInt and getBoolean, which throw on any other stored type. A key that is not stored yet
         // has no type to compare with, so the type is declared here.

@@ -12,10 +12,9 @@ data class AirPlayPhysicalSizeMm(
 
 /** User-adjustable display values with the same stepped ranges used by the settings UI. */
 object AirPlayDisplaySettings {
-    const val MIN_FPS = 30
-    const val MAX_FPS = 60
-    const val FPS_STEP = 5
-    const val DEFAULT_FPS = MAX_FPS
+    /** The rates to choose from: a rate between them does not divide a 60 Hz screen evenly. */
+    val FRAME_RATES = listOf(30, 60)
+    const val DEFAULT_FPS = 60
 
     const val MIN_WIDTH_PHYSICAL_MM = 100
     const val MAX_WIDTH_PHYSICAL_MM = 400
@@ -27,8 +26,8 @@ object AirPlayDisplaySettings {
     const val MIN_REPORTED_PHYSICAL_MM = 1
     const val MAX_REPORTED_PHYSICAL_MM = 2_000
 
-    fun sanitizeFps(value: Int): Int =
-        snapToStep(value, MIN_FPS, MAX_FPS, FPS_STEP)
+    /** A rate saved by a build up to 1.13.0 that is no longer offered (35 to 55) becomes 60. */
+    fun sanitizeFps(value: Int): Int = FRAME_RATES.firstOrNull { value <= it } ?: FRAME_RATES.last()
 
     fun sanitizeWidthPhysicalMm(value: Int): Int =
         snapToStep(
@@ -79,9 +78,6 @@ object AirPlayDisplaySettings {
             heightMm = sanitizeReportedPhysicalMm(Math.round(heightMm).toInt()),
         )
     }
-
-    fun fpsProgress(value: Int): Int =
-        (sanitizeFps(value) - MIN_FPS) / FPS_STEP
 
     fun widthPhysicalMmProgress(value: Int): Int =
         (sanitizeWidthPhysicalMm(value) - MIN_WIDTH_PHYSICAL_MM) / WIDTH_PHYSICAL_MM_STEP

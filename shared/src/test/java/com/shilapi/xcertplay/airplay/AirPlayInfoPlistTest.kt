@@ -107,7 +107,7 @@ class AirPlayInfoPlistTest {
         assertEquals(true, info["rightHandDrive"])
         assertEquals("Example", info["manufacturer"])
         assertEquals("HeadUnit", info["model"])
-        assertEquals(35, display["maxFPS"])
+        assertEquals("a rate no longer offered", 60, display["maxFPS"])
         assertEquals(125, display["widthPhysical"])
         assertEquals(70, display["heightPhysical"])
     }

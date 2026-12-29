@@ -329,7 +329,9 @@ class SettingsBackupCodecTest {
         prefs("diplay_navigation_wheel").edit().putBoolean("enabled", true).putBoolean("authorized", true).commit()
         val settings = JSONObject(SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8)).getJSONObject("settings")
         assertFalse(settings.getJSONObject("xcertplay_airplay").getBoolean("car_phone_calls_only"))
-        assertEquals("1,2,3,4", settings.getJSONObject("xcertplay_airplay").getString("safe_area_1760x656"))
+        // Retired in 1.13.1.
+        assertFalse(settings.getJSONObject("xcertplay_airplay").has("safe_area_1760x656"))
+        assertFalse(settings.getJSONObject("xcertplay_airplay").has("safe_area_draw_outside"))
         assertEquals(125, settings.getJSONObject("diplay").getInt("interface_size"))
         assertEquals("1|2|x", settings.getJSONObject("diplay_wheel_map_zoom").getString("key_ZOOM_IN"))
         assertTrue(settings.getJSONObject("diplay_car_hotspot").getBoolean("rejoin_wifi"))
@@ -340,21 +342,22 @@ class SettingsBackupCodecTest {
         listOf("xcertplay_airplay", "diplay", "diplay_wheel_map_zoom", "diplay_side_panel")
             .forEach { prefs(it).edit().clear().commit() }
         SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {
-            "xcertplay_airplay": {"car_phone_calls_only": "no", "oem_label": 5, "safe_area_1760x656": 7, "safe_area_draw_outside": true},
+            "xcertplay_airplay": {"car_phone_calls_only": "no", "oem_label": 5, "safe_area_1760x656": "1,2,3,4", "safe_area_draw_outside": true},
             "diplay": {"interface_size": 150, "app_language": true, "picture_controls": true},
-            "diplay_wheel_map_zoom": {"joystick": true, "siri_trigger_delay": "x", "key_ZOOM_IN": "1|2|x", "attempt": 3},
+            "diplay_wheel_map_zoom": {"joystick": true, "siri_trigger_delay": "x", "key_ZOOM_IN": "1|2|x", "key_ZOOM_OUT": 7, "attempt": 3},
             "diplay_screen_gestures": {"enabled": true, "slot.two_down": "home"},
             "diplay_side_panel": {"carplay_sixths": 2.0}}}""".toByteArray())
         assertFalse(prefs("xcertplay_airplay").contains("car_phone_calls_only"))
         assertFalse(prefs("xcertplay_airplay").contains("oem_label"))
         assertFalse(prefs("xcertplay_airplay").contains("safe_area_1760x656"))
-        assertTrue(prefs("xcertplay_airplay").getBoolean("safe_area_draw_outside", false))
+        assertFalse(prefs("xcertplay_airplay").contains("safe_area_draw_outside"))
         assertEquals(150, prefs("diplay").getInt("interface_size", 0))
         assertFalse(prefs("diplay").contains("app_language"))
         assertFalse(prefs("diplay").contains("picture_controls"))
         assertTrue(prefs("diplay_wheel_map_zoom").getBoolean("joystick", false))
         assertFalse(prefs("diplay_wheel_map_zoom").contains("siri_trigger_delay"))
         assertEquals("1|2|x", prefs("diplay_wheel_map_zoom").getString("key_ZOOM_IN", null))
+        assertFalse(prefs("diplay_wheel_map_zoom").contains("key_ZOOM_OUT"))
         assertFalse(prefs("diplay_wheel_map_zoom").contains("attempt"))
         // The gestures experiment left in 1.13.0: an old backup must not bring it back.
         assertTrue(prefs("diplay_screen_gestures").all.isEmpty())
