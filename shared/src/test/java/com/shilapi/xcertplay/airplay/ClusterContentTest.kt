@@ -62,7 +62,7 @@ class ClusterContentTest {
         } finally { session.close() }
     }
 
-    private class EventSocket(private val onWrite: (() -> Unit)? = null) : Socket() {
+    private class EventSocket(private val onWriteNumber: Int = 1, private val onWrite: (() -> Unit)? = null) : Socket() {
         val bytes = ByteArrayOutputStream()
         var writes = 0
         override fun getOutputStream(): OutputStream = object : OutputStream() {
@@ -70,7 +70,7 @@ class ClusterContentTest {
             override fun write(data: ByteArray, offset: Int, length: Int) {
                 bytes.write(data, offset, length)
                 writes++
-                if (writes == 1) onWrite?.invoke()
+                if (writes == onWriteNumber) onWrite?.invoke()
             }
         }
     }
@@ -119,6 +119,42 @@ class ClusterContentTest {
             assertTrue(session.setClusterUiShown(true))
             assertEquals(CarPlayClusterDisplay.Content.TURN_CARD.url, session.clusterUrl())
             assertEquals(listOf("stopUI", "showUI", "forceKeyFrame"), commands(event).map { it["type"] })
+        } finally { session.close() }
+    }
+
+    private fun mapFrames(session: AirPlaySession, fromSecond: Int, seconds: Int) = repeat(seconds * 25) {
+        session.noteClusterFrame(80_000, (fromSecond * 25L + it) * 40_000_000L)
+    }
+
+    @Test fun aHiddenMapThatGoesOnStreamingIsStoppedAgain() {
+        val session = session(CarPlayClusterDisplay.MAP_URL)
+        try {
+            setup(session)
+            val event = eventReady(session)
+            mapFrames(session, 0, 20) // Shown: its frames are wanted.
+            assertEquals(0, event.writes)
+            assertTrue(session.setClusterUiShown(false))
+            mapFrames(session, 20, 8)
+            assertEquals(listOf("stopUI", "stopUI"), commands(event).map { it["type"] })
+            assertEquals(mapOf("uuid" to AirPlayInfoPlist.ALT_UUID), commands(event).last()["params"])
+            assertTrue(session.setClusterUiShown(true))
+            mapFrames(session, 28, 60)
+            assertEquals(listOf("stopUI", "stopUI", "showUI", "forceKeyFrame"), commands(event).map { it["type"] })
+        } finally { session.close() }
+    }
+
+    @Test fun aRepeatedStopUiThatOutlastsStreamReplacementInvalidatesTheNewRoute() {
+        val session = session(CarPlayClusterDisplay.MAP_URL)
+        try {
+            setup(session)
+            val event = eventReady(session, EventSocket(onWriteNumber = 2) { setup(session) })
+            assertTrue(session.setClusterUiShown(false))
+            mapFrames(session, 0, 8) // The repeat is on its way while the iPhone sets up a new cluster stream.
+            assertEquals(2, session.clusterStream)
+            assertNull(session.clusterUrl())
+            assertTrue(session.setClusterUiShown(true))
+            assertEquals(CarPlayClusterDisplay.MAP_URL, session.clusterUrl())
+            assertEquals(listOf("stopUI", "stopUI", "showUI", "forceKeyFrame"), commands(event).map { it["type"] })
         } finally { session.close() }
     }
 

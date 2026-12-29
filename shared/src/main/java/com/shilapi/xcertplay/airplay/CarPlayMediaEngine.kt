@@ -49,13 +49,18 @@ interface MediaSink {
  * be delivering when its successor starts. The check runs before each delivery, so a callback already
  * past it can still hand over one item; the successor's configuration and keyframe follow it. The iPhone
  * connects after SETUP returns the port, which is after the stream is registered as current.
+ * [noteFrame] hears the size of each delivered frame.
  */
-internal fun currentScreenListener(type: Int, sink: MediaSink, isCurrent: () -> Boolean) = object : ScreenStream.Listener {
+internal fun currentScreenListener(
+    type: Int, sink: MediaSink, noteFrame: (Int) -> Unit = {}, isCurrent: () -> Boolean,
+) = object : ScreenStream.Listener {
     override fun onCodec(codec: VideoCodec) { if (isCurrent()) sink.onVideoCodec(type, codec) }
     override fun onConfig(codecData: ByteArray) { if (isCurrent()) sink.onVideoConfig(type, codecData) }
     override fun onFrame(naluBytes: ByteArray) { if (isCurrent()) sink.onVideoFrame(type, naluBytes) }
     override fun onFrame(naluBytes: ByteArray, senderNanos: Long, arrivalNanos: Long) {
-        if (isCurrent()) sink.onVideoFrame(type, naluBytes, senderNanos, arrivalNanos)
+        if (!isCurrent()) return
+        sink.onVideoFrame(type, naluBytes, senderNanos, arrivalNanos)
+        noteFrame(naluBytes.size)
     }
 }
 
@@ -159,8 +164,10 @@ class CarPlayMediaEngine(
                 session.logDebug("Video recovery: requested keyframe sent=$sent")
             }
         }
+        // How much the cluster stream sends tells whether a hidden map has really stopped.
+        val noteFrame: (Int) -> Unit = if (type == STREAM_TYPE_ALT_SCREEN) { bytes -> session.noteClusterFrame(bytes) } else { _ -> }
         val port = screen.listen(
-            object : ScreenStream.Listener by currentScreenListener(type, sink, isCurrent = { streams[streamKey] === screen }) {
+            object : ScreenStream.Listener by currentScreenListener(type, sink, noteFrame, { streams[streamKey] === screen }) {
                 override fun onClosed(cause: Throwable?) {
                     Log.w(
                         TAG,

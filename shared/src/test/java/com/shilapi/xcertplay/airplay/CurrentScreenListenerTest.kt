@@ -59,6 +59,17 @@ class CurrentScreenListenerTest {
     )
 
     @Test
+    fun onlyACurrentStreamsFramesAreCounted() {
+        val current = AtomicBoolean(true)
+        val sizes = mutableListOf<Int>()
+        val listener = currentScreenListener(111, RecordingSink(), { sizes += it }) { current.get() }
+        listener.onFrame(timedFrame, 1L, 2L)
+        current.set(false)
+        listener.onFrame(timedFrame, 3L, 4L)
+        assertEquals(listOf(timedFrame.size), sizes)
+    }
+
+    @Test
     fun currentStreamDeliversEveryCallbackWithItsTypeAndTimes() {
         val sink = RecordingSink()
         val current = AtomicBoolean(true)
