@@ -40,8 +40,8 @@ internal class MicrophoneCaptureStats(
 
     /**
      * The source the recorder is built with: a call in the car's phone state records from VOICE_RECOGNITION,
-     * not the VOICE_COMMUNICATION its audio type suggests (#987). Call before the capture thread starts;
-     * [metadata] is not volatile.
+     * not the VOICE_COMMUNICATION its audio type suggests (#987). Call before the capture thread starts, or
+     * on it: [metadata] is not volatile.
      */
     fun useSource(source: Int) { metadata = "type=$type source=${sourceName(source)} $format" }
 
@@ -87,6 +87,17 @@ internal class MicrophoneCaptureStats(
     fun restarted(attempt: Int, reason: String, routeType: Int?) {
         emit("Microphone: recording restarted $metadata attempt=$attempt reason=$reason " +
             "routedDeviceType=${routeType ?: "unknown"}")
+    }
+
+    /** Siri's recorder was silent and one for another source took its place; [others] says what else records. */
+    fun switched(attempt: Int, previous: Int, recording: Boolean, others: String) {
+        emit("Microphone: source switched $metadata attempt=$attempt previous=${sourceName(previous)} " +
+            "recording=$recording$others")
+    }
+
+    /** The first sound of a Siri stream, and how many source switches it took. */
+    fun heard(switches: Int, afterMillis: Long) {
+        emit("Microphone: first sound $metadata switches=$switches afterMs=$afterMillis")
     }
 
     fun failure(stage: MicrophoneFailureStage, error: Throwable? = null, code: Int? = null) {

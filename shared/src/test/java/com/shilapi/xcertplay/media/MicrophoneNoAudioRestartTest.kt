@@ -82,7 +82,7 @@ class MicrophoneNoAudioRestartTest {
     }
 
     private fun config() = MicrophoneConfig(
-        audioType = "speechrecognition",
+        audioType = "default",
         sampleRate = 16_000,
         channels = 1,
         payloadType = 100,

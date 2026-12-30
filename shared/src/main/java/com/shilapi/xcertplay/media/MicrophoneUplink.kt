@@ -45,6 +45,8 @@ internal class MicrophoneUplink(
         )
     },
     private val noAudioRestartMillis: Long = NO_AUDIO_RESTART_MILLIS,
+    /** How long Siri's recorder may return no audio before the other source is tried; zeros get longer. */
+    private val speechSwitchMillis: Long = SPEECH_SWITCH_MILLIS,
     /** Read for a report window that recorded no sound; see [silenceDetail]. */
     private val audioManager: AudioManager? = null,
 ) : Closeable {
@@ -160,7 +162,12 @@ internal class MicrophoneUplink(
             }
             nextRecorder.startRecording()
             stats.started(routeType(nextRecorder))
-            thread = Thread({ capture(nextRecorder, nextSocket) }, "carplay-mic").apply {
+            val speech = if (config.audioType == "speechrecognition") {
+                SpeechSources(nextRecorder.audioSource) { createRecorder(it, channelMask, bufferSize) }
+            } else {
+                null
+            }
+            thread = Thread({ capture(nextRecorder, nextSocket, speech) }, "carplay-mic").apply {
                 isDaemon = true
                 start()
             }
@@ -291,14 +298,28 @@ internal class MicrophoneUplink(
         }
     }
 
-    private fun capture(recorder: AudioRecord, socket: DatagramSocket) {
+    /**
+     * Siri's recorder until its first sound. A Monjaro KX11 refuses to start it while another app records:
+     * the recorder stays stopped and every read returns 0 bytes. The same source records in calls, so neither
+     * source is known to be the wrong one: they take turns until one is heard or the attempts run out.
+     */
+    private class SpeechSources(var source: Int, val build: (Int) -> AudioRecord?) {
+        var attempts = 0
+        var heard = false
+        val startNs = System.nanoTime()
+        val searching get() = !heard && attempts < MAX_SPEECH_SWITCHES
+        // Only this source is known to start and then record nothing but zeros (a Geely FX11).
+        val searchingInZeros get() = searching && source == MediaRecorder.AudioSource.VOICE_RECOGNITION
+    }
+
+    private fun capture(first: AudioRecord, socket: DatagramSocket, speech: SpeechSources?) {
+        var recorder = first
         runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO) }
         val frame = ByteArray(config.frameBytes)
         val readBuffer = ByteArray(maxOf(frame.size, MIN_READ_BYTES))
         val counters = MicrophoneCounters()
         val routeInfo = { routeType(recorder) }
-        val ownSession = recorder.audioSessionId
-        val silence = audioManager?.let { manager -> { silenceDetail(manager, ownSession) } }
+        val silence = audioManager?.let { manager -> { silenceDetail(manager, recorder.audioSessionId) } }
         var canceller = echoCanceller
         val clock = canceller?.let { CaptureClock(config.sampleRate) }
         val reference = canceller?.let { ShortArray(it.frameSamples) }
@@ -306,7 +327,15 @@ internal class MicrophoneUplink(
         var readRestarts = 0
         var noAudioRestarts = 0
         var lastAudioNs = System.nanoTime()
+        var lastBytesNs = lastAudioNs // Siri only: zeros count here, but not as audio.
         try {
+            // A refused start throws nothing and only shows in the state, so do not wait for silence.
+            if (speech != null && running.get() && recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                stats.failure(MicrophoneFailureStage.RECORDING, code = recorder.recordingState)
+                recorder = switchSpeechSource(recorder, speech, silence) ?: return
+                lastAudioNs = System.nanoTime()
+                lastBytesNs = lastAudioNs
+            }
             while (running.get()) {
                 stats.reading()
                 val count = recorder.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
@@ -327,6 +356,14 @@ internal class MicrophoneUplink(
                         stats.restarted(readRestarts, "read-error", routeType(recorder))
                         continue
                     }
+                    if (speech != null && speech.searching) {
+                        pauseWhileRunning(speechSwitchMillis)
+                        recorder = switchSpeechSource(recorder, speech, silence) ?: return
+                        readRestarts = 0
+                        lastAudioNs = System.nanoTime()
+                        lastBytesNs = lastAudioNs
+                        continue
+                    }
                     return
                 }
                 if (count == 0) {
@@ -335,7 +372,16 @@ internal class MicrophoneUplink(
                     // as long as it runs: a Leapmotor T03 (Android 7.1) did this for minutes of Siri and
                     // call capture (#566). Restart it, and pause between empty reads instead of spinning.
                     val now = System.nanoTime()
-                    if (running.get() && noAudioRestarts < MAX_NO_AUDIO_RESTARTS &&
+                    if (speech != null && !speech.heard) {
+                        if (running.get() && speech.searching && now - lastBytesNs >= speechSwitchMillis * 1_000_000L) {
+                            recorder = switchSpeechSource(recorder, speech, silence) ?: return
+                            readRestarts = 0
+                            lastAudioNs = System.nanoTime()
+                            lastBytesNs = lastAudioNs
+                        } else {
+                            Thread.sleep(EMPTY_READ_PAUSE_MILLIS)
+                        }
+                    } else if (running.get() && noAudioRestarts < MAX_NO_AUDIO_RESTARTS &&
                         now - lastAudioNs >= noAudioRestartMillis * 1_000_000L
                     ) {
                         noAudioRestarts++
@@ -350,7 +396,24 @@ internal class MicrophoneUplink(
                     }
                     continue
                 }
-                lastAudioNs = System.nanoTime()
+                lastBytesNs = System.nanoTime()
+                if (speech != null && !speech.heard) {
+                    if ((0 until count).any { readBuffer[it] != 0.toByte() }) {
+                        speech.heard = true
+                        stats.heard(speech.attempts, (System.nanoTime() - speech.startNs) / 1_000_000)
+                    } else if (speech.searchingInZeros &&
+                        System.nanoTime() - lastAudioNs >= speechSwitchMillis * SPEECH_ZERO_FACTOR * 1_000_000L
+                    ) {
+                        // A good microphone may also give zeros until someone speaks, so this waits longer.
+                        recorder = switchSpeechSource(recorder, speech, silence) ?: return
+                        readRestarts = 0
+                        lastAudioNs = System.nanoTime()
+                        lastBytesNs = lastAudioNs
+                        filled = 0
+                        continue
+                    }
+                }
+                if (speech == null || speech.heard) lastAudioNs = System.nanoTime()
                 var offset = 0
                 while (offset < count && running.get()) {
                     val copied = minOf(frame.size - filled, count - offset)
@@ -393,6 +456,55 @@ internal class MicrophoneUplink(
             release()
         }
     }
+
+    /**
+     * Replaces Siri's silent recorder with one for the other source and starts it. The old one is released
+     * first: a head unit may allow only one. While neither can be built it waits and tries again. Null when the
+     * stream was closed meanwhile or the attempts ran out.
+     */
+    private fun switchSpeechSource(current: AudioRecord, speech: SpeechSources, silence: (() -> String)?): AudioRecord? {
+        val previous = speech.source
+        synchronized(this) {
+            if (!running.get()) return null
+            recorder = null
+            runCatching { current.release() }
+        }
+        val others = silence?.let { runCatching { " " + it() }.getOrNull() }.orEmpty()
+        var next: AudioRecord? = null
+        while (next == null) {
+            if (!running.get() || !speech.searching) return null
+            speech.attempts++
+            next = buildSpeechRecorder(speech, otherSpeechSource(previous)) ?: buildSpeechRecorder(speech, previous)
+            if (next == null && speech.searching) pauseWhileRunning(speechSwitchMillis)
+        }
+        synchronized(this) {
+            if (!running.get()) {
+                next.release()
+                return null
+            }
+            recorder = next
+        }
+        runCatching { next.startRecording() }
+            .onFailure { Log.w(TAG, "microphone recording failed source=${speech.source}", it) }
+        stats.switched(speech.attempts, previous, next.recordingState == AudioRecord.RECORDSTATE_RECORDING, others)
+        return next
+    }
+
+    /** Sleeps in short steps: [close] waits for the capture thread. */
+    private fun pauseWhileRunning(millis: Long) {
+        val endNs = System.nanoTime() + millis * 1_000_000L
+        while (running.get() && System.nanoTime() < endNs) Thread.sleep(minOf(millis, PAUSE_STEP_MILLIS))
+    }
+
+    private fun buildSpeechRecorder(speech: SpeechSources, source: Int): AudioRecord? {
+        stats.useSource(source)
+        speech.source = source
+        return speech.build(source)
+    }
+
+    private fun otherSpeechSource(source: Int): Int =
+        if (source == MediaRecorder.AudioSource.VOICE_COMMUNICATION) MediaRecorder.AudioSource.VOICE_RECOGNITION
+        else MediaRecorder.AudioSource.VOICE_COMMUNICATION
 
     private fun restartRecording(recorder: AudioRecord): Boolean = try {
         runCatching { recorder.stop() }
@@ -548,6 +660,10 @@ internal class MicrophoneUplink(
         const val NO_AUDIO_RESTART_MILLIS = 1_000L
         const val MAX_NO_AUDIO_RESTARTS = 3
         const val EMPTY_READ_PAUSE_MILLIS = 5L
+        const val SPEECH_SWITCH_MILLIS = 500L
+        const val MAX_SPEECH_SWITCHES = 10
+        const val SPEECH_ZERO_FACTOR = 4
+        const val PAUSE_STEP_MILLIS = 20L
         const val MAX_LISTED_RECORDINGS = 4
     }
 }
