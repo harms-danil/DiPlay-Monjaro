@@ -93,6 +93,12 @@ class SettingsNextConnectionTest {
         assertWaitsForTheNextConnection()
     }
 
+    @Test fun blackCornersSaveForTheNextConnection() {
+        pick(control("blackCornerControl"), CarPlayBlackCornerOverlay.RADII_DP.indexOf(CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP))
+        assertEquals(CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP, AirPlayPersistence.loadBlackCornerRadiusDp(screen))
+        assertWaitsForTheNextConnection()
+    }
+
     @Test fun resolutionSavesForTheNextConnection() {
         val parent = LinearLayout(screen)
         var saved = 100

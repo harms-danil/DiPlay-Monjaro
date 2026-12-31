@@ -73,6 +73,24 @@ class CarPlayHostVideoSurfaceTest {
         assertNull(field(activity, "pictureBinding"))
     }
 
+    /** The iPhone's picture is square under black corners, so each corner of the window needs one. */
+    @Test fun theBlackCornersFollowTheWindowInSplitScreen() {
+        val activity = Robolectric.buildActivity(CarPlayHostActivity::class.java).get()
+        val overlay = CarPlayBlackCornerOverlay(activity)
+        val areas = CarPlayViewAreas.build(1760, 720, CarPlayDock.DRIVER_SIDE, splitWindow = 0.5f to 1f)!!
+        set(activity, "videoView", TextureView(activity))
+        set(activity, "blackCornerOverlay", overlay)
+        set(activity, "sessionDisplay", CarPlaySessionDisplay(1760, 720, Surface.ROTATION_0, true, true, 1760, 720, areas))
+        fun rounded(width: Int, height: Int): android.graphics.RectF {
+            activity.javaClass.getDeclaredMethod("updateVideoLayout", Int::class.java, Int::class.java)
+                .apply { isAccessible = true }.invoke(activity, width, height)
+            return overlay.javaClass.getDeclaredField("content").apply { isAccessible = true }.get(overlay) as android.graphics.RectF
+        }
+        assertEquals(android.graphics.RectF(0f, 0f, 1760f, 720f), rounded(1760, 720))
+        areas.use(areas.index(CarPlayViewAreas.Kind.SPLIT_SCREEN, areas.areas[areas.current].dockEdge)!!)
+        assertEquals(android.graphics.RectF(0f, 0f, 880f, 720f), rounded(880, 720))
+    }
+
     private fun observe(activity: CarPlayHostActivity, texture: TextureView) {
         activity.javaClass.getDeclaredMethod("observeVideoWindow", TextureView::class.java)
             .apply { isAccessible = true }.invoke(activity, texture)

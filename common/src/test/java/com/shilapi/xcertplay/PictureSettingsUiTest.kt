@@ -122,8 +122,8 @@ class PictureSettingsUiTest {
         assertEquals(AirPlayPersistence.QUICK_MENU_DOUBLE_TAP, AirPlayPersistence.loadSettingsGestureFingers(context))
         vehicle.finish()
         val display = open(SettingsCategory.DISPLAY)
-        choose(display, R.string.black_corner_overlay, R.string.black_corner_overlay_like_panel)
-        assertEquals(CarPlayBlackCornerOverlay.LIKE_CAR_PANEL_DP, AirPlayPersistence.loadBlackCornerRadiusDp(context))
+        choose(display, R.string.black_corner_overlay, R.string.black_corner_overlay_like_system)
+        assertEquals(CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP, AirPlayPersistence.loadBlackCornerRadiusDp(context))
     }
 
     private fun choose(screen: DiPlayActivity, title: Int, option: Int) {

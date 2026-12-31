@@ -6679,16 +6679,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         }
     }
 
-    /** DiPlay's own drawing: applies on return to CarPlay. */
+    /** DiPlay draws the corners; the iPhone sends the square picture for them from the next connection. */
     private fun blackCornerControl(card: LinearLayout) {
         val radii = CarPlayBlackCornerOverlay.RADII_DP
         choice(card, getString(R.string.black_corner_overlay), radii.map {
             when (it) {
-                CarPlayBlackCornerOverlay.LIKE_CAR_PANEL_DP -> getString(R.string.black_corner_overlay_like_panel)
+                CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP -> getString(R.string.black_corner_overlay_like_system)
                 CarPlayBlackCornerOverlay.LARGE_DP -> getString(R.string.black_corner_overlay_large)
                 else -> getString(R.string.black_corner_overlay_off)
             }
-        }, radii.indexOf(AirPlayPersistence.loadBlackCornerRadiusDp(this)), nextConnection = false) { index ->
+        }, radii.indexOf(AirPlayPersistence.loadBlackCornerRadiusDp(this))) { index ->
             AirPlayPersistence.saveBlackCornerRadiusDp(this, radii[index])
         }
         card.addView(detailedNote(getString(R.string.settings_black_corners_short),

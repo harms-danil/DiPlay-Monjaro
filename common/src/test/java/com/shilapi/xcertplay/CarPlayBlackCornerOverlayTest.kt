@@ -87,9 +87,9 @@ class CarPlayBlackCornerOverlayTest {
             context.getSharedPreferences("xcertplay_airplay", 0).edit().putInt("black_corner_radius_dp", saved).apply()
             return AirPlayPersistence.loadBlackCornerRadiusDp(context)
         }
-        assertEquals(listOf(0, 20, 20, 36, 36, 20),
+        assertEquals(listOf(0, 20, 20, 36, 36, 36),
             listOf(0, 12, 24, 36, 48, CarPlayBlackCornerOverlay.IPHONE_MASK).map(::loaded))
-        assertEquals(20, loaded(CarPlayBlackCornerOverlay.LIKE_CAR_PANEL_DP))
+        assertEquals(20, loaded(CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP))
     }
 
     private fun syntheticMask(square: Boolean = true, colored: Boolean = false): ByteArray {

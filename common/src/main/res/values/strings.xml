@@ -736,9 +736,9 @@
     <string name="wheel_key_role_media_play_pause">Play/pause</string>
     <string name="wheel_media_navigation_reserved">TV remote navigation, Home, volume, voice-assistant and media buttons keep their original functions. Choose a spare key.</string>
     <string name="black_corner_overlay">Black rounded corners</string>
-    <string name="black_corner_overlay_description">Rounds the CarPlay picture on this screen only; the iPhone does not know of it. Shows as soon as you return to CarPlay.</string>
+    <string name="black_corner_overlay_description">The iPhone rounds the CarPlay picture itself and shows its wallpaper\'s colour in the corners. Like the system rounds it as the head unit\'s own panels; Large rounds it about as the iPhone does, with black corners. From the next connection.</string>
     <string name="black_corner_overlay_off">Off</string>
-    <string name="black_corner_overlay_like_panel">Like the car\'s panel on the left</string>
+    <string name="black_corner_overlay_like_system">Like the system</string>
     <string name="black_corner_overlay_large">Large</string>
     <string name="settings_launcher_bubble">App icon on the home screen</string>
     <string name="settings_launcher_bubble_description">Shows the DiPlay icon as a bubble over the head unit\'s home screen: tap it to come back to CarPlay and drag it anywhere. It hides as soon as a DiPlay screen is open and comes back when you leave. Hold it to lock its place, hold it again to unlock. Needs \"display over other apps\".</string>

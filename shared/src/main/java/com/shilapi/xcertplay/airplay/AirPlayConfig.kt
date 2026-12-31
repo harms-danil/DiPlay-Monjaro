@@ -36,7 +36,10 @@ data class AirPlayDisplayConfig(
      * the video stream to fill the entire display as right angles without requiring additional clipping.
      */
     val mainDisplayCornerMasks: Boolean? = null,
-    /** Separately opt into iOS's genuine corner-mask PNG stream (not the old square-corner mode). */
+    /**
+     * Accept iOS's corner masks in the session setup too: it sends a square picture and the masks as PNG.
+     * On for DiPlay's black corners, which draw a radius of their own and leave the PNG unused.
+     */
     val useIphoneCornerMask: Boolean = false,
     /** When true, do not declare safeArea in viewAreas dictionary to avoid conflict with cornerMasks. */
     val mainDisplayDisableSafeArea: Boolean = (mainDisplayCornerMasks == true),

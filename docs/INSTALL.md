@@ -44,7 +44,7 @@ The app and the website are in English and Russian. Android 13+ app-language sel
 
 ## Connection recovery and reports
 
-If the head unit's wallpaper shows through CarPlay's rounded picture corners (#635), choose **Settings → Display → Black rounded corners**. The default is **Off**. **Like the car's panel on the left** is a 20 dp radius, the rounding of the Monjaro's own panel; **Large** is 36 dp. Either shows as soon as you return to CarPlay and fills the corners black above TextureView or SurfaceView output without intercepting touches.
+If the head unit's wallpaper shows through CarPlay's rounded picture corners (#635), choose **Settings → Display → Black rounded corners**. The default is **Off**. **Like the system** is a 20 dp radius, the rounding of the Monjaro's own panels; **Large** is 36 dp, about the iPhone's own rounding. From the next connection the iPhone sends the picture with square corners and DiPlay fills them black above TextureView or SurfaceView output without intercepting touches.
 
 If reinstalling left an old group, close other projection apps, then use **Settings → Connection → Wireless connection help → Reset CarPlay Wi-Fi**. DiPlay asks before removing an unrecognized Wi-Fi Direct group. Updating in place is preferable to uninstalling.
 

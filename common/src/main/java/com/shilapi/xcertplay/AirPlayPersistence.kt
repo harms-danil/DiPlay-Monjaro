@@ -114,9 +114,8 @@ object AirPlayPersistence {
      * since nothing could turn it off. To go: this flag, load/saveMainDisplayDisableSafeArea and the key, its backup
      * entry, DiPlayActivity.squareCornersControl, CarPlayHostActivity.mainDisplayDisableSafeArea and disableSafeArea,
      * the strings rect_fill_disable_safe_area, its _description and settings_square_corners_short,
-     * and the checks in CarPlayHostSettingsTest and PictureSettingsUiTest. The iPhone's corner mask
-     * (CarPlayBlackCornerOverlay.IPHONE_MASK), dead too, is the only other user of
-     * AirPlayDisplayConfig.mainDisplayDisableSafeArea: remove both together.
+     * and the checks in CarPlayHostSettingsTest and PictureSettingsUiTest. Keep
+     * AirPlayDisplayConfig.mainDisplayDisableSafeArea: the black corners use it.
      */
     internal const val SQUARE_CORNERS_OFFERED = false
     private const val KEY_MAIN_DISPLAY_DISABLE_SAFE_AREA = "main_display_disable_safe_area"
@@ -1138,7 +1137,7 @@ object AirPlayPersistence {
             .apply()
     }
 
-    /** Local video overlay; does not alter the iPhone's display or safe-area negotiation. */
+    /** DiPlay draws these corners; the iPhone is asked for a square picture under them at the next connection. */
     fun loadBlackCornerRadiusDp(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getInt(KEY_BLACK_CORNER_RADIUS, 0).let(CarPlayBlackCornerOverlay::offered)

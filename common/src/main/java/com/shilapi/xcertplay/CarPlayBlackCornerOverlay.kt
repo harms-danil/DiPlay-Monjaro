@@ -11,7 +11,8 @@ import android.view.View
 
 /**
  * Optional local black corner fill for firmware that shows a wallpaper colour through CarPlay's
- * rounded corners (#635). This is NOT an iPhone-provided corner mask: its radius is user-selected.
+ * rounded corners (#635). This is NOT an iPhone-provided corner mask: its radius is user-selected, and the
+ * iPhone sends a square picture for it (CarPlayHostActivity.createAirPlayConfig).
  *
  * Draw above either TextureView or SurfaceView output, below touch handling and in-car menus.
  * A picture fitted into a letterbox uses [content] rather than the entire Activity window.
@@ -76,23 +77,25 @@ internal class CarPlayBlackCornerOverlay(context: Context) : View(context) {
          * Native mask mode; a local radius of 24dp is shown until iOS sends the mask.
          * TODO(tech debt): remove. Not offered since 1.14.0 and never loaded ([offered]), so what follows it is dead.
          * To go: [setIphoneMask], iphoneMask, bitmapPaint and the mask branch of onDraw here; IphoneCornerMask; in
-         * CarPlayHostActivity localCornerRadius, clear/installIphoneCornerMask with their callers and nativeMasks; in
+         * CarPlayHostActivity localCornerRadius and clear/installIphoneCornerMask with their callers; in
          * CarPlayController SessionCornerMask, currentCornerMask and activeIphoneCornerMask; AirPlaySessionListener.onCornerMask;
          * in AirPlaySession notifyCornerMask, findIphoneCornerMask and IPhoneCornerMaskWireLimit;
-         * AirPlayDisplayConfig.useIphoneCornerMask; IphoneCornerMask*Test and the checks in CarPlayBlackCornerOverlayTest,
-         * DashboardContentDeliveryTest, ControlReceiveBoundsTest and AirPlayInfoPlistTest. It shares the display's
-         * cornerMasks with "Square corners" (AirPlayPersistence.SQUARE_CORNERS_OFFERED): remove both together.
+         * IphoneCornerMaskSessionTest, extractsOpaquePngDataFromScreenSetupOrNestedRuntimeUpdate and the mask checks in
+         * CarPlayBlackCornerOverlayTest and DashboardContentDeliveryTest. Keep AirPlayDisplayConfig.useIphoneCornerMask
+         * with the rest of IphoneCornerMaskProtocolTest and AirPlayInfoPlistTest: with it the iPhone sends the square
+         * picture the radii need. It goes on sending the mask, so ControlReceiveBoundsTest stays, with a size of its own.
          */
         const val IPHONE_MASK = -1
-        /** The rounding of the Monjaro's own panel to the left of CarPlay, measured on its screen. */
-        const val LIKE_CAR_PANEL_DP = 20
+        /** The rounding of the Monjaro's own panels, measured on its screen. */
+        const val LIKE_SYSTEM_DP = 20
+        /** About how the iPhone rounds the picture itself. */
         const val LARGE_DP = 36
-        val RADII_DP = listOf(0, LIKE_CAR_PANEL_DP, LARGE_DP)
+        val RADII_DP = listOf(0, LIKE_SYSTEM_DP, LARGE_DP)
 
-        /** Up to 1.13.1 there were 12, 24, 36 and 48 dp and the iPhone's mask, which showed 24 without one. */
+        /** Up to 1.13.1 there were 12, 24, 36 and 48 dp and the iPhone's mask, which rounds like the large one. */
         fun offered(saved: Int): Int = when (saved) {
-            12, 24, IPHONE_MASK -> LIKE_CAR_PANEL_DP
-            48 -> LARGE_DP
+            12, 24 -> LIKE_SYSTEM_DP
+            48, IPHONE_MASK -> LARGE_DP
             else -> saved.takeIf { it in RADII_DP } ?: 0
         }
     }

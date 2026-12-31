@@ -141,6 +141,33 @@ class CarPlayHostSettingsTest {
         assertEquals(false, field("sessionNightOverride"))
     }
 
+    /** 31.12, the car: the iPhone's own rounding of 36 dp hid DiPlay's 20. */
+    @Test fun forBlackCornersTheIPhoneIsAskedForASquarePicture() {
+        val size = field("activeDisplaySize")!!
+        fun asked() = (activity.javaClass.getDeclaredMethod("createAirPlayConfig", size.javaClass)
+            .apply { isAccessible = true }.invoke(activity, size) as com.shilapi.xcertplay.airplay.AirPlayConfig).main
+        AirPlayPersistence.saveBlackCornerRadiusDp(activity, CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP)
+        // A new session reads the setting itself. The mocked controller has no media to attach, long after that.
+        runCatching {
+            activity.javaClass.getDeclaredMethod("startCarPlay", size.javaClass).apply { isAccessible = true }.invoke(activity, size)
+        }
+        for (radius in listOf(CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP, CarPlayBlackCornerOverlay.LARGE_DP)) {
+            if (radius != CarPlayBlackCornerOverlay.LIKE_SYSTEM_DP) {
+                AirPlayPersistence.saveBlackCornerRadiusDp(activity, radius)
+                invoke("loadCornerRadius")
+            }
+            val main = asked()
+            assertEquals(true, main.mainDisplayCornerMasks)
+            assertTrue(main.useIphoneCornerMask && main.mainDisplayDisableSafeArea)
+            assertEquals(radius, (field("blackCornerOverlay") as CarPlayBlackCornerOverlay).radiusDp)
+        }
+        AirPlayPersistence.saveBlackCornerRadiusDp(activity, 0)
+        invoke("loadCornerRadius")
+        val off = asked()
+        assertEquals(null, off.mainDisplayCornerMasks)
+        assertFalse(off.useIphoneCornerMask || off.mainDisplayDisableSafeArea)
+    }
+
     @Test fun aBlackCornerRadiusAppliesOnReturnFromTheSettings() {
         val mask = field("blackCornerOverlay") as CarPlayBlackCornerOverlay
         val root = mask.parent as ViewGroup

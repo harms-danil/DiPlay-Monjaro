@@ -871,7 +871,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         mainDisplayDisableSafeArea = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
     }
 
-    /** The black corners are DiPlay's own drawing, so a radius applies at once. */
+    /** The black corners are DiPlay's own drawing; the square picture under them comes with a new session. */
     private fun loadCornerRadius() {
         blackCornerRadiusDp = AirPlayPersistence.loadBlackCornerRadiusDp(this)
         blackCornerOverlay?.radiusDp = localCornerRadius()
@@ -2635,13 +2635,15 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             }
         }
         appendLog("CarPlay size=${CarPlayUiScale.label(uiScalePercent)} canvas=${scaledDisplay.widthPixels}x${scaledDisplay.heightPixels}")
-        val nativeMasks = blackCornerRadiusDp == CarPlayBlackCornerOverlay.IPHONE_MASK
-        val disableSafeArea = mainDisplayDisableSafeArea || nativeMasks
+        // The iPhone rounds its picture by about 36 dp itself, with its wallpaper in the corners, so a smaller black
+        // radius would not be seen. To a car that takes its corner masks it sends the picture square.
+        val ownCorners = blackCornerRadiusDp != 0
+        val disableSafeArea = mainDisplayDisableSafeArea || ownCorners
         val display = scaledDisplay.copy(
-            safeAreaDrawOutside = !nativeMasks,
+            safeAreaDrawOutside = !ownCorners,
             mainDisplayCornerMasks = if (disableSafeArea) true else null,
             mainDisplayDisableSafeArea = disableSafeArea,
-            useIphoneCornerMask = nativeMasks,
+            useIphoneCornerMask = ownCorners,
         )
         // A fixed dock, split-screen support or the side panel declares several areas the car switches
         // between live. A session that starts in split screen sizes its canvas to that window, so it keeps
@@ -2693,7 +2695,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val effectiveSummary = "Display effective percent=$uiScalePercent resolution=${displayScalePercent}% " +
             "canvas=${display.widthPixels}x${display.heightPixels} decision=${support.reason} " +
             "physical=${physical.widthMm}x${physical.heightMm}mm safeArea=${display.safeArea} " +
-            "drawOutside=${display.safeAreaDrawOutside}"
+            "drawOutside=${display.safeAreaDrawOutside} corners=${blackCornerRadiusDp}dp"
         displayDiagnosticAttempt = DisplayDiagnosticSnapshot.begin(this, requestSummary, support.details, effectiveSummary)
         appendLog(requestSummary)
         if (hevcEnabled && !sessionHevc) {
@@ -3114,6 +3116,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         if (CarPlayBackgroundSession.hasSession() && !CarPlayBackgroundSession.isOwner(this)) return
         if (shuttingDown.get() || handshakeResetInProgress || controller != null) return
         loadSessionSettings()
+        loadCornerRadius()
         // Before the session's config, which asks for the Geely stream when the head unit is seen.
         attachGeelyOutputs()
         val controllerGeneration = restartGeneration
@@ -3511,8 +3514,10 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val view = videoView ?: return
         if (viewWidth <= 0 || viewHeight <= 0) return
         val content = contentRect(viewWidth, viewHeight)
-        blackCornerOverlay?.setContentBounds(RectF(content.left, content.top,
-            content.left + content.width, content.top + content.height))
+        // In the head unit's split screen part of the picture lies outside the window; the corners seen are its own.
+        blackCornerOverlay?.setContentBounds(RectF(maxOf(content.left, 0f), maxOf(content.top, 0f),
+            minOf(content.left + content.width, viewWidth.toFloat()),
+            minOf(content.top + content.height, viewHeight.toFloat())))
         val fallback = fallbackVideoView
         if (fallback != null) {
             val bounds = CarPlaySurfaceBounds.from(content)

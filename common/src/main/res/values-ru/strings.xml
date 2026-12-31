@@ -656,9 +656,9 @@
     <string name="wheel_key_role_media_play_pause">Воспроизведение/пауза</string>
     <string name="wheel_media_navigation_reserved">Кнопки навигации, «Домой», громкости, голосового помощника и медиа сохраняют свои функции. Выберите другую кнопку.</string>
     <string name="black_corner_overlay">Чёрные закруглённые углы</string>
-    <string name="black_corner_overlay_description">Скругляет картинку CarPlay только на этом экране, iPhone об этом не знает. Видно сразу после возврата в CarPlay.</string>
+    <string name="black_corner_overlay_description">iPhone сам скругляет картинку CarPlay, и в углах виден цвет его обоев. «Как в системе» скругляет её так же, как панели магнитолы. «Крупные» — примерно как iPhone, но углы чёрные. Применяется со следующего подключения.</string>
     <string name="black_corner_overlay_off">Выкл.</string>
-    <string name="black_corner_overlay_like_panel">Как у панели слева</string>
+    <string name="black_corner_overlay_like_system">Как в системе</string>
     <string name="black_corner_overlay_large">Крупные</string>
     <string name="settings_launcher_bubble">Иконка приложения на главном экране</string>
     <string name="settings_launcher_bubble_description">Показывает значок DiPlay в виде пузыря поверх главного экрана: нажмите, чтобы вернуться в CarPlay, и перетаскивайте его куда угодно. Он скрывается при открытии DiPlay и возвращается после выхода. Удерживайте, чтобы закрепить положение, и удерживайте снова, чтобы снять закрепление. Нужно разрешение «показ поверх других приложений».</string>

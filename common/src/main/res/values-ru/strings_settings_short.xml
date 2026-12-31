@@ -64,7 +64,7 @@
     <string name="settings_wifi_single_channel_short">Точка доступа на канале Wi-Fi машины, чтобы звук не заикался. Нужны root и перезагрузка.</string>
     <string name="settings_other_sound_as_music_short">Поток CarPlay «compatibility» играет как музыка, а не как подсказка. Со следующего звука.</string>
     <string name="settings_square_corners_short">Если CarPlay оставляет полосу у края. Со следующего подключения.</string>
-    <string name="settings_black_corners_short">Закрывает углы изображения CarPlay чёрным.</string>
+    <string name="settings_black_corners_short">Скругляет углы картинки CarPlay чёрным. Со следующего подключения.</string>
     <string name="settings_hevc_software_short">Если с HEVC изображение рассыпается. Сильнее нагружает процессор. Со следующего подключения.</string>
     <string name="settings_temporary_system_bars_short">Свайп вверх поверх CarPlay показывает панели автомобиля.</string>
     <string name="frame_rate_value">%1$d кадров/с</string>
