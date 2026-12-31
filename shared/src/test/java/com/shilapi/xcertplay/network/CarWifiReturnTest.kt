@@ -18,9 +18,10 @@ class CarWifiReturnTest {
     /** Attempts that go on, as on a car whose iPhone is still silent. */
     private val searching = mutableListOf<() -> Unit>()
     private var now = 0L
+    private var heard: Long? = null
 
     /** The host makes a new controller for every reconnect. */
-    private fun controller() = CarWifiReturn({ call }, { waits += it; joins }, { now }, { launch(it) }, memory)
+    private fun controller() = CarWifiReturn({ call }, { waits += it; joins }, { now }, { launch(it) }, memory, { heard })
 
     /** Polls every 5 s as [CarWifiWatch] does, from [from] to [to] seconds. */
     private fun poll(snapshot: CarWifiClientState.Snapshot, from: Int, to: Int = from) {
@@ -143,6 +144,64 @@ class CarWifiReturnTest {
         poll(on, 100)
         poll(lost, 105, 500)
         assertEquals(2, attempts)
+    }
+
+    // 2026-12-31 14:31: the iPhone left the car's hotspot together with its own, and its dead session ended just after
+    // the return. The returns went off until DiPlay was restarted.
+    @Test fun aSessionThatWasSilentBeforeTheSearchDoesNotEndTheReturns() {
+        joins = true
+        poll(on, 0)
+        heard = 3 * second
+        now = 21 * second
+        poll(lost, 5, 10)
+        assertEquals(1, attempts)
+        now = 23 * second
+        assertEquals(false, back.onSessionEnded())
+        back = controller()
+        poll(on, 100)
+        poll(lost, 105, 110)
+        assertEquals("the next loss is searched for", 2, attempts)
+    }
+
+    @Test fun aSessionStillHeardWhenTheSearchBeganEndsThem() {
+        joins = true
+        poll(on, 0)
+        heard = 12 * second
+        now = 21 * second
+        poll(lost, 5, 10)
+        now = 30 * second
+        assertEquals(true, back.onSessionEnded())
+    }
+
+    @Test fun aJoinBeforeTheNextAnswerIsNotSilence() {
+        joins = true
+        poll(on, 0)
+        heard = 9 * second
+        now = 10 * second + 300_000_000L
+        poll(lost, 5, 10)
+        now = 20 * second
+        assertEquals(true, back.onSessionEnded())
+    }
+
+    @Test fun aSilentSessionIsKnownAfterAShortAttemptToo() {
+        poll(on, 0)
+        heard = 3 * second
+        poll(lost, 5, 10)
+        poll(on, 20)
+        now = 25 * second
+        assertEquals(false, back.onSessionEnded())
+    }
+
+    /** CarPlayController says so when no session is left; the next one must not pay for this join. */
+    @Test fun aJoinWithoutASessionIsNotRemembered() {
+        joins = true
+        poll(on, 0)
+        heard = Long.MIN_VALUE
+        now = 12 * second
+        poll(lost, 5, 10)
+        assertEquals(1, attempts)
+        now = 15 * second
+        assertEquals(false, controller().onSessionEnded())
     }
 
     @Test fun aJoinJustAfterAnAttemptEndedCountsAsAReturn() {

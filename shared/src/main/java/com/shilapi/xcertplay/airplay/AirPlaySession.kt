@@ -123,6 +123,8 @@ class AirPlaySession(
     val controllerId: String? get() = pairVerify.verifiedControllerId
     val sharedSecret: ByteArray? get() = pairVerify.shared?.copyOf()
     val videoInCar: Boolean get() = config.videoInCar
+    /** When the iPhone last answered, by [System.nanoTime]: about once a second while the link lives. */
+    internal val lastHeardNs: Long? get() = ntp.lastReplyNs
     private val videoPlaybackAvailability = VideoPlaybackAvailability { allowed ->
         sendCommand(
             linkedMapOf(

@@ -6,10 +6,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.shilapi.xcertplay.host.R
-import com.shilapi.xcertplay.setup.CarMake
 import com.shilapi.xcertplay.setup.SetupGuide
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -18,6 +19,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.util.ReflectionHelpers
 
 /** The setup guide's features step names a Geely, and no car for another head unit. */
@@ -58,15 +60,31 @@ class SetupFeaturesDescriptionTest {
     }
 
     @Test fun anotherCarIsNotNamed() {
-        CarMake.save(context, CarMake.OTHER)
         val screen = featuresStep()
         val shown = texts(screen)
         assertTrue(shown.toString(), screen.getString(R.string.setup_features_description_unknown) in shown)
         assertFalse(shown.toString(), shown.any { screen.getString(R.string.setup_car_geely_name) in it })
     }
 
+    @Test fun theCarChosenInAnOlderBuildNoLongerCounts() {
+        context.getSharedPreferences("diplay", 0).edit().putString("car_make", "other").commit()
+        aGeelyIsNamed()
+    }
+
+    @Test fun backLeavesTheGuideFromItsFirstStep() {
+        val screen = featuresStep()
+        val steps = List(SetupGuide.STEP_FEATURES) {
+            screen.onBackPressed()
+            ReflectionHelpers.getField<Int>(screen, "setupStep")
+        }
+        assertEquals(listOf(SetupGuide.STEP_IPHONE, SetupGuide.STEP_CONNECTION), steps)
+        assertEquals("setup", ReflectionHelpers.getField(screen, "page"))
+        screen.onBackPressed()
+        assertNotEquals("setup", ReflectionHelpers.getField(screen, "page"))
+    }
+
     @Test fun aGeelyIsNamed() {
-        CarMake.save(context, CarMake.GEELY)
+        ShadowBuild.setModel("KX11")
         val screen = featuresStep()
         val shown = texts(screen)
         assertTrue(shown.toString(),

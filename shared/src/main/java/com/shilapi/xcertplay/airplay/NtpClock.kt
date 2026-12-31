@@ -45,6 +45,10 @@ class NtpClock : Closeable {
     private var minRtt = Double.POSITIVE_INFINITY
     private var maxRtt = 0.0
 
+    /** When the iPhone last answered, by [System.nanoTime]; it is asked every [REQUEST_INTERVAL_MS]. Null before the first answer. */
+    @Volatile var lastReplyNs: Long? = null
+        private set
+
     fun listen(): Int {
         check(!running.getAndSet(true)) { "NtpClock is already running" }
         val bound = DatagramSocket(null)
@@ -175,6 +179,8 @@ class NtpClock : Closeable {
     }
 
     private fun handleResponse(response: ByteArray) {
+        // A late answer is no sample for the clock, but the iPhone is there.
+        lastReplyNs = System.nanoTime()
         val t4 = syncedNtp()
         val t1 = readNtp(response, NTP_ORIGINATE_OFFSET)
         val t2 = readNtp(response, NTP_RECEIVE_OFFSET)

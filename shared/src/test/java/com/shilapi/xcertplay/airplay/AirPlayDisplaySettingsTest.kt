@@ -10,28 +10,11 @@ class AirPlayDisplaySettingsTest {
             currentWidthPixels = 768,
             currentHeightPixels = 800,
             maximumWidthPixels = 1920,
-            maximumHeightPixels = 1080,
-            referenceMillimeters = 200,
-            basis = AirPlayPhysicalSizeBasis.WIDTH,
+            maximumWidthMillimeters = 200,
         )
 
         assertEquals(80, size.widthMm)
         assertEquals(83, size.heightMm)
-    }
-
-    @Test
-    fun maximumObservedHeightScalesPhysicalSizeWithCurrentActivityHeight() {
-        val size = AirPlayDisplaySettings.resolvePhysicalSizeMm(
-            currentWidthPixels = 1920,
-            currentHeightPixels = 978,
-            maximumWidthPixels = 1920,
-            maximumHeightPixels = 1080,
-            referenceMillimeters = 200,
-            basis = AirPlayPhysicalSizeBasis.HEIGHT,
-        )
-
-        assertEquals(356, size.widthMm)
-        assertEquals(181, size.heightMm)
     }
 
     @Test
@@ -40,9 +23,7 @@ class AirPlayDisplaySettingsTest {
             currentWidthPixels = 1920,
             currentHeightPixels = 1080,
             maximumWidthPixels = 1920,
-            maximumHeightPixels = 1080,
-            referenceMillimeters = 250,
-            basis = AirPlayPhysicalSizeBasis.WIDTH,
+            maximumWidthMillimeters = 250,
         )
 
         assertEquals(250, size.widthMm)

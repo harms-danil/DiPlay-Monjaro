@@ -37,7 +37,7 @@ object SettingsBackupCodec {
         "direct_video_output", "low_latency_decoder", "fps_counter",
         "center_map_overlay", "center_map_auto_hide",
         "settings_gesture_fingers", "display_width_physical_mm",
-        "display_physical_size_basis", "right_hand_drive", "hide_top_bar", "hide_bottom_bar",
+        "hide_top_bar", "hide_bottom_bar",
         "temporary_system_bars",
         "main_display_disable_safe_area",
         "black_corner_radius_dp",

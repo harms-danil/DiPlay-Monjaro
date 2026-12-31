@@ -28,9 +28,6 @@ class ExperimentsTest {
         "values" to "(experimental)", "values-ru" to "(экспериментально)",
     )
 
-    /** Suffixed strings that are not a setting: choices inside an experiment. */
-    private val notSettings = setOf("iphone_corner_mask_mode")
-
     @Before @After fun clearSink() {
         SessionLogLines.sink = null
     }
@@ -56,7 +53,7 @@ class ExperimentsTest {
         val registered = Experiments.all.map { context.resources.getResourceEntryName(it.title) }.toSet()
         for ((folder, suffix) in suffixes) {
             val marked = strings(File(res, folder)).filterValues { it.trim().endsWith(suffix) }.keys
-            assertEquals(folder, emptySet<String>(), marked - registered - notSettings)
+            assertEquals(folder, emptySet<String>(), marked - registered)
         }
     }
 

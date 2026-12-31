@@ -79,7 +79,7 @@ class CarPlayHostSettingsTest {
 
     @Test fun configuredFingerCountsOpenTheMountedMenuWithoutLeavingCarPlay() {
         assertEquals(3, AirPlayPersistence.loadSettingsGestureFingers(activity))
-        for (fingers in 2..4) {
+        for (fingers in 2..3) {
             AirPlayPersistence.saveSettingsGestureFingers(activity, fingers)
             invoke("loadPersistedSettings")
             gesture(fingers)
@@ -116,7 +116,7 @@ class CarPlayHostSettingsTest {
     @Test fun aNewSessionAsksForWhatTheSettingsSavedMeanwhile() {
         AirPlayPersistence.saveMainDisplayDisableSafeArea(activity, true)
         AirPlayPersistence.saveHevcEnabled(activity, false)
-        AirPlayPersistence.savePhysicalSizeBasis(activity, com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis.HEIGHT)
+        AirPlayPersistence.saveWidthPhysicalMm(activity, 250)
         val size = field("activeDisplaySize")!!
         // The mocked controller has no media to attach, long after the settings are read.
         runCatching {
@@ -124,7 +124,7 @@ class CarPlayHostSettingsTest {
         }
         assertEquals("square corners are hidden: a saved choice is ignored", false, field("mainDisplayDisableSafeArea"))
         assertEquals(false, field("hevcEnabled"))
-        assertEquals(com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis.HEIGHT, field("physicalSizeBasis"))
+        assertEquals(250, field("widthPhysicalMm"))
     }
 
     /** With no fingers the quick menu cannot open, so nothing could undo what its buttons did. */
@@ -231,7 +231,7 @@ class CarPlayHostSettingsTest {
         .single { it.text == activity.getString(text) }.performClick()
 
     @Test fun wrongFingerCountsAndNonDownwardSwipesDoNotOpenTheMenu() {
-        for (configured in 2..4) {
+        for (configured in 2..3) {
             AirPlayPersistence.saveSettingsGestureFingers(activity, configured)
             invoke("loadPersistedSettings")
             for (actual in 2..4) {
@@ -245,6 +245,217 @@ class CarPlayHostSettingsTest {
             assertNull(field("quickMenu"))
         }
     }
+
+    @Test fun fourFingersOfAnEarlierBuildBecomeTheDoubleTap() {
+        fun loaded(saved: Int): Int {
+            activity.getSharedPreferences("xcertplay_airplay", android.content.Context.MODE_PRIVATE).edit()
+                .putInt("settings_gesture_fingers", saved).commit()
+            return AirPlayPersistence.loadSettingsGestureFingers(activity)
+        }
+        assertEquals(AirPlayPersistence.QUICK_MENU_DOUBLE_TAP, loaded(4))
+        assertEquals(listOf(0, 2, 3, AirPlayPersistence.QUICK_MENU_DOUBLE_TAP),
+            listOf(0, 2, 3, AirPlayPersistence.QUICK_MENU_DOUBLE_TAP).map(::loaded))
+        assertEquals("an unknown one", 3, loaded(7))
+    }
+
+    @Test fun aDoubleTapWithTwoFingersOpensTheMenuAndTheIPhoneSeesNoneOfIt() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        tap(2, view)
+        assertNull(field("quickMenu"))
+        idle(200)
+        tap(2, view, roll = 12f)
+        assertNotNull(field("quickMenu"))
+        idle(1_000)
+        assertTrue(sentTouches(controller).all { it.isEmpty() })
+        invoke("closeQuickMenu")
+        org.mockito.Mockito.clearInvocations(controller)
+        // The next pair counts anew.
+        tap(2, view)
+        assertNull(field("quickMenu"))
+        idle(1_000)
+        assertEquals(listOf(listOf(true, true), listOf(false, false)), sentDowns(controller))
+    }
+
+    @Test fun aSingleTwoFingerTapAndTwoSlowOnesStayCarPlays() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        repeat(2) {
+            tap(2, view)
+            assertTrue(sentDowns(controller).isEmpty())
+            idle(400)
+            assertEquals(listOf(listOf(true, true), listOf(false, false)), sentDowns(controller))
+        }
+        assertNull(field("quickMenu"))
+    }
+
+    @Test fun aPinchReachesTheIPhoneFromWhereTheFingersLanded() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+        touch(MotionEvent.ACTION_MOVE, 2, 310f, view = view)
+        assertTrue(sentTouches(controller).isEmpty())
+        touch(MotionEvent.ACTION_MOVE, 2, 360f, view = view)
+        val sent = sentTouches(controller)
+        assertEquals(listOf(listOf(true, true), listOf(true, true)), sent.map { touches -> touches.map { it.down } })
+        assertTrue("landed at 300, not where the slop ended", sent[1][0].y - sent[0][0].y > 55.0 / 990)
+        touch(MotionEvent.ACTION_POINTER_UP, 2, 360f, view = view)
+        touch(MotionEvent.ACTION_UP, 1, 360f, view = view)
+        idle(1_000)
+        assertNull(field("quickMenu"))
+        assertFalse(sentTouches(controller).last().any { it.down })
+    }
+
+    @Test fun aPinchWithOneFingerStandingStillIsNotHeldBack() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        repeat(2) {
+            touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+            touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+            touch(MotionEvent.ACTION_MOVE, 2, 300f, view = view, gap = 90f)
+            val sent = sentTouches(controller)
+            assertEquals(2, sent.size)
+            assertEquals("from where the fingers landed", 40.0 / 1920, sent[1][1].x - sent[0][1].x, 0.002)
+            touch(MotionEvent.ACTION_POINTER_UP, 2, 300f, view = view, gap = 90f)
+            touch(MotionEvent.ACTION_UP, 1, 300f, view = view)
+            org.mockito.Mockito.clearInvocations(controller)
+        }
+        assertNull(field("quickMenu"))
+    }
+
+    @Test fun twoFingersThatStayReachTheIPhoneAndAreNoTap() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        repeat(2) {
+            touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+            touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+            idle(300)
+            assertEquals(listOf(listOf(true, true)), sentDowns(controller))
+            touch(MotionEvent.ACTION_POINTER_UP, 2, 300f, view = view)
+            touch(MotionEvent.ACTION_UP, 1, 300f, view = view)
+            assertFalse(sentDowns(controller).last().any { it })
+        }
+        assertNull(field("quickMenu"))
+    }
+
+    @Test fun theSecondFingerMayLandALittleLater() {
+        doubleTapMenu()
+        val view = carPlayView()
+        repeat(2) {
+            touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+            idle(100)
+            touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+            touch(MotionEvent.ACTION_POINTER_UP, 2, 300f, view = view)
+            touch(MotionEvent.ACTION_UP, 1, 300f, view = view)
+        }
+        assertNotNull(field("quickMenu"))
+    }
+
+    @Test fun aFingerThatDragsAfterTheOtherLiftedDragsAlone() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+        touch(MotionEvent.ACTION_POINTER_UP, 2, 300f, view = view)
+        touch(MotionEvent.ACTION_MOVE, 1, 360f, view = view)
+        assertEquals(listOf(listOf(true, true), listOf(true, false), listOf(true)), sentDowns(controller))
+    }
+
+    @Test fun theHintNamesTheDoubleTapAndNoSwipeUpShowsTheBars() {
+        doubleTapMenu()
+        setField("temporarySystemBarsEnabled", true)
+        invoke("applyFullscreenMode")
+        assertEquals(activity.getString(R.string.open_diplay_settings_double_tap_hint), invoke("settingsGestureHintText"))
+        gesture(2, y = -500f)
+        gesture(3, y = -500f)
+        assertFalse(field("temporarySystemBarsVisible") as Boolean)
+    }
+
+    @Test fun aFingerLiftedWhileTheOtherStaysIsLiftedForTheIPhoneToo() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+        touch(MotionEvent.ACTION_POINTER_UP, 2, 300f, view = view)
+        idle(300)
+        assertEquals(listOf(listOf(true, true), listOf(true, false)), sentDowns(controller))
+        touch(MotionEvent.ACTION_UP, 1, 300f, view = view)
+        assertEquals(listOf(listOf(false)), sentDowns(controller))
+    }
+
+    @Test fun oneFingerIsNeverATapOfTheMenu() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        repeat(3) { tap(1, view) }
+        assertNull(field("quickMenu"))
+        assertEquals(List(3) { listOf(listOf(true), listOf(false)) }.flatten(), sentDowns(controller))
+        // The map under one finger.
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        touch(MotionEvent.ACTION_MOVE, 1, 600f, view = view)
+        touch(MotionEvent.ACTION_UP, 1, 600f, view = view)
+        assertEquals(listOf(listOf(true), listOf(true), listOf(false)), sentDowns(controller))
+    }
+
+    // Whatever comes instead of the second tap, the iPhone gets the first one before it.
+    @Test fun afterOneTwoFingerTapAnotherTouchComesInItsOrder() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        val first = listOf(listOf(true, true), listOf(false, false))
+        tap(2, view)
+        tap(1, view)
+        assertEquals("a tap", first + listOf(listOf(true), listOf(false)), sentDowns(controller))
+        tap(2, view)
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        idle(150)
+        assertEquals("a press", first + listOf(listOf(true)), sentDowns(controller))
+        touch(MotionEvent.ACTION_UP, 1, 300f, view = view)
+        sentDowns(controller)
+        tap(2, view)
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+        touch(MotionEvent.ACTION_MOVE, 2, 400f, view = view)
+        assertEquals("a pinch", first + listOf(listOf(true, true), listOf(true, true)), sentDowns(controller))
+        assertNull(field("quickMenu"))
+    }
+
+    @Test fun threeFingersAndACancelledTouchAreNoTap() {
+        val controller = doubleTapMenu()
+        val view = carPlayView()
+        repeat(2) { tap(3, view) }
+        assertNull(field("quickMenu"))
+        assertTrue(sentDowns(controller).any { it.size == 3 })
+        tap(2, view)
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        touch(MotionEvent.ACTION_POINTER_DOWN, 2, 300f, view = view)
+        touch(MotionEvent.ACTION_CANCEL, 2, 300f, view = view)
+        idle(1_000)
+        assertEquals("a call took the second, the first was over",
+            listOf(listOf(true, true), listOf(false, false)), sentDowns(controller))
+        tap(2, view)
+        assertNull("counts anew", field("quickMenu"))
+    }
+
+    private fun doubleTapMenu(): CarPlayController {
+        AirPlayPersistence.saveSettingsGestureFingers(activity, AirPlayPersistence.QUICK_MENU_DOUBLE_TAP)
+        invoke("loadPersistedSettings")
+        return mock(CarPlayController::class.java).also { setField("controller", it) }
+    }
+
+    private fun tap(fingers: Int, view: View, roll: Float = 0f) {
+        touch(MotionEvent.ACTION_DOWN, 1, 300f, view = view)
+        for (count in 2..fingers) touch(MotionEvent.ACTION_POINTER_DOWN, count, 300f, view = view)
+        if (roll > 0f) touch(MotionEvent.ACTION_MOVE, fingers, 300f + roll, view = view)
+        for (count in fingers downTo 2) touch(MotionEvent.ACTION_POINTER_UP, count, 300f + roll, view = view)
+        touch(MotionEvent.ACTION_UP, 1, 300f + roll, view = view)
+    }
+
+    private fun idle(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(millis))
+
+    /** What the iPhone got since the last call: for each message, which of its fingers are down. */
+    private fun sentDowns(controller: CarPlayController): List<List<Boolean>> =
+        sentTouches(controller).map { touches -> touches.map { it.down } }
+            .also { org.mockito.Mockito.clearInvocations(controller) }
 
     @Test fun optedInUpwardGestureRevealsBarsWithoutOpeningSettingsAndDownwardGestureKeepsWorking() {
         setField("temporarySystemBarsEnabled", true)
@@ -550,9 +761,9 @@ class CarPlayHostSettingsTest {
         touch(MotionEvent.ACTION_UP, 1, y, x)
     }
 
-    private fun touch(action: Int, count: Int, y: Float, x: Float = 400f, view: View? = null) {
+    private fun touch(action: Int, count: Int, y: Float, x: Float = 400f, view: View? = null, gap: Float = 50f) {
         val pointers = Array(count) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
-        val positions = Array(count) { i -> MotionEvent.PointerCoords().apply { this.x = x + i * 50f; this.y = y; pressure = 1f; size = 1f } }
+        val positions = Array(count) { i -> MotionEvent.PointerCoords().apply { this.x = x + i * gap; this.y = y; pressure = 1f; size = 1f } }
         val indexedAction = if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)
             action or ((count - 1) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT) else action
         val event = MotionEvent.obtain(0, 10, indexedAction, count, pointers, positions, 0, 0, 1f, 1f, 0, 0, 0, 0)

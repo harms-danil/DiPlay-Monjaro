@@ -262,7 +262,9 @@ class CarPlayController(
     private val carPauseUndo = com.shilapi.xcertplay.media.CarPauseUndo()
     /** The car's Wi-Fi client and hotspot in the log while a wireless session runs; guarded by [wirelessResourceLock]. */
     private var carWifiWatch: com.shilapi.xcertplay.network.CarWifiWatch? = null
-    private val carWifiReturn = com.shilapi.xcertplay.network.CarWifiReturn({ callMusicPause.callActive }, ::returnCarWifi)
+    private val carWifiReturn = com.shilapi.xcertplay.network.CarWifiReturn({ callMusicPause.callActive }, ::returnCarWifi,
+        // Without a session nobody is left to hear, and a join then ends none.
+        heardNs = { activeSession.let { if (it == null) Long.MIN_VALUE else it.lastHeardNs } })
 
     private val albumReplayLock = Any()
     private var initialArtworkReplay: com.shilapi.xcertplay.transport.Iap2ArtworkTransfer? = null

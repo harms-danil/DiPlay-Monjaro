@@ -67,6 +67,5 @@
     <string name="settings_black_corners_short">Covers the corners of the CarPlay picture in black.</string>
     <string name="settings_hevc_software_short">If the picture breaks up with HEVC. Loads the processor more. Applies from the next connection.</string>
     <string name="settings_temporary_system_bars_short">Swipe up over CarPlay to show the car\'s bars.</string>
-    <string name="settings_physical_size_basis_note">Which side of the screen the CarPlay size is measured by.</string>
     <string name="frame_rate_value">%1$d fps</string>
 </resources>

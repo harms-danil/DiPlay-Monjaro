@@ -14,8 +14,9 @@ selections switch to built-in hotspot. Check and save the car's real hotspot
 details before connecting.
 
 IN-SESSION MENU — DIPLAY
-In CarPlay, swipe down with the configured number of fingers (2, 3 or 4;
-default 3) to open the quick menu. It reconnects or disconnects CarPlay and
+In CarPlay, swipe down with three fingers to open the quick menu, or use the
+gesture chosen in Settings (a swipe with two or three fingers, or a double tap
+with two). It reconnects or disconnects CarPlay and
 opens DiPlay's settings. Settings hold every option; those that need a new
 connection apply when CarPlay reconnects.
 

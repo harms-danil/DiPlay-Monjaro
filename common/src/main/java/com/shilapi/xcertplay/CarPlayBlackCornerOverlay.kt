@@ -72,8 +72,28 @@ internal class CarPlayBlackCornerOverlay(context: Context) : View(context) {
 
     companion object {
         const val MAX_RADIUS_DP = 48
-        /** Opt-in native mask mode; a local radius of 24dp is shown until iOS sends the mask. */
+        /**
+         * Native mask mode; a local radius of 24dp is shown until iOS sends the mask.
+         * TODO(tech debt): remove. Not offered since 1.14.0 and never loaded ([offered]), so what follows it is dead.
+         * To go: [setIphoneMask], iphoneMask, bitmapPaint and the mask branch of onDraw here; IphoneCornerMask; in
+         * CarPlayHostActivity localCornerRadius, clear/installIphoneCornerMask with their callers and nativeMasks; in
+         * CarPlayController SessionCornerMask, currentCornerMask and activeIphoneCornerMask; AirPlaySessionListener.onCornerMask;
+         * in AirPlaySession notifyCornerMask, findIphoneCornerMask and IPhoneCornerMaskWireLimit;
+         * AirPlayDisplayConfig.useIphoneCornerMask; IphoneCornerMask*Test and the checks in CarPlayBlackCornerOverlayTest,
+         * DashboardContentDeliveryTest, ControlReceiveBoundsTest and AirPlayInfoPlistTest. It shares the display's
+         * cornerMasks with "Square corners" (AirPlayPersistence.SQUARE_CORNERS_OFFERED): remove both together.
+         */
         const val IPHONE_MASK = -1
-        val RADII_DP = listOf(0, 12, 24, 36, 48, IPHONE_MASK)
+        /** The rounding of the Monjaro's own panel to the left of CarPlay, measured on its screen. */
+        const val LIKE_CAR_PANEL_DP = 20
+        const val LARGE_DP = 36
+        val RADII_DP = listOf(0, LIKE_CAR_PANEL_DP, LARGE_DP)
+
+        /** Up to 1.13.1 there were 12, 24, 36 and 48 dp and the iPhone's mask, which showed 24 without one. */
+        fun offered(saved: Int): Int = when (saved) {
+            12, 24, IPHONE_MASK -> LIKE_CAR_PANEL_DP
+            48 -> LARGE_DP
+            else -> saved.takeIf { it in RADII_DP } ?: 0
+        }
     }
 }

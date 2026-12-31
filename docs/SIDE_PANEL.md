@@ -1,6 +1,6 @@
 # Side panel next to CarPlay
 
-CarPlay can share the head unit's main screen with DiPlay: the iPhone draws CarPlay in two thirds of the screen while DiPlay shows its own panel in the rest. On a landscape screen CarPlay stays on the driver's side and the panel is the passenger's third (the right in a left-hand-drive car, the left with **Right-hand drive** on); on a portrait screen the panel is a band at the bottom. The car switches between this and full-screen CarPlay at any time without reconnecting. Since 1.2.0 it is always available, with no setting; the in-session menu also has a **Side panel** button. The panel shows a clock.
+CarPlay can share the head unit's main screen with DiPlay: the iPhone draws CarPlay in two thirds of the screen while DiPlay shows its own panel in the rest. On a landscape screen CarPlay stays on the driver's side and the panel is the passenger's third (the right); on a portrait screen the panel is a band at the bottom. The car switches between this and full-screen CarPlay at any time without reconnecting. Since 1.2.0 it is always available, with no setting; the in-session menu also has a **Side panel** button. The panel shows a clock.
 
 ## Using it
 

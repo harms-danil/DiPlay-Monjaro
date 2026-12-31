@@ -119,19 +119,6 @@ class CarPlayViewAreasTest {
     }
 
     @Test
-    fun aRightHandDriveCarKeepsCarPlayOnTheRightWithThePanelOnTheLeft() {
-        val areas = CarPlayViewAreas.build(2560, 2560, listOf(
-            CarPlayViewAreas.Screen(2560, 1440, portrait = false),
-            CarPlayViewAreas.Screen(1440, 2560, portrait = true),
-        ), CarPlayDock.AUTOMATIC, splitWindow = { null }, startPortrait = false, sidePanel = true, rightHandDrive = true)!!
-        val landscape = areas.sidePanel(portrait = false)!!
-        assertEquals(854, areas.areas[landscape].originX)
-        assertEquals(AirPlayViewArea(854, 1440, 0, 0), areas.panelRect(landscape))
-        // A portrait screen keeps the panel at the bottom.
-        assertEquals(AirPlayViewArea(1440, 854, 0, 1706), areas.panelRect(areas.sidePanel(portrait = true)!!))
-    }
-
-    @Test
     fun theSidePanelLeavesCarPlayTwoThirdsHalfOrOneThird() {
         val areas = CarPlayViewAreas.build(2560, 1440, CarPlayDock.AUTOMATIC, splitWindow = null, sidePanel = true)!!
         assertEquals(listOf(1706, 1280, 852), CarPlayViewAreas.SIDE_PANEL_SIXTHS.map { areas.areas[areas.sidePanel(sixths = it)!!].width })

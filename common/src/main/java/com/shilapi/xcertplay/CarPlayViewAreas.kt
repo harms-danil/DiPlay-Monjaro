@@ -117,18 +117,16 @@ class CarPlayViewAreas private constructor(
             dock: CarPlayDock,
             splitWindow: Pair<Float, Float>?,
             sidePanel: Boolean = false,
-            rightHandDrive: Boolean = false,
         ): CarPlayViewAreas? =
             build(width, height, listOf(Screen(width, height, portrait = height > width)), dock,
-                splitWindow = { splitWindow }, startPortrait = height > width, sidePanel = sidePanel,
-                rightHandDrive = rightHandDrive)
+                splitWindow = { splitWindow }, startPortrait = height > width, sidePanel = sidePanel)
 
         /**
          * The areas for a [canvasWidth] x [canvasHeight] stream holding [screens] (each at its top-left
          * corner), or null when the whole stream as one area will do (one screen, automatic dock, no split
          * screen). [splitWindow] gives the split-screen window on a portrait or landscape screen as
          * fractions of that full screen, or null without split-screen support. With [sidePanel], CarPlay
-         * also gets two thirds of each screen beside a DiPlay panel, nearer the driver ([rightHandDrive]).
+         * also gets two thirds of each screen beside a DiPlay panel, nearer the driver.
          */
         fun build(
             canvasWidth: Int,
@@ -138,7 +136,6 @@ class CarPlayViewAreas private constructor(
             splitWindow: (portrait: Boolean) -> Pair<Float, Float>?,
             startPortrait: Boolean,
             sidePanel: Boolean = false,
-            rightHandDrive: Boolean = false,
         ): CarPlayViewAreas? {
             val splits = screens.associateWith { splitWindow(it.portrait) }
             if (screens.size == 1 && dock.edge == null && splits.values.all { it == null } && !sidePanel &&
@@ -166,9 +163,8 @@ class CarPlayViewAreas private constructor(
                 // on the passenger's side) or the top of a portrait one (the panel at the bottom).
                 val width = if (screen.portrait) screen.width else (screen.width * sixths / 6) and 1.inv()
                 val height = if (screen.portrait) (screen.height * sixths / 6) and 1.inv() else screen.height
-                val originX = if (rightHandDrive) screen.width - width else 0
                 for (edge in edges) {
-                    areas += AirPlayViewArea(width, height, originX = originX, dockEdge = edge)
+                    areas += AirPlayViewArea(width, height, dockEdge = edge)
                     slots += Slot(Kind.SIDE_PANEL, screen.portrait, sixths)
                 }
             }

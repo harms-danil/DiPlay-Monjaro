@@ -447,10 +447,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var oemLabel = AirPlayPersistence.DEFAULT_OEM_LABEL
     private var fps = AirPlayDisplaySettings.DEFAULT_FPS
     private var widthPhysicalMm = AirPlayDisplaySettings.DEFAULT_WIDTH_PHYSICAL_MM
-    private var physicalSizeBasis = AirPlayDisplaySettings.DEFAULT_PHYSICAL_SIZE_BASIS
     private var maximumDetectedWidthPixels = 0
     private var maximumDetectedHeightPixels = 0
-    private var rightHandDrive = false
     /** The view areas the next session declares (see createAirPlayConfig). */
     private var pendingViewAreas: CarPlayViewAreas? = null
     /** The dock the running session declared; null before the first connection. */
@@ -571,6 +569,15 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     private var heldTouchX = 0f
     private var heldTouchY = 0f
     private val sendHeldTouch = Runnable { flushHeldTouch() }
+    // The quick menu by a double tap with two fingers. One finger drags the map and two pinch it, so both move; these
+    // fingers stay. The iPhone sees nothing of the taps until they turn out to be its own.
+    /** [heldTouch] is two fingers that landed together and have neither moved nor stayed for long. */
+    private var twoFingerTap = false
+    /** The pointer id of the one that has lifted already, or -1. */
+    private var liftedFinger = -1
+    /** The first tap, lifted; a second one opens the menu. */
+    private var firstTap: Pair<MotionEvent, CarPlayVideoLayout>? = null
+    private val sendFirstTap = Runnable { flushFirstTap() }
     private val shuttingDown = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val requestDelayedAssignedSiri = Runnable {
@@ -589,6 +596,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     // The side panel's whole screen in window pixels and the panel edge that faces CarPlay (Gravity.START when
     // the panel is right of CarPlay, END when left of it, TOP when below it), for dragging that edge.
     private var sidePanelScreen: RectF? = null
+    // TODO(tech debt): never END since the right-hand drive setting went (1.14.0): CarPlay is always on the left. Remove
+    //  the END cases, "originX > 0 -> Gravity.LEFT" in the tab's edge and the last branch of CarPlayViewAreas.panelRect.
     private var sidePanelEdge = Gravity.START
     private var sidePanelDrag: FloatArray? = null
     // The grip on the panel edge shows for a few seconds when the panel opens or its edge is touched, then fades.
@@ -859,12 +868,10 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         oemLabel = AirPlayPersistence.loadOemLabel(this)
         fps = AirPlayPersistence.loadFps(this)
         widthPhysicalMm = AirPlayPersistence.loadWidthPhysicalMm(this)
-        physicalSizeBasis = AirPlayPersistence.loadPhysicalSizeBasis(this)
-        rightHandDrive = AirPlayPersistence.loadRightHandDrive(this)
         mainDisplayDisableSafeArea = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
     }
 
-    /** The black corners are DiPlay's own drawing, so a radius applies at once; the iPhone's mask needs a new session. */
+    /** The black corners are DiPlay's own drawing, so a radius applies at once. */
     private fun loadCornerRadius() {
         blackCornerRadiusDp = AirPlayPersistence.loadBlackCornerRadiusDp(this)
         blackCornerOverlay?.radiusDp = localCornerRadius()
@@ -1688,7 +1695,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         CallCardOutput.detachHost(callCardHost)
         runCatching { unregisterReceiver(bluetoothOnReceiver) }
         mainHandler.removeCallbacks(hideTemporarySystemBars)
-        dropHeldTouch()
+        dropUnsentTouches()
         discardLastPicture()
         if (pictureCopyThreadStarted) pictureCopyThread.quitSafely()
         resetSidePanel()
@@ -2507,6 +2514,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
 
     private fun settingsGestureHintText(): String =
         if (gestureFingerCount == 0) getString(R.string.settings_gesture_disabled_hint)
+        else if (opensByDoubleTap()) getString(R.string.open_diplay_settings_double_tap_hint)
         else getString(R.string.open_diplay_settings_hint, gestureFingerCount)
 
     private fun mfiTargetLabel(target: MfiTarget): String = when (target) {
@@ -2670,7 +2678,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         val viewAreas = CarPlayViewAreas.build(display.widthPixels, display.heightPixels, listOf(
             CarPlayViewAreas.Screen(display.widthPixels, display.heightPixels, portrait = display.heightPixels > display.widthPixels),
         ), dock, splitWindow, startPortrait = display.heightPixels > display.widthPixels,
-            sidePanel = true, rightHandDrive = rightHandDrive)
+            sidePanel = true)
         pendingViewAreas = viewAreas
         appendLog(if (viewAreas != null) "Side panel: areas=${viewAreas.areas.size}" else "Side panel: this screen has no view areas")
         val declared = if (viewAreas == null) canvas else canvas.copy(viewAreas = viewAreas.areas, initialViewArea = viewAreas.current)
@@ -2702,7 +2710,6 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             sourceVersion = "950.7.1",
             main = declared,
             cluster = clusterDisplayConfig(),
-            rightHandDrive = rightHandDrive,
             hevc = sessionHevc,
             microphone = microphoneAvailable,
             microphoneOpus = com.shilapi.xcertplay.media.OpusEncoderSupport.isAvailable(),
@@ -2776,9 +2783,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             currentWidthPixels = size.width,
             currentHeightPixels = size.height,
             maximumWidthPixels = maxOf(maximumDetectedWidthPixels, size.width),
-            maximumHeightPixels = maxOf(maximumDetectedHeightPixels, size.height),
-            referenceMillimeters = widthPhysicalMm,
-            basis = physicalSizeBasis,
+            maximumWidthMillimeters = widthPhysicalMm,
         )
 
     private fun refreshDisplaySizeAfterLayout() {
@@ -3800,7 +3805,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         owner.awaitVideoReleased(sinkReleaseWaitMillis)
     }
 
-    /** The swipe down over CarPlay. */
+    /** By the driver's gesture over CarPlay. */
     private fun openQuickMenu() = openQuickMenu(null)
 
     /** [focus]: the button a knob or a remote was on. */
@@ -4189,6 +4194,7 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             }
             return true
         }
+        if (opensByDoubleTap() && holdTwoFingerTap(event, content)) return true
         if (gestureFingerCount > 0 && holdTouch(event, content)) return true
         flushHeldTouch()
         val contacts = CarPlayTouchMapper.contacts(event, content)
@@ -4255,9 +4261,75 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             ambientLightThreshold, ambientDelaySeconds, nightSchedule)
     }
 
+    private fun opensByDoubleTap(): Boolean = gestureFingerCount == AirPlayPersistence.QUICK_MENU_DOUBLE_TAP
+
+    /** True while [event] belongs to a two-finger tap that may open the quick menu, or when it opens it. */
+    private fun holdTwoFingerTap(event: MotionEvent, content: CarPlayVideoLayout): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            // This touch decides what the first tap was: every way out of [heldTouch] opens the menu or sends the tap.
+            mainHandler.removeCallbacks(sendFirstTap)
+            return false
+        }
+        val held = heldTouch ?: return false
+        if (!twoFingerTap) {
+            // The first finger has not reached the iPhone, so these two landed together.
+            if (event.actionMasked != MotionEvent.ACTION_POINTER_DOWN || event.pointerCount != 2) return false
+            mainHandler.removeCallbacks(sendHeldTouch)
+            held.recycle()
+            heldTouch = MotionEvent.obtain(event)
+            twoFingerTap = true
+            liftedFinger = -1
+            mainHandler.postDelayed(sendHeldTouch, TWO_FINGER_TAP_MILLIS)
+            return true
+        }
+        val still = when (event.actionMasked) {
+            // [holdTouch] drops it.
+            MotionEvent.ACTION_CANCEL -> return false
+            MotionEvent.ACTION_POINTER_UP -> {
+                liftedFinger = event.getPointerId(event.actionIndex)
+                true
+            }
+            // Past the slop it is a pinch or a drag; the iPhone then gets it from where the fingers landed.
+            MotionEvent.ACTION_MOVE -> (0 until event.pointerCount).all { i ->
+                val from = held.findPointerIndex(event.getPointerId(i))
+                from >= 0 && Math.hypot((event.getX(i) - held.getX(from)).toDouble(),
+                    (event.getY(i) - held.getY(from)).toDouble()) <= dp(TWO_FINGER_TAP_SLOP_DP)
+            }
+            MotionEvent.ACTION_UP -> {
+                if (firstTap != null) {
+                    appendLog("Quick menu: double tap with two fingers")
+                    dropUnsentTouches()
+                    openQuickMenu()
+                } else {
+                    mainHandler.removeCallbacks(sendHeldTouch)
+                    firstTap = held to content
+                    heldTouch = null
+                    heldTouchContent = null
+                    twoFingerTap = false
+                    mainHandler.postDelayed(sendFirstTap, ViewConfiguration.getDoubleTapTimeout().toLong())
+                }
+                true
+            }
+            else -> false
+        }
+        if (!still) flushHeldTouch()
+        return still
+    }
+
+    /** No second tap came: the first was meant for CarPlay. */
+    private fun flushFirstTap() {
+        mainHandler.removeCallbacks(sendFirstTap)
+        val (tap, content) = firstTap ?: return
+        firstTap = null
+        val fingers = CarPlayTouchMapper.contacts(tap, content)
+        controller?.sendTouch(fingers)
+        controller?.sendTouch(fingers.map { it.copy(down = false) })
+        tap.recycle()
+    }
+
     /** Releases every finger on the iPhone, and drops a touch that has not reached it yet. */
     private fun releaseCarPlayTouches() {
-        dropHeldTouch()
+        dropUnsentTouches()
         controller?.sendTouch(emptyList())
     }
 
@@ -4270,12 +4342,15 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 heldTouchContent = content
                 heldTouchX = event.x
                 heldTouchY = event.y
-                mainHandler.postDelayed(sendHeldTouch, SETTINGS_SWIPE_HOLD_MILLIS)
+                mainHandler.postDelayed(sendHeldTouch,
+                    if (opensByDoubleTap()) TWO_FINGERS_LAND_MILLIS else SETTINGS_SWIPE_HOLD_MILLIS)
                 return true
             }
             // Nothing reached the iPhone yet, so there is nothing to release.
             MotionEvent.ACTION_CANCEL -> if (heldTouch != null) {
                 dropHeldTouch()
+                // A tap before this touch was over.
+                flushFirstTap()
                 return true
             }
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -4293,18 +4368,33 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
     /** Sends a held touch as it stands, every finger down. */
     private fun flushHeldTouch() {
         mainHandler.removeCallbacks(sendHeldTouch)
+        flushFirstTap()
+        val lifted = liftedFinger.takeIf { twoFingerTap && it >= 0 }
+        twoFingerTap = false
         val held = heldTouch ?: return
         val content = heldTouchContent
         heldTouch = null
         heldTouchContent = null
-        val queued = content != null && controller?.sendTouch(CarPlayTouchMapper.contacts(held, content)) == true
+        val fingers = content?.let { CarPlayTouchMapper.contacts(held, it) }
+        val queued = fingers != null && controller?.sendTouch(fingers) == true
+        if (fingers != null && lifted != null) {
+            controller?.sendTouch(fingers.map { if (it.id == lifted) it.copy(down = false) else it })
+        }
         Log.i(TAG, "touch action=ACTION_DOWN pointers=${held.pointerCount} queued=$queued " +
             "heldMs=${SystemClock.uptimeMillis() - held.downTime}")
         held.recycle()
     }
 
+    private fun dropUnsentTouches() {
+        dropHeldTouch()
+        mainHandler.removeCallbacks(sendFirstTap)
+        firstTap?.first?.recycle()
+        firstTap = null
+    }
+
     private fun dropHeldTouch() {
         mainHandler.removeCallbacks(sendHeldTouch)
+        twoFingerTap = false
         heldTouch?.recycle()
         heldTouch = null
         heldTouchContent = null
@@ -4693,6 +4783,11 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
         const val PROTOCOL_TRACE_PREFIX = "TRACE "
         /** A Galaxy Note20 reported the third finger of a swipe 42 ms after the first. */
         const val SETTINGS_SWIPE_HOLD_MILLIS = 80L
+        /** With the double tap on, how long a still finger waits for the second one. */
+        const val TWO_FINGERS_LAND_MILLIS = 120L
+        const val TWO_FINGER_TAP_MILLIS = 250L
+        /** About 3 mm on the Monjaro's screen: fingers roll, and the car shakes. */
+        const val TWO_FINGER_TAP_SLOP_DP = 20
         const val SWIPE_DISTANCE_DP = 72
         const val SWIPE_DIRECTION_RATIO = 1.15f
         const val HOTSPOT_ACTION_WIDTH_DP = 330

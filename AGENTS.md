@@ -31,7 +31,7 @@ Ask which goal the driver has when they look for the setting. Use the first row 
 | Display | how CarPlay and DiPlay look on the head-unit screen | day/night mode, picture, size, resolution, frame rate, dock, system bars, multi-window resolution, split screen, video while parked, HEVC video, direct video output, low-latency decoding, app icon on the home screen |
 | Audio | what the driver hears | media and navigation streams, music buffer, buffered music, audio focus, other iPhone sound as music |
 | Navigation | location and turn-by-turn guidance | location to iPhone, turn hints, dashboard map and HUD map (with their sizes, positions and centre-screen card) |
-| Vehicle | how CarPlay fits this car and its driver | driving side, wheel keys (Siri, joystick and map zoom), car button, gestures that conflict with the head unit |
+| Vehicle | how CarPlay fits this car and its driver | wheel keys (Siri, joystick and map zoom), car button, gestures that conflict with the head unit |
 | Diagnostics | troubleshooting evidence | diagnostic reports |
 | Experiments | every feature under test, and only those | car hotspot import, wheel navigation volume, call echo cancellation |
 | Overview | nothing new | see "Overview" below |

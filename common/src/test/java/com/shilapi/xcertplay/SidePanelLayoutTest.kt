@@ -52,10 +52,10 @@ class SidePanelLayoutTest {
     }
 
     @Test fun letterboxedPanelKeepsItsPhysicalPassengerSideInEitherLayoutDirection() {
-        for (rtl in listOf(false, true)) for (rightHandDrive in listOf(false, true)) {
+        for (rtl in listOf(false, true)) {
             root.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             val areas = CarPlayViewAreas.build(2560, 1440, CarPlayDock.AUTOMATIC, null,
-                sidePanel = true, rightHandDrive = rightHandDrive)!!
+                sidePanel = true)!!
             areas.use(areas.sidePanel()!!)
             set("sessionDisplay", CarPlaySessionDisplay(2560, 1440, Surface.ROTATION_0,
                 true, true, 1200, 1200, areas))
@@ -63,7 +63,7 @@ class SidePanelLayoutTest {
             root.measure(exact(1200), exact(1200))
             root.layout(0, 0, 1200, 1200)
             assertEquals(if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR, root.layoutDirection)
-            assertEquals("rtl=$rtl rightHandDrive=$rightHandDrive", if (rightHandDrive) 0 else 800, panel.left)
+            assertEquals("rtl=$rtl", 800, panel.left)
             assertEquals(263, panel.top)
             assertEquals(400, panel.width)
             assertEquals(675, panel.height)
@@ -73,7 +73,7 @@ class SidePanelLayoutTest {
     @Test fun portraitPanelCoversTheBottomStripOfTheSquareStream() {
         val areas = CarPlayViewAreas.build(2560, 2560, listOf(
             CarPlayViewAreas.Screen(2560, 1440, false), CarPlayViewAreas.Screen(1440, 2560, true)),
-            CarPlayDock.AUTOMATIC, { null }, true, sidePanel = true, rightHandDrive = true)!!
+            CarPlayDock.AUTOMATIC, { null }, true, sidePanel = true)!!
         areas.use(areas.sidePanel(true)!!)
         set("sessionDisplay", CarPlaySessionDisplay(2560, 2560, Surface.ROTATION_90,
             true, true, 900, 1600, areas))

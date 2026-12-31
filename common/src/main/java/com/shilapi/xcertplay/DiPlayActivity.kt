@@ -51,7 +51,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.airplay.AirPlayDisplaySettings
-import com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.airplay.ClusterTurnCardOverlay
@@ -109,7 +108,6 @@ internal enum class SettingsCategory {
 
 /** A settings card. Every entry needs one category in [SettingsInformationArchitecture]; see AGENTS.md. */
 internal enum class SettingsSection {
-    CAR_MAKE,
     CARPLAY_CONTROLS,
     WHEEL_KEYS,
     CONNECTION_SETUP,
@@ -163,7 +161,6 @@ internal object SettingsInformationArchitecture {
         SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.DASHBOARD_MAP,
             SettingsSection.HUD_INFO),
         SettingsCategory.VEHICLE to setOf(
-            SettingsSection.CAR_MAKE,
             SettingsSection.CARPLAY_CONTROLS,
             SettingsSection.WHEEL_KEYS,
             SettingsSection.CAR_BUTTON,
@@ -212,7 +209,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
     private var page = "home"
     private var settingsCategory = SettingsCategory.OVERVIEW
     private var connectionSettingsReturnCategory: SettingsCategory? = null
-    private var setupStep = SetupGuide.STEP_CAR
+    private var setupStep = SetupGuide.STEP_CONNECTION
     private var setupFromSettings = false
     private var settingsSectionFilter: Set<SettingsSection>? = null
     private var clusterSafeAreaDialog: Dialog? = null
@@ -465,7 +462,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             ?: SettingsCategory.OVERVIEW
         connectionSettingsReturnCategory = savedInstanceState?.getString("connection_settings_return_category")
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
-        setupStep = savedInstanceState?.getInt("setup_step") ?: SetupGuide.STEP_CAR
+        setupStep = savedInstanceState?.getInt("setup_step") ?: SetupGuide.STEP_CONNECTION
         setupFromSettings = savedInstanceState?.getBoolean("setup_from_settings") ?: false
         pickedWholeLogExport = savedInstanceState?.getBoolean("picked_whole_log_export") ?: false
         page = savedInstanceState?.getString("page") ?: requestedPage(intent)
@@ -497,9 +494,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
      * ("removeChild: container=Task is not a child of container=Stack"), and Back ended the app. The driver still
      * leaves: the task goes to the background, with the screen kept.
      */
-    private fun leaveUnfinished(error: IllegalArgumentException) {
-        Log.w("DiPlay", "Back: Android refused to finish the screen", error)
-        SessionLogLines.append(applicationContext, "Back: Android refused to finish the screen (${error.javaClass.simpleName}); moved to the background")
+    private fun leaveUnfinished(error: IllegalArgumentException, from: String = "Back") {
+        Log.w("DiPlay", "$from: Android refused to finish the screen", error)
+        SessionLogLines.append(applicationContext, "$from: Android refused to finish the screen (${error.javaClass.simpleName}); moved to the background")
         runCatching { moveTaskToBack(true) }
     }
 
@@ -632,7 +629,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
 
     override fun onResume() {
         super.onResume()
-        carMakeCache = null
         WheelKeyService.restoreIfNeeded(this)
         applyFullscreenMode()
         // Returning from another activity can bring the head unit's own density back.
@@ -1008,7 +1004,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 page = "settings"
                 settingsCategory = backupOpenedFrom
             }
-            page == "setup" && setupStep > SetupGuide.STEP_CAR -> setupStep--
+            page == "setup" && setupStep > SetupGuide.STEP_CONNECTION -> setupStep--
             page == "setup" -> {
                 closeSetupGuide()
                 return
@@ -1135,7 +1131,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 runCatching { DiPlayExit.release(app) }.onFailure { Log.w("DiPlay-Exit", "exit cleanup failed", it) }
                 CarPlayBonjour.awaitPreviousClose()
                 runOnUiThread {
-                    finishAndRemoveTask()
+                    try { finishAndRemoveTask() } catch (error: IllegalArgumentException) { leaveUnfinished(error, "Exit") }
                     Handler(Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
                 }
             }, "diplay-exit").start()
@@ -2566,13 +2562,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
     }
 
     private fun allSettingsSections(content: LinearLayout) {
-        filteredSection(content, SettingsSection.CAR_MAKE,
-            getString(R.string.settings_car_make_title), R.drawable.ic_dp_car, ::carMakeControls)
         filteredSection(content, SettingsSection.CARPLAY_CONTROLS,
             getString(R.string.carplay_controls), R.drawable.ic_dp_controls) { card ->
-            val gestureFingers = listOf(0, 2, 3, 4)
+            val gestureFingers = listOf(0, AirPlayPersistence.QUICK_MENU_DOUBLE_TAP, 2, 3)
             choice(card, getString(R.string.settings_gesture_fingers_label),
-                gestureFingers.map { if (it == 0) getString(R.string.settings_gesture_disabled) else getString(R.string.settings_gesture_fingers_option, it) },
+                gestureFingers.map {
+                    when (it) {
+                        0 -> getString(R.string.settings_gesture_disabled)
+                        AirPlayPersistence.QUICK_MENU_DOUBLE_TAP -> getString(R.string.settings_gesture_double_tap_option)
+                        else -> getString(R.string.settings_gesture_fingers_option, it)
+                    }
+                },
                 gestureFingers.indexOf(AirPlayPersistence.loadSettingsGestureFingers(this)).coerceAtLeast(0),
                 nextConnection = false) {
                 AirPlayPersistence.saveSettingsGestureFingers(this, gestureFingers[it])
@@ -2580,7 +2580,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             card.addView(label(getString(R.string.settings_gesture_fingers_hint), 14, MUTED).apply {
                 setPadding(0, dp(10), 0, 0)
             })
-            toggle(card, getString(R.string.right_hand_drive), getString(R.string.place_carplay_s_controls_closer_to_the_driver), AirPlayPersistence.loadRightHandDrive(this)) { AirPlayPersistence.saveRightHandDrive(this, it); markReconnectNeeded() }
         }
         filteredSection(content, SettingsSection.WHEEL_KEYS,
             getString(R.string.settings_wheel_keys), R.drawable.ic_dp_controls, ::wheelKeysSettings)
@@ -2801,7 +2800,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 column.addView(detailedNote(getString(R.string.settings_picture_note),
                     getString(R.string.settings_picture_note_details), 14))
             }, joined = 3)
-            physicalSizeBasisControl(card)
             // DiPlay's own text size, beside CarPlay's size and resolution so the two are not mistaken for each
             // other (2026-12-15: it sat at the end of the card, its note far below the row).
             // Laid out as the row above, so its note sits as near its button.
@@ -5429,7 +5427,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
 
     private fun openSetupGuide(fromSettings: Boolean) {
         setupFromSettings = fromSettings
-        setupStep = SetupGuide.STEP_CAR
+        setupStep = SetupGuide.STEP_CONNECTION
         page = "setup"
         render()
     }
@@ -5438,13 +5436,13 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         SetupGuide.markSeen(this)
         page = if (setupFromSettings) "settings" else "home"
         setupFromSettings = false
-        setupStep = SetupGuide.STEP_CAR
+        setupStep = SetupGuide.STEP_CONNECTION
         render()
         if (connectNow) connect(AirPlayPersistence.loadWirelessEnabled(this), "setup guide")
     }
 
     private fun setupGuide(content: LinearLayout) {
-        val step = setupStep.coerceIn(SetupGuide.STEP_CAR, SetupGuide.STEP_DONE)
+        val step = setupStep.coerceIn(SetupGuide.STEP_CONNECTION, SetupGuide.STEP_DONE)
         content.addView(label(getString(R.string.setup_step_of, step + 1, SetupGuide.STEP_COUNT), 13, ACCENT, true)
             .apply { letterSpacing = .12f })
         val progress = row().apply { setPadding(0, dp(10), 0, dp(20)) }
@@ -5457,7 +5455,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         }
         content.addView(progress)
         when (step) {
-            SetupGuide.STEP_CAR -> setupCarStep(content)
             SetupGuide.STEP_CONNECTION -> setupConnectionStep(content)
             SetupGuide.STEP_IPHONE -> setupIphoneStep(content)
             SetupGuide.STEP_FEATURES -> setupFeaturesStep(content)
@@ -5478,46 +5475,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
     private fun setupTitle(content: LinearLayout, title: Int, description: String) {
         content.addView(label(getString(title), 34, TEXT, true))
         content.addView(label(description, 17, MUTED).apply { setPadding(0, dp(8), 0, dp(24)) })
-    }
-
-    /** Geely or another car, above the step that belongs to it. */
-    private fun setupCarMakeChoice(content: LinearLayout) {
-        val card = card()
-        card.addView(label(getString(R.string.setup_car_make_choose), 22, TEXT, true))
-        val wide = resources.configuration.screenWidthDp >= 850
-        val choices = if (wide) row() else column()
-        val selected = carMake()
-        CarMake.entries.forEachIndexed { index, make ->
-            val chosen = make == selected
-            choices.addView(button("${if (chosen) "✓  " else ""}${carMakeLabel(make)}", chosen) {
-                if (CarMake.saved(this) != make) chooseCarMake(make)
-            }, if (wide) LinearLayout.LayoutParams(0, dp(60), 1f).apply {
-                topMargin = dp(12); if (index > 0) marginStart = dp(12)
-            } else matchButton(12, 60))
-        }
-        card.addView(choices)
-        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-    }
-
-    private fun setupOtherCarStep(content: LinearLayout) {
-        setupTitle(content, R.string.setup_car_title, getString(R.string.setup_car_other))
-        setupCarMakeChoice(content)
-    }
-
-    private fun setupGeelyCarStep(content: LinearLayout) {
-        setupTitle(content, R.string.setup_car_title, getString(R.string.setup_car_geely))
-        setupCarMakeChoice(content)
-        val card = card()
-        card.addView(label(getString(R.string.setup_car_geely_name), 22, READY, true))
-        card.addView(label(getString(R.string.setup_car_geely_note), 16, MUTED).apply { setPadding(0, dp(8), 0, 0) })
-        Build.FINGERPRINT?.takeIf { it.isNotBlank() }?.let {
-            card.addView(label(getString(R.string.setup_car_evidence, it), 13, MUTED).apply { setPadding(0, dp(16), 0, 0) })
-        }
-        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-    }
-
-    private fun setupCarStep(content: LinearLayout) {
-        if (carMake() == CarMake.GEELY) setupGeelyCarStep(content) else setupOtherCarStep(content)
     }
 
     private fun setupConnectionStep(content: LinearLayout) {
@@ -5666,7 +5623,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         card.addView(button(getString(R.string.settings), false) {
             SetupGuide.markSeen(this)
             setupFromSettings = false
-            setupStep = SetupGuide.STEP_CAR
+            setupStep = SetupGuide.STEP_CONNECTION
             page = "settings"
             render()
         }, matchButton(12, 60))
@@ -6722,21 +6679,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         }
     }
 
-    /** A radius is DiPlay's own drawing and applies on return to CarPlay; the iPhone's mask comes with a new session. */
+    /** DiPlay's own drawing: applies on return to CarPlay. */
     private fun blackCornerControl(card: LinearLayout) {
-        val mask = CarPlayBlackCornerOverlay.IPHONE_MASK
         val radii = CarPlayBlackCornerOverlay.RADII_DP
-        val current = AirPlayPersistence.loadBlackCornerRadiusDp(this)
         choice(card, getString(R.string.black_corner_overlay), radii.map {
             when (it) {
-                mask -> getString(R.string.iphone_corner_mask_mode)
-                0 -> getString(R.string.black_corner_overlay_off)
-                else -> getString(R.string.black_corner_overlay_value, it)
+                CarPlayBlackCornerOverlay.LIKE_CAR_PANEL_DP -> getString(R.string.black_corner_overlay_like_panel)
+                CarPlayBlackCornerOverlay.LARGE_DP -> getString(R.string.black_corner_overlay_large)
+                else -> getString(R.string.black_corner_overlay_off)
             }
-        }, radii.indexOf(current), nextConnection = false) { index ->
-            val before = AirPlayPersistence.loadBlackCornerRadiusDp(this)
+        }, radii.indexOf(AirPlayPersistence.loadBlackCornerRadiusDp(this)), nextConnection = false) { index ->
             AirPlayPersistence.saveBlackCornerRadiusDp(this, radii[index])
-            if (before == mask || radii[index] == mask) markReconnectNeeded()
         }
         card.addView(detailedNote(getString(R.string.settings_black_corners_short),
             getString(R.string.black_corner_overlay_description), 14).apply { setPadding(0, 0, 0, dp(18)) })
@@ -7124,35 +7077,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
     private var carMakeCache: CarMake? = null
     private fun carMake(): CarMake = carMakeCache ?: CarMake.current(this).also { carMakeCache = it }
 
-    private fun carMakeLabel(make: CarMake): String = when (make) {
-        CarMake.GEELY -> getString(R.string.setup_car_geely_name)
-        CarMake.OTHER -> getString(R.string.car_make_other)
-    }
-
-    /** Saves the driver's car. The CarPlay car button follows it at the next connection. */
-    private fun chooseCarMake(make: CarMake) {
-        val before = carMake()
-        CarMake.save(this, make)
-        carMakeCache = make
-        if (make != before) markReconnectNeeded()
-        render()
-    }
-
-    private fun carMakeControls(card: LinearLayout) {
-        val makes = CarMake.entries
-        choice(card, getString(R.string.settings_car_make_title), makes.map(::carMakeLabel), makes.indexOf(carMake()),
-            nextConnection = false) { chooseCarMake(makes[it]) }
-        card.addView(label(getString(R.string.settings_car_make_description), 14, MUTED))
-        val detected = CarMake.detected(this)
-        if (detected != carMake()) {
-            val note = if (detected == CarMake.GEELY) R.string.settings_car_make_detected_geely
-                else R.string.settings_car_make_detected_other
-            card.addView(label(getString(note), 14, WARNING).apply {
-                setPadding(0, dp(SETTINGS_BLOCK_GAP_DP), 0, 0)
-            })
-        }
-    }
-
     private fun carButtonControls(parent: LinearLayout) {
         val custom = AirPlayPersistence.loadCustomAirPlayIconFile(this)?.let { BitmapFactory.decodeFile(it.absolutePath) }
         val preview = row().apply { gravity = Gravity.CENTER_VERTICAL }
@@ -7220,7 +7144,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         fun halves() = LinearLayout.LayoutParams(-1, -2).apply { marginStart = half; marginEnd = half }
         val columns = row().apply { gravity = Gravity.TOP }
         var shared: LinearLayout? = null
-        var hasNotes = false
         var sharedButtons: LinearLayout? = null
         builds.forEachIndexed { index, build ->
             val scratch = column()
@@ -7246,26 +7169,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 target = scratch
             }
             views.drop(1).forEach { note ->
-                // Nearer its own button than the next control, so it reads as that button's note (2026-12-15).
-                note.setPadding(note.paddingLeft, dp(NOTE_AIR_DP), note.paddingRight, dp(NOTE_AIR_DP))
-                hasNotes = true
-                // A note with an "i" button: the button is taller than one text line and pushed the text down. Let it
-                // overhang the line instead, so every note sits the same gap under its button.
-                if (note is LinearLayout && note.childCount == 2) {
-                    val text = note.getChildAt(0)
-                    text.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                    (note.getChildAt(1).layoutParams as LinearLayout.LayoutParams).apply {
-                        val overhang = -((height - text.measuredHeight) / 2).coerceAtLeast(0)
-                        topMargin = overhang
-                        bottomMargin = overhang
-                    }
-                }
+                placeUnderControl(note)
+                columns.tag = NOTES_ROW
                 target.addView(note, halves())
             }
         }
         card.addView(columns, LinearLayout.LayoutParams(-1, -2).apply {
             // A note carries its own air below; a row of buttons alone keeps the usual block gap.
-            marginStart = -half; marginEnd = -half; bottomMargin = if (hasNotes) 0 else dp(SETTINGS_BLOCK_GAP_DP)
+            marginStart = -half; marginEnd = -half; bottomMargin = if (columns.tag == NOTES_ROW) 0 else dp(SETTINGS_BLOCK_GAP_DP)
         })
     }
 
@@ -7296,18 +7207,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 }.setNegativeButton(getString(R.string.cancel), null).show()
         }
         parent.addView(button, matchButton(0, 60)); parent.addView(space(12))
-    }
-
-    private fun physicalSizeBasisControl(parent: LinearLayout) {
-        val bases = AirPlayPhysicalSizeBasis.entries
-        choice(parent, getString(R.string.physical_size_basis),
-            listOf(getString(R.string.widest_width), getString(R.string.longest_height)),
-            bases.indexOf(AirPlayPersistence.loadPhysicalSizeBasis(this))) {
-            AirPlayPersistence.savePhysicalSizeBasis(this, bases[it])
-        }
-        parent.addView(label(getString(R.string.settings_physical_size_basis_note), 14, MUTED).apply {
-            setPadding(0, 0, 0, dp(18))
-        })
     }
 
     private fun frameRateControl(parent: LinearLayout) {
@@ -8168,8 +8067,26 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
 
     private fun showDetails(title: String?, text: String) = showDetailsDialog(title, text)
 
+    /** The same gap for every note under a button or a row of them, so it reads as that button's note (2026-12-15). */
+    private fun placeUnderControl(note: View) {
+        note.setPadding(note.paddingLeft, dp(NOTE_AIR_DP), note.paddingRight, dp(NOTE_AIR_DP))
+        // A note with an "i" button: the button is taller than one text line and pushed the text down. Let it
+        // overhang the line instead; the padding has room for it.
+        if (note is LinearLayout && note.childCount == 2) {
+            note.clipToPadding = false
+            val text = note.getChildAt(0)
+            text.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            (note.getChildAt(1).layoutParams as LinearLayout.LayoutParams).apply {
+                val overhang = (height - text.measuredHeight).coerceAtLeast(0)
+                topMargin = -(overhang / 2)
+                bottomMargin = -(overhang - overhang / 2)
+            }
+        }
+    }
+
     /** A note cut to one line; [details] opens from its "i" button, as on a switch row. */
     private fun detailedNote(short: String, details: String, size: Int): LinearLayout = LinearLayout(this).apply {
+        tag = DETAILED_NOTE
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(label(short, size, MUTED), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -8537,10 +8454,19 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         fun isNote(view: View?) = view is TextView && view !is Button
         fun isToggleRow(view: View?) = view is LinearLayout && view.orientation == LinearLayout.HORIZONTAL &&
             (0 until view.childCount).any { view.getChildAt(it) is Switch }
-        fun isControl(view: View?) = view is Button || isToggleRow(view)
+        fun isButtons(view: View?) = view is Button || view is LinearLayout && view.childCount > 0 &&
+            view.orientation == LinearLayout.HORIZONTAL && !isToggleRow(view) &&
+            (0 until view.childCount).all { view.getChildAt(it).let { child -> child is Button || child.tag == SPACER } }
+        fun isControl(view: View?) = isButtons(view) || isToggleRow(view)
+        // A note with an "i" button brings its own gap to the control above it, see [placeUnderControl].
+        fun gapAfterControl(control: View, next: View?) = when {
+            next?.tag == DETAILED_NOTE -> 0
+            isNote(next) -> if (isButtons(control)) NOTE_AIR_DP else NOTE_ATTACH_GAP_DP
+            else -> CONTROL_GAP_DP
+        }
         var previous: View? = null
         var last: View? = null
-        var noteFollowsButton = false
+        var noteOf: View? = null
         for (i in 0 until container.childCount) {
             val child = container.getChildAt(i)
             val next = container.getChildAt(i + 1)
@@ -8548,22 +8474,28 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
             when {
                 child is Button -> {
                     lp.height = dp(CONTROL_HEIGHT_DP); lp.topMargin = 0
-                    lp.bottomMargin = dp(if (isNote(next)) NOTE_ATTACH_GAP_DP else CONTROL_GAP_DP)
+                    lp.bottomMargin = dp(gapAfterControl(child, next))
                 }
                 // Toggle rows carried their own vertical padding, which doubled the gap after a button.
                 isToggleRow(child) -> {
                     child.setPadding(child.paddingLeft, 0, child.paddingRight, 0)
                     lp.topMargin = 0
-                    lp.bottomMargin = dp(if (isNote(next)) NOTE_ATTACH_GAP_DP else CONTROL_GAP_DP)
+                    lp.bottomMargin = dp(gapAfterControl(child, next))
+                }
+                isButtons(child) -> { lp.topMargin = 0; lp.bottomMargin = dp(gapAfterControl(child, next)) }
+                child.tag == DETAILED_NOTE && isControl(previous) -> {
+                    placeUnderControl(child)
+                    lp.topMargin = 0; lp.bottomMargin = dp(CONTROL_GAP_DP)
                 }
                 child is TextView -> {
-                    if (!isNote(previous)) noteFollowsButton = isControl(previous)
+                    if (!isNote(previous)) noteOf = previous?.takeIf(::isControl)
                     child.setPadding(child.paddingLeft, 0, child.paddingRight, 0)
                     lp.topMargin = 0
                     // Lines of one note stay together; the gap after the last line closes the group.
                     lp.bottomMargin = dp(when {
                         isNote(next) -> NOTE_LINE_GAP_DP
-                        noteFollowsButton -> GROUP_GAP_DP
+                        isButtons(noteOf) -> NOTE_AIR_DP + CONTROL_GAP_DP
+                        noteOf != null -> GROUP_GAP_DP
                         else -> CONTROL_GAP_DP
                     })
                 }
@@ -8580,7 +8512,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         }
         // A nested group keeps its trailing gap so it does not touch the control after it.
         if (isCard && !(last is LinearLayout && last.orientation == LinearLayout.VERTICAL)) {
-            (last?.layoutParams as? LinearLayout.LayoutParams)?.let { it.bottomMargin = 0; last.layoutParams = it }
+            // A note with an "i" button keeps the padding its button overhangs into, so that goes over the card's own.
+            val air = when (last?.tag) {
+                DETAILED_NOTE -> last.paddingBottom
+                NOTES_ROW -> dp(NOTE_AIR_DP)
+                else -> 0
+            }
+            if (air > 0) container.clipToPadding = false
+            (last?.layoutParams as? LinearLayout.LayoutParams)?.let { it.bottomMargin = -air; last.layoutParams = it }
         }
     }
     // Rounded, not truncated: below 160 dpi dp(1) became 0 and every border vanished.
@@ -8757,6 +8696,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         private const val VALUE_SEPARATOR = " · "
         private const val SEARCH_HIGHLIGHT_MILLIS = 900L
         private const val SPACER = "spacer"
+        private const val DETAILED_NOTE = "detailed_note"
+        /** Columns of buttons with notes under them, see [sideBySide]. */
+        private const val NOTES_ROW = "notes_row"
         private const val CONTROL_HEIGHT_DP = 60
         /** A row of short action buttons that share one line (check, change, restore). */
         private const val SETTINGS_ACTION_ROW_HEIGHT_DP = 46
@@ -8766,7 +8708,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         private const val NOTE_ATTACH_GAP_DP = 6
         private const val ABOUT_NOTES_MAX_DP = 160
         private const val SETTINGS_BLOCK_GAP_DP = 16
-        /** Above and below a note under a row of buttons. */
+        /** Above and below a note under a button or a row of them; [CONTROL_GAP_DP] more before the next control. */
         private const val NOTE_AIR_DP = 16
         /** HUD map window steps on display 2: fine enough for the windshield, coarse enough for a finger. */
         private val HUD_POSITION_STEPS_X = (0..1920 step 8).toList()

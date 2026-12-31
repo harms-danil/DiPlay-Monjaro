@@ -36,6 +36,8 @@ class NtpClockPeerTest {
         return synced - (System.currentTimeMillis() / 1000 + NTP_EPOCH_OFFSET)
     }
 
+    private var heardNs: Long? = null
+
     private fun runExchange(replyFrom: InetAddress): Long {
         val ntp = NtpClock()
         val phone = DatagramSocket(InetSocketAddress(iphone, 0))
@@ -51,6 +53,7 @@ class NtpClockPeerTest {
                 replier.send(DatagramPacket(response, response.size, replyFrom, port))
             }
             Thread.sleep(300)
+            heardNs = ntp.lastReplyNs
             return driftSeconds(ntp)
         } finally {
             ntp.close()
@@ -63,12 +66,43 @@ class NtpClockPeerTest {
     fun aStrangersResponseCannotMoveTheClock() {
         val drift = runExchange(replyFrom = stranger)
         assertTrue("clock skewed by a non-peer source: drift=${drift}s", Math.abs(drift) < 60)
+        org.junit.Assert.assertNull("a stranger is no sign of the iPhone", heardNs)
     }
 
     @Test
     fun thePhonesResponseStillMovesTheClock() {
         val drift = runExchange(replyFrom = iphone)
         assertTrue("clock did not follow the peer: drift=${drift}s", drift > 3000)
+        assertTrue("the answer is remembered", System.nanoTime() - checkNotNull(heardNs) in 0..5_000_000_000L)
+    }
+
+    @Test
+    fun aLateAnswerIsASignOfTheIPhoneButNoSampleForTheClock() {
+        val ntp = NtpClock()
+        DatagramSocket(InetSocketAddress(iphone, 0)).use { phone ->
+            try {
+                phone.soTimeout = 3000
+                val port = ntp.listen()
+                ntp.start(iphone, phone.localPort)
+                fun request() = DatagramPacket(ByteArray(64), 64).also(phone::receive).data.copyOf(32)
+                // Each answer leaves after the next request is out. The clock moves only after two samples.
+                var asked = request()
+                repeat(2) {
+                    val next = request()
+                    val late = skewedResponse(asked)
+                    val before = ntp.lastReplyNs
+                    phone.send(DatagramPacket(late, late.size, iphone, port))
+                    val deadline = System.nanoTime() + 3_000_000_000L
+                    while (ntp.lastReplyNs == before && System.nanoTime() < deadline) Thread.sleep(10)
+                    org.junit.Assert.assertNotEquals("the late answer was heard", before, ntp.lastReplyNs)
+                    asked = next
+                }
+                Thread.sleep(100)
+                assertTrue("a late answer moved the clock", Math.abs(driftSeconds(ntp)) < 60)
+            } finally {
+                ntp.close()
+            }
+        }
     }
 
     private companion object {

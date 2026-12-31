@@ -173,7 +173,6 @@
     <string name="loading_image">Загрузка изображения</string>
     <string name="local_offline">Встроенный</string>
     <string name="location">Местоположение</string>
-    <string name="longest_height">Наибольшая высота</string>
     <string name="looking_for_your_paired_iphone">Поиск связанного iPhone…</string>
     <string name="made_possible_by_open_source">Реализовано благодаря открытому коду</string>
     <string name="make_diplay_feel_right_for_your_car">Сделайте DiPlay удобным для вашего автомобиля.</string>
@@ -207,8 +206,6 @@
     <string name="pairing_with_iphone">Связывание с iPhone</string>
     <string name="permissions_and_connection_help">Разрешения и справка по подключению</string>
     <string name="physical_length">Физическая длина</string>
-    <string name="physical_size_basis">Основа физического размера</string>
-    <string name="place_carplay_s_controls_closer_to_the_driver">Разместите элементы управления CarPlay ближе к водителю.</string>
     <string name="plug_your_iphone_into_a_usb_data_port_allow_carplay_when_y">Подключите iPhone к порту данных USB.\nРазрешите CarPlay, если iPhone попросит.</string>
     <string name="prefer_a_cable">Предпочитаете кабель?</string>
     <string name="preparing_mfi_authentication">Подготовка аутентификации MFi</string>
@@ -228,7 +225,6 @@
     <string name="resolution">Разрешение</string>
     <string name="return_from_car_settings_to_diplay_then_connect_accept_the">Вернитесь из настроек автомобиля в DiPlay и подключитесь. Примите запрос CarPlay на iPhone. Автомобильный тариф не требуется; доступность мобильных данных зависит от настроек сети телефона.</string>
     <string name="review_app_permissions">Проверить разрешения приложения</string>
-    <string name="right_hand_drive">Праворукий руль</string>
     <string name="s_1000_ms_most_stable">1000 мс · самая стабильная</string>
     <string name="s_1_choose_your_connection">1 · Выберите способ подключения</string>
     <string name="s_1_open_car_hotspot_settings_turn_the_hotspot_on_and_sele">1. Откройте настройки точки доступа автомобиля, включите её и выберите 5 ГГц, если доступно.\n2. Точно скопируйте ниже её имя и пароль.\n3. Оставляйте точку доступа включённой при подключении.</string>
@@ -289,7 +285,6 @@
     <string name="waiting_for_mfi_coprocessor">Ожидание сопроцессора MFi</string>
     <string name="waiting_for_paired_iphone">Ожидание связанного iPhone</string>
     <string name="wi_fi_direct_is_still_busy_close_the_other_projection_app">Wi-Fi Direct всё ещё занят. Закройте другое приложение проекции и повторите.</string>
-    <string name="widest_width">Наибольшая ширина</string>
     <string name="wireless_carplay">БЕСПРОВОДНОЙ CARPLAY</string>
     <string name="home_usb_carplay">CARPLAY ПО USB</string>
     <string name="wireless_carplay_2">Беспроводной CarPlay</string>
@@ -380,9 +375,11 @@
     <string name="turn_card_exit">Съезд %1$d</string>
     <string name="open_diplay_settings_hint">В CarPlay проведите вниз %1$d пальцами, чтобы открыть быстрое меню.</string>
     <string name="carplay_controls">Управление CarPlay</string>
-    <string name="settings_gesture_fingers_label">Быстрое меню · количество пальцев</string>
-    <string name="settings_gesture_fingers_option">%1$d пальцев</string>
-    <string name="settings_gesture_fingers_hint">Выберите число пальцев, не занятое головным устройством.</string>
+    <string name="open_diplay_settings_double_tap_hint">В CarPlay дважды быстро коснитесь экрана двумя пальцами, чтобы открыть быстрое меню.</string>
+    <string name="settings_gesture_fingers_label">Жест быстрого меню</string>
+    <string name="settings_gesture_double_tap_option">Двойной тап, 2 пальца</string>
+    <string name="settings_gesture_fingers_option">Свайп вниз, %1$d пальца</string>
+    <string name="settings_gesture_fingers_hint">Выберите жест, не занятый головным устройством. Если выбран свайп двумя пальцами, карту в CarPlay нельзя масштабировать щипком.</string>
     <string name="auto_car_hotspot_title">Автоматически включать точку доступа автомобиля</string>
     <string name="settings_car_hotspot_config_title">Импорт данных точки доступа автомобиля (экспериментально)</string>
     <string name="settings_car_hotspot_config_description">Вводить данные точки доступа вручную не нужно: данные автомобиля сначала импортируются. Если в автомобиле их нет, после подтверждения туда записываются данные DiPlay, и устройствам, использующим эту точку доступа, может потребоваться повторное подключение. На Android 11 и новее нужен ADB; на Android 8–10 недоступно.</string>
@@ -557,12 +554,10 @@
     <string name="settings_background_update_checks">Проверять обновления в фоне</string>
     <string name="settings_background_update_checks_description">Раз в час DiPlay проверяет GitHub на новую версию и открывает окно с ней. После ответа в окне её предлагает полоса на главном экране и в настройках. Загрузка начинается только после вашего нажатия.</string>
     <string name="setup_guide">Мастер настройки</string>
-    <string name="setup_guide_description">Проверьте автомобиль, выберите подключение и включите подходящие ему функции.</string>
+    <string name="setup_guide_description">Выберите подключение и включите нужные функции.</string>
     <string name="setup_step_of">ШАГ %1$d ИЗ %2$d</string>
     <string name="setup_skip">Пропустить настройку</string>
     <string name="setup_next">Далее</string>
-    <string name="setup_car_title">Ваш автомобиль</string>
-    <string name="setup_car_evidence">Версия системы: %1$s</string>
     <string name="setup_connection_title">Подключение</string>
     <string name="setup_connection_description">Выберите, как iPhone подключается к автомобилю.</string>
     <string name="setup_iphone_title">Подключите iPhone</string>
@@ -575,7 +570,7 @@
     <string name="setup_done_title">Всё готово</string>
     <string name="setup_done_description">Подключите iPhone сейчас. Этот мастер можно снова открыть в настройках.</string>
     <string name="settings_gesture_disabled">Выключено</string>
-    <string name="settings_gesture_disabled_hint">Жест смахивания вниз для открытия быстрого меню отключён.</string>
+    <string name="settings_gesture_disabled_hint">Жест быстрого меню отключён.</string>
     <string name="bt_suspend_delay">Задержка паузы Bluetooth</string>
     <string name="bt_suspend_delay_option">%1$d с после подключения</string>
     <string name="car_bluetooth_mode">Режим</string>
@@ -655,16 +650,16 @@
     <string name="settings_wifi_direct_scan_pause_description">В режиме Wi-Fi Direct автомобиль ищет сети Wi-Fi каждые несколько секунд, и каждый поиск прерывает музыку и видео. Когда параметр включён, DiPlay приостанавливает поиск, пока работает CarPlay. Тогда автомобиль и сам не подключается к известной сети, например к точке доступа телефона, пока CarPlay не завершится; подключиться можно вручную в настройках Wi-Fi автомобиля. Выключите, чтобы автомобиль подключался сам. Применяется при следующем подключении.</string>
     <string name="settings_car_hotspot_scan_pause_description">С точкой доступа автомобиля это головное устройство не выключает свой Wi-Fi-клиент и каждые 30 с ищет сети; каждый поиск даёт короткий провал музыки. Когда параметр включён, DiPlay приостанавливает поиск, пока работает CarPlay. Тогда автомобиль и сам не подключается к известной сети, например к точке доступа телефона, пока CarPlay не завершится; потерянную связь с iPhone DiPlay возвращает сам, если включено «Переподключать машину к точке доступа iPhone». Выключите, чтобы автомобиль подключался сам. Применяется при следующем подключении.</string>
     <string name="temporary_system_bars">Показать системные панели на 5 секунд</string>
-    <string name="temporary_system_bars_description">Проведите вверх поверх CarPlay числом пальцев, заданным для меню DiPlay: скрытые панели автомобиля появятся на пять секунд. Свайп вниз по-прежнему открывает меню. Отключите, если такой же жест есть у магнитолы. Некоторые прошивки не показывают панели.</string>
+    <string name="temporary_system_bars_description">Проведите вверх поверх CarPlay числом пальцев, заданным для меню DiPlay: скрытые панели автомобиля появятся на пять секунд. Свайп вниз по-прежнему открывает меню. Свайп вверх не работает, если меню открывается двойным тапом. Отключите, если такой же жест есть у магнитолы. Некоторые прошивки не показывают панели.</string>
     <string name="wheel_media_play_pause">Кнопка воспроизведения/паузы на руле</string>
     <string name="wheel_media_play_pause_description">Назначьте свободную кнопку руля или клавиатуры для переключения воспроизведения CarPlay. В фоновом режиме нужна служба кнопок руля. Во время звонка или без подключения кнопка сохраняет своё действие. Прошивка может перехватывать некоторые кнопки.</string>
     <string name="wheel_key_role_media_play_pause">Воспроизведение/пауза</string>
     <string name="wheel_media_navigation_reserved">Кнопки навигации, «Домой», громкости, голосового помощника и медиа сохраняют свои функции. Выберите другую кнопку.</string>
     <string name="black_corner_overlay">Чёрные закруглённые углы</string>
-    <string name="black_corner_overlay_description">Закрывает углы изображения CarPlay чёрным. Радиус виден сразу после возврата в CarPlay. Маска iPhone (экспериментально) требует нового подключения, а без действительной маски используется радиус 24 dp.</string>
+    <string name="black_corner_overlay_description">Скругляет картинку CarPlay только на этом экране, iPhone об этом не знает. Видно сразу после возврата в CarPlay.</string>
     <string name="black_corner_overlay_off">Выкл.</string>
-    <string name="black_corner_overlay_value">%1$d dp</string>
-    <string name="iphone_corner_mask_mode">Маска iPhone (экспериментально)</string>
+    <string name="black_corner_overlay_like_panel">Как у панели слева</string>
+    <string name="black_corner_overlay_large">Крупные</string>
     <string name="settings_launcher_bubble">Иконка приложения на главном экране</string>
     <string name="settings_launcher_bubble_description">Показывает значок DiPlay в виде пузыря поверх главного экрана: нажмите, чтобы вернуться в CarPlay, и перетаскивайте его куда угодно. Он скрывается при открытии DiPlay и возвращается после выхода. Удерживайте, чтобы закрепить положение, и удерживайте снова, чтобы снять закрепление. Нужно разрешение «показ поверх других приложений».</string>
     <string name="settings_launcher_bubble_size">Размер иконки</string>
@@ -708,16 +703,7 @@
     <string name="settings_head_unit_adb_howto">Чтобы включить, откройте параметры разработчика головного устройства и включите «Отладку по USB» и «ADB по сети» (порт 5555). Затем нажмите «Проверить доступ ADB» и разрешите DiPlay на экране машины, отметив «Всегда разрешать». Параметры разработчика часто скрыты; на многих устройствах они появляются после семи нажатий на номер сборки.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Выберите подключение и включите функции, подходящие вашему Geely.</string>
-    <string name="setup_car_geely">DiPlay определил головное устройство Geely / ECARX. Если это не так, выберите машину ниже.</string>
-    <string name="setup_car_geely_note">DiPlay оставляет обычную маршрутизацию звука Android и предлагает функции Geely.</string>
     <string name="setup_geely_adb_hint">Необязательно. С ADB по сети DiPlay сам настраивает свои разрешения. Это можно сделать позже: Настройки → Подключение → Разрешения и справка по подключению.</string>
-    <string name="settings_car_make_title">Автомобиль</string>
-    <string name="settings_car_make_description">От выбора зависят значок и название кнопки машины в CarPlay, шаги мастера настройки и значения по умолчанию для буферизованной музыки, прямого вывода видео и декодирования с низкой задержкой. CarPlay учтёт выбор при следующем подключении.</string>
-    <string name="settings_car_make_detected_geely">Похоже, это магнитола Geely.</string>
-    <string name="settings_car_make_detected_other">DiPlay не узнаёт в этом устройстве магнитолу Geely.</string>
-    <string name="car_make_other">Другая машина</string>
-    <string name="setup_car_make_choose">Какая у вас машина?</string>
-    <string name="setup_car_other">Выбрана другая машина. DiPlay использует обычную маршрутизацию звука Android.</string>
     <string name="settings_hotspot_block_forwarding">Оставлять интернет iPhone на сотовой сети</string>
     <string name="settings_hotspot_block_forwarding_description">iPhone берёт интернет из сотовой сети, а не через машину. Со следующего подключения.</string>
     <string name="settings_hotspot_block_forwarding_details">Для машины, которая сама подключается к точке доступа iPhone. Иначе интернет iPhone может пойти по кругу через машину и обратно, и iPhone его теряет. После запуска точки доступа машины DiPlay запрещает машине пересылать трафик с её точки доступа, поэтому iPhone пользуется сотовой сетью. На CarPlay не влияет. Нужны доступ ADB и root на головном устройстве. Выключите, если машина раздаёт на iPhone интернет со своего модема.</string>
@@ -813,7 +799,7 @@
     <string name="settings_hotspot_read_no_root">Не прочитано: на головном устройстве нет root. Введите имя и пароль вручную.</string>
     <string name="settings_hotspot_read_no_hotspot">Не прочитано: в машине ещё не настроена точка доступа. Задайте в её настройках имя и пароль и снова нажмите «Прочитать из машины».</string>
     <string name="settings_hotspot_read_failed">Не удалось прочитать точку доступа машины. Введите имя и пароль вручную.</string>
-    <string name="settings_car_gps_details">Помогает, если iPhone лежит далеко от стекла и плохо ловит спутники.</string>
+    <string name="settings_car_gps_details">Помогает, если iPhone лежит далеко от стекла и плохо ловит спутники. DiPlay берёт местоположение у Android, поэтому подходит и приложение, которое его передаёт, например GNSS Share.</string>
     <string name="settings_wifi_direct_choice">Напрямую (Wi-Fi Direct)</string>
     <string name="settings_ready_to_connect">Готово к подключению</string>
     <string name="settings_phone_bluetooth_connected">%1$s подключён по Bluetooth</string>

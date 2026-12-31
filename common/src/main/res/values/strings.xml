@@ -181,7 +181,6 @@
     <string name="loading_image">Loading image</string>
     <string name="local_offline">Built-in</string>
     <string name="location">Location</string>
-    <string name="longest_height">Longest height</string>
     <string name="looking_for_your_paired_iphone">Looking for your paired iPhone…</string>
     <string name="made_possible_by_open_source">Made possible by open source</string>
     <string name="make_diplay_feel_right_for_your_car">Make DiPlay feel right for your car.</string>
@@ -215,8 +214,6 @@
     <string name="pairing_with_iphone">Pairing with iPhone</string>
     <string name="permissions_and_connection_help">Permissions and connection help</string>
     <string name="physical_length">Physical length</string>
-    <string name="physical_size_basis">Physical size basis</string>
-    <string name="place_carplay_s_controls_closer_to_the_driver">Place CarPlay’s controls closer to the driver.</string>
     <string name="plug_your_iphone_into_a_usb_data_port_allow_carplay_when_y">Plug your iPhone into a USB data port.\nAllow CarPlay when your iPhone asks.</string>
     <string name="prefer_a_cable">Prefer a cable?</string>
     <string name="preparing_mfi_authentication">Preparing MFi authentication</string>
@@ -236,7 +233,6 @@
     <string name="resolution">Resolution</string>
     <string name="return_from_car_settings_to_diplay_then_connect_accept_the">Return from car settings to DiPlay, then connect. Accept the CarPlay prompt on your iPhone. A car internet plan is not required; mobile data availability depends on your phone’s network settings.</string>
     <string name="review_app_permissions">Review app permissions</string>
-    <string name="right_hand_drive">Right-hand drive</string>
     <string name="s_0_3x">0.3x</string>
     <string name="s_1000_ms_most_stable">1000 ms · most stable</string>
     <string name="s_1_0x">1.0x</string>
@@ -291,7 +287,7 @@
     <string name="settings_display_summary">Appearance, full screen, resolution and frame rate</string>
     <string name="settings_audio_summary">Speaker routing and music buffering</string>
     <string name="settings_navigation_summary">The car’s GPS in CarPlay, the map on the dashboard and HUD, and supported guidance</string>
-    <string name="settings_vehicle_summary">Driving side, wheel keys, car button and CarPlay gestures</string>
+    <string name="settings_vehicle_summary">Quick menu gesture, wheel keys and car button</string>
     <string name="settings_reconnect_pending">Applies at the next connection.</string>
     <string name="settings_reconnect_now">Reconnect now</string>
     <string name="settings_reconnect_hide">Hide</string>
@@ -332,7 +328,6 @@
     <string name="waiting_for_mfi_coprocessor">Waiting for MFi coprocessor</string>
     <string name="waiting_for_paired_iphone">Waiting for paired iPhone</string>
     <string name="wi_fi_direct_is_still_busy_close_the_other_projection_app">Wi-Fi Direct is still busy. Close the other projection app and try again.</string>
-    <string name="widest_width">Widest width</string>
     <string name="wireless_carplay">WIRELESS CARPLAY</string>
     <string name="home_usb_carplay">CARPLAY OVER USB</string>
     <string name="wireless_carplay_2">Wireless CarPlay</string>
@@ -446,9 +441,11 @@
     <string name="manual_grant_cmd_hint">Or run this ADB command from your computer:</string>
     <string name="open_diplay_settings_hint">In CarPlay, swipe down with %1$d fingers to open the quick menu.</string>
     <string name="carplay_controls">CarPlay controls</string>
-    <string name="settings_gesture_fingers_label">Quick menu · swipe-down fingers</string>
-    <string name="settings_gesture_fingers_option">%1$d fingers</string>
-    <string name="settings_gesture_fingers_hint">Pick a finger count your head unit does not already use.</string>
+    <string name="open_diplay_settings_double_tap_hint">In CarPlay, quickly tap twice with two fingers to open the quick menu.</string>
+    <string name="settings_gesture_fingers_label">Quick menu gesture</string>
+    <string name="settings_gesture_double_tap_option">Double tap, 2 fingers</string>
+    <string name="settings_gesture_fingers_option">Swipe down, %1$d fingers</string>
+    <string name="settings_gesture_fingers_hint">Pick a gesture your head unit does not already use. With the two-finger swipe chosen, CarPlay maps cannot be pinched to zoom.</string>
     <string name="auto_car_hotspot_title">Automatically turn on the car hotspot</string>
     <string name="settings_car_hotspot_config_title">Import the car hotspot details (experimental)</string>
     <string name="settings_car_hotspot_config_description">Nothing to type: the car hotspot settings are imported; when the car has none, DiPlay writes its own details there after your confirmation, and devices using this hotspot may have to reconnect. Needs ADB on Android 11 and newer; not available on Android 8 to 10.</string>
@@ -638,12 +635,10 @@
     <string name="settings_background_update_checks">Check for updates in the background</string>
     <string name="settings_background_update_checks_description">Every hour, DiPlay checks GitHub for a new version and opens a window about it. Once you answer it, a bar on the home screen and in Settings offers it. It never downloads without your tap.</string>
     <string name="setup_guide">Setup guide</string>
-    <string name="setup_guide_description">Check your car, choose a connection and turn on the features that suit it.</string>
+    <string name="setup_guide_description">Choose a connection and turn on the features you want.</string>
     <string name="setup_step_of">STEP %1$d OF %2$d</string>
     <string name="setup_skip">Skip setup</string>
     <string name="setup_next">Next</string>
-    <string name="setup_car_title">Your car</string>
-    <string name="setup_car_evidence">System version: %1$s</string>
     <string name="setup_connection_title">Connection</string>
     <string name="setup_connection_description">Choose how the iPhone reaches the car.</string>
     <string name="setup_iphone_title">Pair your iPhone</string>
@@ -656,7 +651,7 @@
     <string name="setup_done_title">You’re ready</string>
     <string name="setup_done_description">Connect your iPhone now. You can open this guide again from Settings.</string>
     <string name="settings_gesture_disabled">Off</string>
-    <string name="settings_gesture_disabled_hint">Swipe-down shortcut is disabled.</string>
+    <string name="settings_gesture_disabled_hint">The quick menu gesture is off.</string>
     <string name="bt_suspend_delay">Bluetooth pause delay</string>
     <string name="bt_suspend_delay_option">%1$d s after connecting</string>
     <string name="car_bluetooth_mode">Mode</string>
@@ -735,16 +730,16 @@
     <string name="settings_wifi_direct_scan_pause_description">Over Wi-Fi Direct the car searches for Wi-Fi networks every few seconds, and each search makes music and video stutter. With this on, DiPlay pauses the search while CarPlay runs. The car then also does not join a known network, such as your phone\'s hotspot, by itself until CarPlay ends; you can still join one in the car\'s Wi-Fi settings. Turn it off to let the car join automatically. Applies at the next connection.</string>
     <string name="settings_car_hotspot_scan_pause_description">With the car hotspot, this head unit keeps its own Wi-Fi client on and searches for networks every 30 s; each search costs music a short gap. With this on, DiPlay pauses the search while CarPlay runs. The car then also does not join a known network, such as your phone\'s hotspot, by itself until CarPlay ends; DiPlay itself brings back a lost link to the iPhone while \"Reconnect the car to the iPhone\'s hotspot\" is on. Turn it off to let the car join automatically. Applies at the next connection.</string>
     <string name="temporary_system_bars">Temporary system bars (5 seconds)</string>
-    <string name="temporary_system_bars_description">Swipe up over CarPlay with the fingers set for the DiPlay menu to show the hidden car status and navigation bars for five seconds. Swiping down still opens the menu. Turn it off if the head unit has the same gesture. Some firmware may ignore the request.</string>
+    <string name="temporary_system_bars_description">Swipe up over CarPlay with the fingers set for the DiPlay menu to show the hidden car status and navigation bars for five seconds. Swiping down still opens the menu. The swipe up does not work when the menu opens with a double tap. Turn it off if the head unit has the same gesture. Some firmware may ignore the request.</string>
     <string name="wheel_media_play_pause">Play/pause key on the wheel</string>
     <string name="wheel_media_play_pause_description">Assign any available steering-wheel or keyboard key to toggle CarPlay music playback. Works while CarPlay runs, including in the background if the wheel-key service is enabled. During calls or when disconnected, the vehicle keeps the key. A key reserved by firmware may not reach DiPlay.</string>
     <string name="wheel_key_role_media_play_pause">Play/pause</string>
     <string name="wheel_media_navigation_reserved">TV remote navigation, Home, volume, voice-assistant and media buttons keep their original functions. Choose a spare key.</string>
     <string name="black_corner_overlay">Black rounded corners</string>
-    <string name="black_corner_overlay_description">Covers the corners of the CarPlay picture in black. A radius shows as soon as you return to CarPlay. The iPhone mask (experimental) needs a new connection and falls back to 24 dp if no valid mask arrives.</string>
+    <string name="black_corner_overlay_description">Rounds the CarPlay picture on this screen only; the iPhone does not know of it. Shows as soon as you return to CarPlay.</string>
     <string name="black_corner_overlay_off">Off</string>
-    <string name="black_corner_overlay_value">%1$d dp</string>
-    <string name="iphone_corner_mask_mode">iPhone mask (experimental)</string>
+    <string name="black_corner_overlay_like_panel">Like the car\'s panel on the left</string>
+    <string name="black_corner_overlay_large">Large</string>
     <string name="settings_launcher_bubble">App icon on the home screen</string>
     <string name="settings_launcher_bubble_description">Shows the DiPlay icon as a bubble over the head unit\'s home screen: tap it to come back to CarPlay and drag it anywhere. It hides as soon as a DiPlay screen is open and comes back when you leave. Hold it to lock its place, hold it again to unlock. Needs \"display over other apps\".</string>
     <string name="settings_launcher_bubble_size">Icon size</string>
@@ -788,16 +783,7 @@
     <string name="settings_head_unit_adb_howto">To turn it on, open the head unit\'s developer options and turn on USB debugging and ADB over network (port 5555). Then tap Check ADB access and allow DiPlay on the car screen with Always allow ticked. Developer options are often hidden; on many head units, tapping the build number seven times shows them.</string>
     <string name="setup_car_geely_name" translatable="false">Geely / ECARX</string>
     <string name="setup_guide_description_geely">Choose a connection and turn on the features that suit your Geely.</string>
-    <string name="setup_car_geely">DiPlay recognised a Geely / ECARX head unit. If that is wrong, choose your car below.</string>
-    <string name="setup_car_geely_note">DiPlay keeps Android\'s own sound routing and offers the Geely features.</string>
     <string name="setup_geely_adb_hint">Optional. With ADB over the network, DiPlay sets up its own permissions. Find it later in Settings → Connection → Permissions and connection help.</string>
-    <string name="settings_car_make_title">Car</string>
-    <string name="settings_car_make_description">Sets the icon and name of the car button in CarPlay, the steps of the setup guide, and the defaults for buffered music, direct video output and low-latency decoding. CarPlay follows the choice from the next connection.</string>
-    <string name="settings_car_make_detected_geely">This looks like a Geely head unit.</string>
-    <string name="settings_car_make_detected_other">DiPlay does not recognise a Geely head unit here.</string>
-    <string name="car_make_other">Another car</string>
-    <string name="setup_car_make_choose">Which car is this?</string>
-    <string name="setup_car_other">Another car is chosen. DiPlay uses Android\'s own sound routing.</string>
     <string name="settings_hotspot_block_forwarding">Keep the iPhone\'s internet on cellular</string>
     <string name="settings_hotspot_block_forwarding_description">The iPhone uses its cellular data, not the car. From the next connection.</string>
     <string name="settings_hotspot_block_forwarding_details">For a car that also joins the iPhone\'s hotspot. Otherwise the iPhone\'s internet can loop through the car and back, and the iPhone loses it. After the car hotspot starts, DiPlay stops the car from passing on what its hotspot sends, so the iPhone uses its cellular data. CarPlay is not affected. Needs ADB access and root on the head unit. Turn it off when the car shares its own modem\'s internet with the iPhone.</string>
@@ -858,7 +844,7 @@
     <string name="settings_hotspot_read_no_root">Not read: this head unit has no root. Enter the name and password manually.</string>
     <string name="settings_hotspot_read_no_hotspot">Not read: the car hotspot is not set up yet. Give it a name and password in its settings, then tap “Read from the car” again.</string>
     <string name="settings_hotspot_read_failed">The car hotspot could not be read. Enter the name and password manually.</string>
-    <string name="settings_car_gps_details">Helps when the iPhone lies far from the glass and loses satellites.</string>
+    <string name="settings_car_gps_details">Helps when the iPhone lies far from the glass and loses satellites. DiPlay uses Android\'s location, so an app that provides it, such as GNSS Share, works too.</string>
     <string name="settings_wifi_direct_choice">Direct link (Wi-Fi Direct)</string>
     <string name="settings_ready_to_connect">Ready to connect</string>
     <string name="settings_phone_bluetooth_connected">%1$s is connected over Bluetooth</string>

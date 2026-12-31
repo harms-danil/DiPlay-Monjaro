@@ -9,7 +9,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.shilapi.xcertplay.host.R
-import com.shilapi.xcertplay.setup.CarMake
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,11 +32,12 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "en-w1000dp-h700dp")
 class DisplayCheckSettingsTest {
+    // "ecarx" makes a Geely only for the test that sets it; GeelyHeadUnit would keep "geely" for the tests after it.
     private val context get() = RuntimeEnvironment.getApplication()
 
     @Test fun theCheckIsOnTheDisplayPageAndNamesEveryMonjaroScreen() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
-        CarMake.save(context, CarMake.GEELY)
+        ShadowBuild.setProduct("ecarx")
         val screen = openDisplaySettings()
         screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS) }
 
@@ -57,7 +57,6 @@ class DisplayCheckSettingsTest {
 
     @Test fun aMonjaroKx11GetsItsPassengerScreenAndTheDisplayShownOnTheCentreScreen() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
-        CarMake.save(context, CarMake.GEELY)
         ShadowBuild.setModel("KX11")
         val screen = openDisplaySettings()
         screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, MONJARO_KX11) }
@@ -77,8 +76,8 @@ class DisplayCheckSettingsTest {
 
     @Test fun anotherGeelyWithTheSameNumbersGetsNoPassengerScreen() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
-        CarMake.save(context, CarMake.GEELY)
-        ShadowBuild.setModel("CS11_A4")
+        ShadowBuild.setProduct("ecarx")
+        ShadowBuild.setModel("FX11")
         val screen = openDisplaySettings()
         screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, MONJARO_KX11) }
 
@@ -107,7 +106,6 @@ class DisplayCheckSettingsTest {
 
     @Test fun withoutAdbTheTypeAndroidGivesKeepsAMadeDisplayFromAMonjaroRole() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0)
-        CarMake.save(context, CarMake.GEELY)
         ShadowBuild.setModel("KX11")
         // Display types: 5 is VIRTUAL (an emulator's or an app's), 2 is a real panel (HDMI, EXTERNAL from Android 10).
         val ids = listOf(5, 2, 2).map { type -> ShadowDisplayManager.addDisplay("w1920dp-h720dp-mdpi", type) }
@@ -136,7 +134,6 @@ class DisplayCheckSettingsTest {
 
     @Test fun onAnotherMakeDisplay2IsNotCalledTheClusterAndTheHudIsNotClaimed() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
-        CarMake.save(context, CarMake.OTHER)
         val screen = openDisplaySettings()
         screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS.replace("\"Cluster\"", "\"HDMI Screen\"")) }
 
@@ -173,7 +170,7 @@ class DisplayCheckSettingsTest {
 
     @Test fun theCheckPutsNumbersOnTheDisplaysAndSaysWhereToLookForTheHud() {
         Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, 1)
-        CarMake.save(context, CarMake.GEELY)
+        ShadowBuild.setProduct("ecarx")
         val screen = openDisplaySettings()
         screen.displayCheckDump = { DisplayCheck.Dump(DisplayCheck.Adb.READ, DUMPSYS) }
         var asked: DisplayCheck.Result? = null

@@ -640,7 +640,7 @@ class AdaptiveSettingsUiTest {
             val lp = button.layoutParams as LinearLayout.LayoutParams
             assertEquals(button.text.toString(), dp(60), lp.height)
             assertEquals(button.text.toString(), 0, lp.topMargin)
-            assertTrue(button.text.toString(), lp.bottomMargin in setOf(0, dp(6), dp(12)))
+            assertTrue(button.text.toString(), lp.bottomMargin in setOf(0, dp(16), dp(12)))
         }
         val page = scroll.getChildAt(0)
         assertFalse(descendants(scroll).any { it.tag == "spacer" && it.parent !== page })
@@ -666,7 +666,7 @@ class AdaptiveSettingsUiTest {
         assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.car_bluetooth_mode))
         assertEquals(SettingsCategory.CONNECTION, categoryOf(R.string.settings_car_bluetooth))
         // From the menu over CarPlay, gone in 1.13.0.
-        for (title in listOf(R.string.black_corner_overlay, R.string.temporary_system_bars, R.string.physical_size_basis)) {
+        for (title in listOf(R.string.black_corner_overlay, R.string.temporary_system_bars)) {
             assertEquals(screen.getString(title), SettingsCategory.DISPLAY, categoryOf(title))
         }
     }
@@ -859,8 +859,7 @@ class AdaptiveSettingsUiTest {
         assertTrue(display.indexOf(text(R.string.settings_direct_video_output)) > display.indexOf(text(R.string.efficient_video)))
         assertTrue(audio.indexOf(text(R.string.main_buffered_audio)) >
             audio.indexOfFirst { it.startsWith(text(R.string.settings_music_buffer_wired)) })
-        assertTrue(text(R.string.right_hand_drive) in vehicle)
-        assertTrue(vehicle.any { it.startsWith(text(R.string.settings_car_make_title) + " · ") })
+        assertTrue(vehicle.any { it.startsWith(text(R.string.settings_gesture_fingers_label) + " · ") })
         assertTrue(text(R.string.car_button_in_carplay) in vehicle)
         assertTrue(text(R.string.wheel_siri_key) in vehicle)
         assertTrue(text(R.string.settings_wheel_keys) in vehicle)
@@ -868,9 +867,7 @@ class AdaptiveSettingsUiTest {
         assertTrue(display.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(audio.any { it.startsWith(text(R.string.settings_app_appearance)) })
         assertFalse(vehicle.any { it.startsWith(text(R.string.settings_app_appearance)) })
-        listOf(R.string.right_hand_drive, R.string.car_button_in_carplay).forEach {
-            assertFalse(text(it), text(it) in display)
-        }
+        assertFalse(text(R.string.car_button_in_carplay) in display)
     }
 
     @Test fun theDashboardAndHudMapsAreNavigationSettingsAndTheirExperimentsFollowTheMap() {

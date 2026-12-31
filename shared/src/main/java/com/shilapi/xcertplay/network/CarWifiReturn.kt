@@ -27,6 +27,8 @@ internal class CarWifiReturn(
         Thread(work, "diplay-car-wifi-return").apply { isDaemon = true }.start()
     },
     private val memory: Memory = PROCESS,
+    /** When the iPhone last answered over CarPlay, by [nanoTime]; null when that is not known. */
+    private val heardNs: () -> Long? = { null },
 ) {
     /** What the next controller must know. Not the clocks: those belong to one session's loss. */
     class Memory {
@@ -51,7 +53,7 @@ internal class CarWifiReturn(
             snapshot.joined -> {
                 memory.wasConnected = true
                 // A short attempt may end while the client still joins: [onSessionEnded] must know of that join too.
-                if (searched) memory.joinedAtNs = nowNs
+                if (searched) returned(startedNs, nowNs)
                 startAgain()
             }
             // Still joining, or unknown: neither a loss nor a success.
@@ -71,7 +73,7 @@ internal class CarWifiReturn(
                 launch {
                     try {
                         when (attempt(waitMillis)) {
-                            true -> memory.joinedAtNs = nanoTime()
+                            true -> returned(nowNs, nanoTime())
                             false -> searched = true
                             null -> Unit
                         }
@@ -81,6 +83,17 @@ internal class CarWifiReturn(
                 }
             }
         }
+    }
+
+    /**
+     * The client joined after a search that began at [sinceNs]. An iPhone silent since before that search had already
+     * left the car's hotspot, together with its own: its session is dead, and its end is not this return's doing
+     * (Monjaro, 2026-12-31: silent 8 s before the search and 19 s before the join, ended 1.5 s after it).
+     */
+    private fun returned(sinceNs: Long?, joinedNs: Long) {
+        val heard = heardNs()
+        if (heard != null && sinceNs != null && heard < sinceNs - SILENT_NS) return
+        memory.joinedAtNs = joinedNs
     }
 
     /**
@@ -108,6 +121,8 @@ internal class CarWifiReturn(
     internal companion object {
         /** After the loss, or the end of the call it happened in. */
         const val START_AFTER_NS = 5_000_000_000L
+        /** Without an answer that comes every second. A client that joins at once finds the last one from before its search. */
+        const val SILENT_NS = 2_000_000_000L
         /** How long after the loss the search goes on without a break. */
         const val OFTEN_NS = 600_000_000_000L
         /** In that time, when an attempt ended early, such as before the car's search was paused at all. */

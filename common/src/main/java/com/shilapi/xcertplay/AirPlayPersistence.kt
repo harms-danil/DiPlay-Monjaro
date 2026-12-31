@@ -3,7 +3,6 @@ package com.shilapi.xcertplay
 import android.content.Context
 import android.os.Build
 import com.shilapi.xcertplay.airplay.AirPlayDisplaySettings
-import com.shilapi.xcertplay.airplay.AirPlayPhysicalSizeBasis
 import com.shilapi.xcertplay.media.CarPauseUndo
 import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
@@ -104,10 +103,8 @@ object AirPlayPersistence {
     private const val KEY_CENTER_MAP_FOLLOWS_DASHBOARD = "center_map_follows_dashboard"
     private const val KEY_SETTINGS_GESTURE_FINGERS = "settings_gesture_fingers"
     private const val KEY_WIDTH_PHYSICAL_MM = "display_width_physical_mm"
-    private const val KEY_PHYSICAL_SIZE_BASIS = "display_physical_size_basis"
     private const val KEY_MAX_DETECTED_WIDTH = "display_max_detected_width"
     private const val KEY_MAX_DETECTED_HEIGHT = "display_max_detected_height"
-    private const val KEY_RIGHT_HAND_DRIVE = "right_hand_drive"
     private const val KEY_BARS_BEFORE_FULL_SCREEN = "bars_before_full_screen"
     private const val KEY_HIDE_TOP_BAR = "hide_top_bar"
     private const val KEY_HIDE_BOTTOM_BAR = "hide_bottom_bar"
@@ -115,10 +112,11 @@ object AirPlayPersistence {
     /**
      * TODO(tech debt): remove "Square corners". Hidden in 1.13.1: the row is not shown and a saved choice is ignored,
      * since nothing could turn it off. To go: this flag, load/saveMainDisplayDisableSafeArea and the key, its backup
-     * entry, DiPlayActivity.squareCornersControl, CarPlayHostActivity.mainDisplayDisableSafeArea (disableSafeArea there
-     * becomes nativeMasks), the strings rect_fill_disable_safe_area, its _description and settings_square_corners_short,
-     * and the checks in CarPlayHostSettingsTest and PictureSettingsUiTest. The iPhone corner mask still needs
-     * AirPlayDisplayConfig.mainDisplayDisableSafeArea.
+     * entry, DiPlayActivity.squareCornersControl, CarPlayHostActivity.mainDisplayDisableSafeArea and disableSafeArea,
+     * the strings rect_fill_disable_safe_area, its _description and settings_square_corners_short,
+     * and the checks in CarPlayHostSettingsTest and PictureSettingsUiTest. The iPhone's corner mask
+     * (CarPlayBlackCornerOverlay.IPHONE_MASK), dead too, is the only other user of
+     * AirPlayDisplayConfig.mainDisplayDisableSafeArea: remove both together.
      */
     internal const val SQUARE_CORNERS_OFFERED = false
     private const val KEY_MAIN_DISPLAY_DISABLE_SAFE_AREA = "main_display_disable_safe_area"
@@ -540,7 +538,7 @@ object AirPlayPersistence {
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_OEM_LABEL, null).orEmpty().trim()
         // iOS hides the car icon without a label. The old default was saved with the other settings,
-        // so it follows the chosen car like an empty label does.
+        // so it follows the car like an empty label does.
         return if (stored.isEmpty() || stored == OLD_DEFAULT_OEM_LABEL)
             com.shilapi.xcertplay.setup.CarMake.current(context).carButtonLabel
         else stored
@@ -770,19 +768,6 @@ object AirPlayPersistence {
             .apply()
     }
 
-    fun loadPhysicalSizeBasis(context: Context): AirPlayPhysicalSizeBasis {
-        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_PHYSICAL_SIZE_BASIS, null)
-        return AirPlayPhysicalSizeBasis.entries.firstOrNull { it.name == stored }
-            ?: AirPlayDisplaySettings.DEFAULT_PHYSICAL_SIZE_BASIS
-    }
-
-    fun savePhysicalSizeBasis(context: Context, basis: AirPlayPhysicalSizeBasis) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_PHYSICAL_SIZE_BASIS, basis.name)
-            .apply()
-    }
-
     fun loadMaximumDetectedDisplay(context: Context): Pair<Int, Int> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getInt(KEY_MAX_DETECTED_WIDTH, 0) to
@@ -801,8 +786,8 @@ object AirPlayPersistence {
     }
 
     /**
-     * The default of a setting proven on the owner's Geely: on where the driver's car is a Geely (chosen in the
-     * setup guide, else detected), as the car button's label follows the make.
+     * The default of a setting proven on the owner's Geely: on where the driver's car is a Geely, as the car
+     * button's label follows the make.
      */
     private fun geelyDefault(context: Context): Boolean =
         runCatching { com.shilapi.xcertplay.setup.CarMake.current(context) == com.shilapi.xcertplay.setup.CarMake.GEELY }
@@ -894,14 +879,26 @@ object AirPlayPersistence {
         overlaySettingsListener?.invoke()
     }
 
-    /** Fingers for the swipe-down that opens settings; some head units reserve three. */
+    /** In place of a finger count: two quick taps with two fingers open the quick menu. */
+    const val QUICK_MENU_DOUBLE_TAP = 22
+
+    /**
+     * Fingers for the swipe-down that opens the quick menu, or [QUICK_MENU_DOUBLE_TAP]; 0 is off. Four, offered up to
+     * 1.13.1, were for a car that takes three itself, so they become the double tap.
+     */
     fun loadSettingsGestureFingers(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(KEY_SETTINGS_GESTURE_FINGERS, 3).let { if (it == 0) 0 else it.coerceIn(2, 4) }
+            .getInt(KEY_SETTINGS_GESTURE_FINGERS, 3).let { quickMenuGesture(it) }
 
     fun saveSettingsGestureFingers(context: Context, fingers: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_SETTINGS_GESTURE_FINGERS, if (fingers == 0) 0 else fingers.coerceIn(2, 4)).apply()
+            .putInt(KEY_SETTINGS_GESTURE_FINGERS, quickMenuGesture(fingers)).apply()
+    }
+
+    private fun quickMenuGesture(saved: Int): Int = when (saved) {
+        0, 2, 3, QUICK_MENU_DOUBLE_TAP -> saved
+        4 -> QUICK_MENU_DOUBLE_TAP
+        else -> 3
     }
 
     fun loadCenterMapFollowsDashboard(context: Context): Boolean =
@@ -1084,16 +1081,6 @@ object AirPlayPersistence {
             .remove("cluster_safe_area_1920x720").apply()
     }
 
-    fun loadRightHandDrive(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_RIGHT_HAND_DRIVE, false)
-
-    fun saveRightHandDrive(context: Context, rightHandDrive: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_RIGHT_HAND_DRIVE, rightHandDrive)
-            .apply()
-    }
-
     fun loadHideTopBar(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_HIDE_TOP_BAR, true)
@@ -1154,8 +1141,7 @@ object AirPlayPersistence {
     /** Local video overlay; does not alter the iPhone's display or safe-area negotiation. */
     fun loadBlackCornerRadiusDp(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(KEY_BLACK_CORNER_RADIUS, 0)
-            .takeIf { it in CarPlayBlackCornerOverlay.RADII_DP } ?: 0
+            .getInt(KEY_BLACK_CORNER_RADIUS, 0).let(CarPlayBlackCornerOverlay::offered)
 
     fun saveBlackCornerRadiusDp(context: Context, value: Int) {
         require(value in CarPlayBlackCornerOverlay.RADII_DP)

@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
@@ -59,18 +60,105 @@ class PictureSettingsUiTest {
 
     @Test fun theVehiclePage() {
         val screen = open(SettingsCategory.VEHICLE)
-        assertTrue(texts(screen).any { it == screen.getString(R.string.settings_car_make_description) })
+        assertTrue(texts(screen).any { it == screen.getString(R.string.settings_gesture_fingers_hint) })
         draw(screen, "settings-vehicle.png")
     }
 
-    @Test fun aCarOtherThanTheDetectedOneIsPointedOut() {
-        val other = context.getString(R.string.settings_car_make_detected_other)
-        val geely = context.getString(R.string.settings_car_make_detected_geely)
-        com.shilapi.xcertplay.setup.CarMake.save(context, com.shilapi.xcertplay.setup.CarMake.GEELY)
-        texts(open(SettingsCategory.VEHICLE)).let { assertTrue(other in it); assertFalse(geely in it) }
-        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", "ECARX KX11")
-        com.shilapi.xcertplay.setup.CarMake.save(context, com.shilapi.xcertplay.setup.CarMake.OTHER)
-        texts(open(SettingsCategory.VEHICLE)).let { assertTrue(geely in it); assertFalse(other in it) }
+    @Test fun everyNoteSitsTheSameGapUnderItsButton() = checkNoteGaps(1760)
+
+    @Test @Config(qualifiers = "ru-w600dp-h1024dp-mdpi") fun soItDoesOnANarrowScreenWithLargeText() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        checkNoteGaps(600)
+    }
+
+    private fun checkNoteGaps(width: Int) {
+        val display = open(SettingsCategory.DISPLAY).also { layOut(it, width) }
+        val usual = gap(display, R.string.settings_interface_size_short)
+        for (note in listOf(R.string.settings_picture_note, R.string.settings_carplay_dock_short,
+            R.string.settings_black_corners_short)) assertEquals(display.getString(note), usual, gap(display, note))
+        draw(display, "note-gaps-$width-display.png", width)
+        display.finish()
+        val vehicle = open(SettingsCategory.VEHICLE).also { layOut(it, width) }
+        for (note in listOf(R.string.settings_car_button_short, R.string.settings_gesture_fingers_hint))
+            assertEquals(vehicle.getString(note), usual, gap(vehicle, note))
+        draw(vehicle, "note-gaps-$width-vehicle.png", width)
+        vehicle.finish()
+        val reports = open(SettingsCategory.DIAGNOSTICS).also { layOut(it, width) }
+        assertEquals("under a row of buttons", usual, gap(reports, R.string.reports_save_to_downloads_diplay))
+        draw(reports, "note-gaps-$width-diagnostics.png", width)
+    }
+
+    @Test fun aNoteHasTheSameGapToTheNextButton() {
+        val display = open(SettingsCategory.DISPLAY).also(::layOut)
+        val root = root(display) as ViewGroup
+        fun below(note: Int): Int {
+            val line = box(root, note(display, note))
+            return buttons(root).filter { it.top >= line.bottom }.minOf { it.top } - line.bottom
+        }
+        assertEquals(below(R.string.settings_picture_note), below(R.string.settings_carplay_dock_short))
+    }
+
+    @Test fun anInfoButtonIsNotCutAndTheLastNoteAddsNothingToItsCard() {
+        val vehicle = open(SettingsCategory.VEHICLE).also(::layOut)
+        val note = note(vehicle, R.string.settings_car_button_short)
+        val row = note.parent as ViewGroup
+        assertTrue("drawn over the row's padding", !row.clipToPadding && !(row.parent as ViewGroup).clipToPadding)
+        val button = row.getChildAt(1) as android.widget.ImageButton
+        val middle = (button.top + button.bottom) / 2
+        val icon = button.drawable.intrinsicHeight / 2
+        assertTrue("the icon is within the row", middle - icon >= 0 && middle + icon <= row.height)
+        val usual = toCardEdge(vehicle, R.string.settings_gesture_fingers_hint)
+        assertEquals(usual, toCardEdge(vehicle, R.string.settings_car_button_short))
+        vehicle.finish()
+        // The Location card ends with a row of columns, once something can show the turn hints.
+        shadowOf(context.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = GeelyHudBroadcasts.MHUD_PACKAGE })
+        val location = open(SettingsCategory.NAVIGATION).also(::layOut)
+        assertEquals(usual, toCardEdge(location, R.string.settings_turn_hints_short))
+    }
+
+    @Test fun theChosenGestureAndCornersAreSaved() {
+        val vehicle = open(SettingsCategory.VEHICLE)
+        choose(vehicle, R.string.settings_gesture_fingers_label, R.string.settings_gesture_double_tap_option)
+        assertEquals(AirPlayPersistence.QUICK_MENU_DOUBLE_TAP, AirPlayPersistence.loadSettingsGestureFingers(context))
+        vehicle.finish()
+        val display = open(SettingsCategory.DISPLAY)
+        choose(display, R.string.black_corner_overlay, R.string.black_corner_overlay_like_panel)
+        assertEquals(CarPlayBlackCornerOverlay.LIKE_CAR_PANEL_DP, AirPlayPersistence.loadBlackCornerRadiusDp(context))
+    }
+
+    private fun choose(screen: DiPlayActivity, title: Int, option: Int) {
+        val button = views(root(screen)).filterIsInstance<android.widget.Button>()
+            .single { it.text.startsWith(screen.getString(title) + " · ") }
+        button.performClick()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        shadowOf(dialog).clickOnItem(shadowOf(dialog).items.indexOf(screen.getString(option)))
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("${screen.getString(title)} · ${screen.getString(option)}", button.text.toString())
+    }
+
+    private fun note(screen: DiPlayActivity, text: Int) = views(root(screen)).filterIsInstance<TextView>()
+        .single { it.text.startsWith(screen.getString(text)) }
+
+    private fun box(root: ViewGroup, view: View) = android.graphics.Rect(0, 0, view.width, view.height)
+        .also { root.offsetDescendantRectToMyCoords(view, it) }
+
+    private fun buttons(root: ViewGroup) = views(root).filterIsInstance<android.widget.Button>()
+        .filter { it !is Switch }.map { box(root, it) }.toList()
+
+    /** From the button above a note to its text. */
+    private fun gap(screen: DiPlayActivity, note: Int): Int {
+        val root = root(screen) as ViewGroup
+        val line = box(root, note(screen, note))
+        return line.top - buttons(root).filter { it.bottom <= line.top && it.right > line.left }.maxOf { it.bottom }
+    }
+
+    /** From the text of a card's last note to the edge of the card. */
+    private fun toCardEdge(screen: DiPlayActivity, note: Int): Int {
+        val root = root(screen) as ViewGroup
+        val text = note(screen, note)
+        val card = generateSequence(text.parent as View) { it.parent as? View }.first { it.background != null }
+        return box(root, card).bottom - box(root, text).bottom
     }
 
     private fun open(category: SettingsCategory): DiPlayActivity {
@@ -86,17 +174,22 @@ class PictureSettingsUiTest {
     private fun texts(screen: DiPlayActivity) = views(root(screen)).filterIsInstance<TextView>().map { it.text.toString() }.toList()
     private fun switch(screen: DiPlayActivity, title: Int) = views(root(screen)).filterIsInstance<Switch>()
         .single { it.contentDescription == screen.getString(title) }
-    /** The whole page, taller than the screen: every row is on the picture. */
-    private fun draw(screen: DiPlayActivity, name: String) {
-        val destination = System.getenv("DIPLAY_SCREENSHOT_DIR") ?: return
-        val root = root(screen)
-        val height = 5200
+    /** At the car's width and taller than any page. */
+    private fun layOut(screen: DiPlayActivity): View = layOut(screen, 1760)
+    private fun layOut(screen: DiPlayActivity, width: Int): View = root(screen).also { root ->
         repeat(3) {
-            root.measure(View.MeasureSpec.makeMeasureSpec(1760, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-            root.layout(0, 0, 1760, height)
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(PAGE_HEIGHT, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, width, PAGE_HEIGHT)
         }
-        val bitmap = Bitmap.createBitmap(1760, height, Bitmap.Config.ARGB_8888)
+    }
+
+    /** The whole page, taller than the screen: every row is on the picture. */
+    private fun draw(screen: DiPlayActivity, name: String, width: Int = 1760) {
+        val destination = System.getenv("DIPLAY_SCREENSHOT_DIR") ?: return
+        val root = layOut(screen, width)
+        val height = PAGE_HEIGHT
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(bitmap))
         val file = File(destination, name)
         check(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())
@@ -107,5 +200,9 @@ class PictureSettingsUiTest {
     private fun views(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(views(view.getChildAt(index)))
+    }
+
+    private companion object {
+        const val PAGE_HEIGHT = 5200
     }
 }
