@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
@@ -29,6 +28,7 @@ import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import com.shilapi.xcertplay.glance.CarPlayGlance
 import com.shilapi.xcertplay.hud.NavigationOutputs
 import com.shilapi.xcertplay.hud.ClusterTurnGuidance
+import kotlin.math.max
 
 /**
  * CarPlay's dashboard map (stream 111) on the Geely/ECARX instrument cluster. Display 2 (1920x1080)
@@ -62,6 +62,9 @@ import com.shilapi.xcertplay.hud.ClusterTurnGuidance
  * next SRC press; mSpeed does not follow them. On HUD_SHOWN MConfig+ adds its own HUD window again, opaque
  * and above ours, so DiPlay lays its HUD windows over it once more shortly after. With [hudKeyMoves] each press
  * takes the open map to the whole cluster and back instead of closing it (2026-12-23 request), on the same stream.
+ *
+ * With [dialsOn] the cluster window stands between a dashboard app's round dials ([DialsWindow]) and leaves them
+ * visible. [hudLook] darkens the HUD map's background.
  */
 internal object GeelyClusterMap {
     private const val TAG = "DiPlay-GeelyClusterMap"
@@ -89,6 +92,7 @@ internal object GeelyClusterMap {
      * screen with huge controls), shown scaled down in the window; `--es content map|instruments`,
      * `--ei mx my` (where the iPhone puts the car, percent of the stream) and `--ei sa` (percent of each
      * edge kept clear) tune its view. They apply at the next connection.
+     * With a darkened [hudLook] `x y w h` move that look's own window, and the stream keeps the full map's shape.
      */
     const val ACTION_HUD_MODE = "com.shilapi.xcertplay.GEELY_HUD_MAP_MODE"
     /**
@@ -112,6 +116,18 @@ internal object GeelyClusterMap {
     private const val KEY_HUD_AUTO = "hud_auto"
     private const val KEY_HUD_ALWAYS = "hud_always"
     private const val KEY_HUD_KEY_MOVES = "hud_key_moves"
+    private const val KEY_DIALS = "dials"
+    private const val KEY_DIALS_W = "dials_w"
+    private const val KEY_DIALS_Y = "dials_y"
+    private const val KEY_DIALS_H = "dials_h"
+    private const val KEY_HUD_LOOK = "hud_look"
+    private const val KEY_HUD_CUT = "hud_cut"
+    private const val KEY_HUD_ZOOM = "hud_zoom"
+    private const val KEY_HUD_GRID = "hud_grid"
+    private const val KEY_HUD_LOOK_X = "hud_look_x"
+    private const val KEY_HUD_LOOK_Y = "hud_look_y"
+    private const val KEY_HUD_LOOK_W = "hud_look_w"
+    private const val KEY_HUD_LOOK_H = "hud_look_h"
     private const val KEY_HUD_X = "hud_x"
     private const val KEY_HUD_Y = "hud_y"
     private const val KEY_HUD_W = "hud_w"
@@ -182,7 +198,9 @@ internal object GeelyClusterMap {
     private var context: Context? = null // main thread
     private var connected = false // main thread
     private var window: WindowManager? = null // main thread
-    private var root: FrameLayout? = null // main thread
+    private var root: MapFrame? = null // main thread
+    private var picture: TextureView? = null // main thread: the map in the open window
+    private var softEdges: SoftEdges? = null // main thread: HUD window only
     private var turnCard: ClusterTurnCardView? = null // main thread
     private var call: CallCardLines? = null // main thread, experiment call_card
     private var hudCall: HudCallPlate? = null // main thread: the call over the small HUD map
@@ -217,7 +235,11 @@ internal object GeelyClusterMap {
         }
     }
 
-    fun layout(context: Context): Layout {
+    /** The cluster window: between the dials with [dialsOn], else the one ACTION_LAYOUT saved. */
+    fun layout(context: Context): Layout = if (dialsOn(context)) dialsWindow(context).layout else savedLayout(context)
+
+    /** The window over the whole cluster, unless ACTION_LAYOUT saved a smaller one. */
+    internal fun savedLayout(context: Context): Layout {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val d = Layout.DEFAULT
         return Layout.sanitize(prefs.getInt(KEY_X, d.x), prefs.getInt(KEY_Y, d.y), prefs.getInt(KEY_W, d.width),
@@ -227,6 +249,101 @@ internal object GeelyClusterMap {
     private fun saveLayout(context: Context, layout: Layout) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_X, layout.x)
             .putInt(KEY_Y, layout.y).putInt(KEY_W, layout.width).putInt(KEY_H, layout.height).apply()
+    }
+
+    /** Whether the cluster map stands between a dashboard's dials instead of over the whole cluster (off by default). */
+    fun dialsOn(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DIALS, false)
+
+    fun saveDialsOn(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DIALS, on).apply()
+        applyClusterWindow()
+    }
+
+    fun dialsWindow(context: Context): DialsWindow {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val d = DialsWindow.DEFAULT
+        return DialsWindow.sanitize(prefs.getInt(KEY_DIALS_W, d.width), prefs.getInt(KEY_DIALS_Y, d.y),
+            prefs.getInt(KEY_DIALS_H, d.height))
+    }
+
+    /** Saves only what changed: a default saved here would outlive a change of the default. */
+    fun saveDialsWindow(context: Context, window: DialsWindow) {
+        val old = dialsWindow(context)
+        val next = DialsWindow.sanitize(window.width, window.y, window.height)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            if (next.width != old.width) putInt(KEY_DIALS_W, next.width)
+            if (next.y != old.y) putInt(KEY_DIALS_Y, next.y)
+            if (next.height != old.height) putInt(KEY_DIALS_H, next.height)
+        }.apply()
+        applyClusterWindow()
+    }
+
+    fun resetDialsWindow(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DIALS_W).remove(KEY_DIALS_Y)
+            .remove(KEY_DIALS_H).apply()
+        applyClusterWindow()
+    }
+
+    /**
+     * What this session's stream was asked for: the cluster window's size and whether it stood between the dials,
+     * null for a HUD stream or none; and where the iPhone puts the car in it, percent.
+     */
+    data class ClusterStream(val width: Int, val height: Int, val dials: Boolean)
+    @Volatile var clusterStream: ClusterStream? = null
+    @Volatile var streamMarker: Pair<Int, Int> = 50 to 50
+
+    /**
+     * Whether a reconnect brings the saved cluster window a picture of its own shape. With the HUD map on it does
+     * not: the stream is the HUD's then.
+     */
+    fun clusterSizeNeedsReconnect(context: Context): Boolean {
+        if (hudMode(context) || (clusterStream == null && hudStreamWindow == null)) return false
+        val window = layout(context)
+        return clusterStream != ClusterStream(window.width, window.height, dialsOn(context))
+    }
+
+    fun hudLook(context: Context): HudLook = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(KEY_HUD_LOOK, null)?.let { name -> HudLook.entries.firstOrNull { it.name == name } } ?: HudLook.FULL
+
+    /** How bright a line must be to stay with [HudLook.ROUTE], 0..100. */
+    fun hudCut(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_HUD_CUT, HUD_CUT_DEFAULT).coerceIn(0, 100)
+
+    /** Applies at once to an open HUD map. */
+    fun saveHudLook(context: Context, look: HudLook) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_HUD_LOOK, look.name).apply()
+        applyHudRect()
+    }
+
+    /** Applies at once to an open HUD map. */
+    fun saveHudCut(context: Context, cut: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_HUD_CUT, cut).apply()
+        applyHudRect()
+    }
+
+    /** A darkened look's zoom of the map, percent ([HUD_ZOOMS]). */
+    fun hudZoom(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_HUD_ZOOM, 100).coerceIn(HUD_ZOOMS.first(), HUD_ZOOMS.last())
+
+    /** Applies at once to an open HUD map. */
+    fun saveHudZoom(context: Context, percent: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_HUD_ZOOM, percent).apply()
+        applyHudRect()
+    }
+
+    /** Whether the HUD window's picture in Settings has a grid that pulls the map to its lines. */
+    fun hudGrid(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HUD_GRID, true)
+
+    fun saveHudGrid(context: Context, on: Boolean) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HUD_GRID, on).apply()
+
+    private fun showHudLook() {
+        val app = context ?: return
+        val look = hudLook(app)
+        picture?.let { applyHudLook(it, look, hudCut(app)) }
+        softEdges?.visibility = if (look == HudLook.FULL) View.GONE else View.VISIBLE
     }
 
     /** Whether the stream and window are the HUD's small map rather than the cluster's. */
@@ -294,21 +411,43 @@ internal object GeelyClusterMap {
         }
     }
 
-    /** The HUD map window and the size of its stream, in display 2 pixels. */
     /**
      * The HUD window size the current stream was asked for at the connection; null without a HUD stream.
      * Only a window of another size needs a reconnect: a move, or a size put back, does not.
      */
     @Volatile var hudStreamWindow: Pair<Int, Int>? = null
 
-    /** Whether the saved HUD window needs a stream of another size than the one this session has. */
+    /**
+     * Whether the saved HUD window needs a stream of another size than the one this session has. A darkened look's
+     * window never does: it shows a part of the full map's stream.
+     */
     fun hudSizeNeedsReconnect(context: Context): Boolean {
         val stream = hudStreamWindow ?: return false
-        val rect = hudRect(context)
+        val rect = hudFullRect(context)
         return stream != (rect.width to rect.height)
     }
 
+    /**
+     * Whether the next connection brings the map a picture of its window's shape, which this session's is not. The HUD
+     * switched on in a session that began on the cluster does not count: the whole picture is fitted there.
+     */
+    fun mapNeedsReconnect(context: Context): Boolean = clusterSizeNeedsReconnect(context) || hudSizeNeedsReconnect(context)
+
+    /**
+     * The HUD map window, in display 2 pixels. A darkened [hudLook] has its own place and size (2026-12-31 request),
+     * so the full map comes back as it was.
+     */
     fun hudRect(context: Context): HudRect {
+        val full = hudFullRect(context)
+        if (hudLook(context) == HudLook.FULL) return full
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val d = narrowHudRect(full)
+        return clampHudRect(prefs.getInt(KEY_HUD_LOOK_X, d.x), prefs.getInt(KEY_HUD_LOOK_Y, d.y),
+            prefs.getInt(KEY_HUD_LOOK_W, d.width), prefs.getInt(KEY_HUD_LOOK_H, d.height))
+    }
+
+    /** The full map's window; the stream has its shape with every look. */
+    fun hudFullRect(context: Context): HudRect {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val d = HUD_DEFAULT
         return clampHudRect(prefs.getInt(KEY_HUD_X, d.x), prefs.getInt(KEY_HUD_Y, d.y),
@@ -316,18 +455,35 @@ internal object GeelyClusterMap {
     }
 
     /**
-     * Saves the HUD map window from Settings, kept inside display 2; the stream follows it at the next connection,
-     * as with GEELY_HUD_MAP_MODE. Returns what was saved.
+     * Saves the present look's window, kept inside display 2; the full map's stream follows it at the next
+     * connection, as with GEELY_HUD_MAP_MODE. Returns what was saved.
      */
     fun saveHudRect(context: Context, rect: HudRect): HudRect {
         val next = clampHudRect(rect.x, rect.y, rect.width, rect.height)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_HUD_X, next.x)
-            .putInt(KEY_HUD_Y, next.y).putInt(KEY_HUD_W, next.width).putInt(KEY_HUD_H, next.height).apply()
+        val keys = if (hudLook(context) == HudLook.FULL) HUD_FULL_KEYS else HUD_LOOK_KEYS
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        keys.zip(listOf(next.x, next.y, next.width, next.height)).forEach { (key, value) -> edit.putInt(key, value) }
+        edit.apply()
         return next
     }
 
-    /** Back to the band tested on the windshield. */
-    fun resetHudRect(context: Context): HudRect = saveHudRect(context, HUD_DEFAULT)
+    /**
+     * The full map goes back to the band tested on the windshield, a darkened one into the full map's middle, with the
+     * zoom and the cut-off it began with.
+     */
+    fun resetHudRect(context: Context): HudRect {
+        val look = hudLook(context)
+        if (look == HudLook.FULL) return saveHudRect(context, HUD_DEFAULT)
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_HUD_ZOOM)
+        HUD_LOOK_KEYS.forEach { edit.remove(it) }
+        // Only this look has it, and shows it beside the button.
+        if (look == HudLook.ROUTE) edit.remove(KEY_HUD_CUT)
+        edit.apply()
+        return hudRect(context)
+    }
+
+    private val HUD_FULL_KEYS = listOf(KEY_HUD_X, KEY_HUD_Y, KEY_HUD_W, KEY_HUD_H)
+    private val HUD_LOOK_KEYS = listOf(KEY_HUD_LOOK_X, KEY_HUD_LOOK_Y, KEY_HUD_LOOK_W, KEY_HUD_LOOK_H)
 
     /** How the iPhone is asked to draw the HUD map: stream size as a multiple of the window, view, car place. */
     data class HudStream(val factor: Int, val content: CarPlayClusterDisplay.Content, val markerX: Int,
@@ -503,9 +659,9 @@ internal object GeelyClusterMap {
             "instruments" -> CarPlayClusterDisplay.Content.INSTRUMENTS
             else -> stream.content
         }
+        // Only a window the sender named, into the present look's keys: an unset one of a darkened look follows the full map's.
+        if (listOf("x", "y", "w", "h").any(intent::hasExtra)) saveHudRect(app, next)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HUD_MODE, on)
-            .putInt(KEY_HUD_X, next.x).putInt(KEY_HUD_Y, next.y).putInt(KEY_HUD_W, next.width)
-            .putInt(KEY_HUD_H, next.height)
             .putString(KEY_HUD_CONTENT, content.name)
             // Only what the sender named: a default saved here would outlive a change of the default.
             .apply {
@@ -525,8 +681,9 @@ internal object GeelyClusterMap {
         // otherwise LAYOUT would stay ignored after the HUD mode is turned off, until a window opens again.
         if (EmulatorCluster.active() && !connected && root == null) activeHud = on
         if (on && activeHud) applyHudRect()
+        val look = hudLook(app)
         Log.i(TAG, "HUD map mode ${if (on) "on" else "off"}, window $old -> $next; an open window follows, " +
-            "the stream at the next connection")
+            if (look == HudLook.FULL) "the stream at the next connection" else "look $look: the stream stays the full map's")
     }
 
     /** Closes the window when the cluster left map mode without DiPlay asking for it. */
@@ -677,6 +834,10 @@ internal object GeelyClusterMap {
         })
     }
 
+    /** The HUD map's open window as it stands on display 2, null without one. Main thread. */
+    fun openHudRect(): HudRect? = (root?.takeIf { activeHud && !displayGone(it) }?.layoutParams as? WindowManager.LayoutParams)
+        ?.let { HudRect(it.x, it.y, it.width, it.height) }
+
     /** Where the map is, or can be put from the menu over CarPlay. */
     enum class Place { HUD, CLUSTER, OFF }
 
@@ -775,13 +936,17 @@ internal object GeelyClusterMap {
             Log.i(TAG, "cluster map layout asked for in HUD mode; ignored (GEELY_HUD_MAP_MODE moves the HUD map)")
             return
         }
+        if (dialsOn(app)) {
+            Log.i(TAG, "cluster map layout asked for while the map stands between the dials; ignored")
+            return
+        }
         val old = layout(app)
         val next = Layout.sanitize(intent.getIntExtra("x", old.x), intent.getIntExtra("y", old.y),
             intent.getIntExtra("w", old.width), intent.getIntExtra("h", old.height))
         saveLayout(app, next)
         val frame = root
         val manager = window
-        if (frame != null && manager != null) {
+        if (frame != null && manager != null && !displayGone(frame)) {
             runCatching { manager.updateViewLayout(frame, windowParams(next.x, next.y, next.width, next.height)) }
                 .onSuccess { testPattern?.moveTo(next.x, next.y) }
         }
@@ -887,10 +1052,13 @@ internal object GeelyClusterMap {
             val app = context ?: return@post
             val frame = root ?: return@post
             val manager = window ?: return@post
-            if (!activeHud) return@post
+            if (!activeHud || displayGone(frame)) return@post
             val rect = hudRect(app)
             runCatching { manager.updateViewLayout(frame, windowParams(rect.x, rect.y, rect.width, rect.height, touchable = false)) }
                 .onSuccess {
+                    showHudLook()
+                    // The zoom may be all that changed, and then no layout pass would come.
+                    picture?.requestLayout()
                     testPattern?.moveTo(rect.x, rect.y)
                     Log.i(TAG, "HUD map window moved to $rect while open")
                     experimentDetail("window ${rect.width}x${rect.height} at ${rect.x},${rect.y} applied while open")
@@ -899,17 +1067,56 @@ internal object GeelyClusterMap {
         }
     }
 
+    /** Laying out a window whose display has gone crashes Android 9 (seen on the emulator, 2026-12-31). */
+    private fun displayGone(frame: View): Boolean = frame.display?.isValid == false
+
+    /** Settings changed the cluster window's place or shape: an open one follows at once, as [applyHudRect]. */
+    private fun applyClusterWindow() {
+        main.post {
+            val app = context ?: return@post
+            val frame = root ?: return@post
+            val manager = window ?: return@post
+            if (activeHud || displayGone(frame)) return@post
+            val next = layout(app)
+            runCatching { manager.updateViewLayout(frame, windowParams(next.x, next.y, next.width, next.height)) }
+                .onSuccess {
+                    frame.dials = if (dialsOn(app)) dialsWindow(app) else null
+                    testPattern?.moveTo(next.x, next.y)
+                    // Also when only the shape changed and no layout pass would come.
+                    picture?.requestLayout()
+                    experimentDetail("window ${next.width}x${next.height} at ${next.x},${next.y} applied while open")
+                }
+                .onFailure { Log.w(TAG, "cluster map window could not follow the new place", it) }
+        }
+    }
+
     /**
      * A stream asked for this window's mode fills it, stretched to the shape the window has now. One asked for
      * the other mode (the HUD switched on or off during the session) is fitted whole, its shape kept, until the
-     * next connection asks for the right one. Main thread.
+     * next connection asks for the right one. Between the dials every stream fills the window, cut around the car:
+     * the HUD's wide one that the key brought there would be a thin strip if fitted. So does a darkened HUD map,
+     * whose window has a shape of its own. Main thread.
      */
     private fun fitTexture(view: TextureView, width: Int, height: Int) {
-        if (activeHud == (hudStreamWindow != null)) {
+        val aspect = (MapMirrors.streamAspect * 1000).toInt()
+        val darkened = context?.let { hudLook(it) != HudLook.FULL } == true
+        val fit = pictureFit(onHud = activeHud, darkened = darkened, dials = root?.dials != null,
+            hudStream = hudStreamWindow != null, dialsStream = clusterStream?.dials == true)
+        if (fit == PictureFit.STRETCH) {
             view.setTransform(null)
             return
         }
-        val (scaleX, scaleY) = hudFitScale(width, height, (MapMirrors.streamAspect * 1000).toInt(), 1000)
+        if (fit == PictureFit.FILL) {
+            val zoom = if (activeHud) context?.let { hudZoom(it) } ?: 100 else 100
+            val crop = fillCrop(width, height, aspect, 1000, streamMarker.first, streamMarker.second, zoom)
+            view.setTransform(Matrix().apply {
+                setScale(crop.scaleX, crop.scaleY)
+                postTranslate(crop.dx, crop.dy)
+            })
+            softEdges?.fit(max(0f, crop.dx), max(0f, crop.dy))
+            return
+        }
+        val (scaleX, scaleY) = hudFitScale(width, height, aspect, 1000)
         view.setTransform(Matrix().apply { setScale(scaleX, scaleY, width / 2f, height / 2f) })
     }
 
@@ -958,7 +1165,7 @@ internal object GeelyClusterMap {
             val target = displayWindow(app)
             val displayContext = target.context
             val manager = target.manager
-            val frame = FrameLayout(displayContext).apply { setBackgroundColor(Color.BLACK) }
+            val frame = MapFrame(displayContext)
             val texture = TextureView(displayContext).apply { surfaceTextureListener = MirrorSurface() }
             frame.addView(texture,
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -976,6 +1183,9 @@ internal object GeelyClusterMap {
                 texture.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
                     fitTexture(view as TextureView, right - left, bottom - top)
                 }
+                val edges = SoftEdges(displayContext)
+                frame.addView(edges,
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                 // During a call two lines cover the small map: the name, then the state or time.
                 hudCall = HudCallPlate(displayContext, rect.height).also { frame.addView(it,
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
@@ -983,6 +1193,9 @@ internal object GeelyClusterMap {
                 addWindow(manager, frame, windowParams(rect.x, rect.y, rect.width, rect.height, touchable = false))
                 window = manager
                 root = frame
+                picture = texture
+                softEdges = edges
+                showHudLook()
                 ownsDim = false
                 Log.i(TAG, "HUD map window $rect shown on display $DISPLAY_ID")
                 experimentEvent("applied: window ${rect.width}x${rect.height}")
@@ -996,9 +1209,11 @@ internal object GeelyClusterMap {
             frame.addView(cardView,
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             val layout = layout(app)
+            frame.dials = if (dialsOn(app)) dialsWindow(app) else null
             addWindow(manager, frame, windowParams(layout.x, layout.y, layout.width, layout.height))
             window = manager
             root = frame
+            picture = texture
             turnCard = cardView
             clusterShownAt = SystemClock.elapsedRealtime()
             applyTurnCard()
@@ -1047,6 +1262,8 @@ internal object GeelyClusterMap {
         main.removeCallbacks(raiseHud)
         // Only MConfig+ 48.3 and later add their window again; with an older one a raise only restarts the stream.
         if (context?.let { mconfigReaddsHudWindow(it) } == true) main.postDelayed(raiseHud, HUD_RAISE_DELAY_MILLIS)
+        // The map has just opened over the readout, which the driver may have put on it.
+        else GeelyHudInfo.raise()
     }
 
     /** The last window added lies on top, so the map window is added once more; the stream follows its new surface. */
@@ -1112,6 +1329,8 @@ internal object GeelyClusterMap {
         val frame = root
         val manager = window
         root = null
+        picture = null
+        softEdges = null
         window = null
         turnCard = null
         hudCall = null

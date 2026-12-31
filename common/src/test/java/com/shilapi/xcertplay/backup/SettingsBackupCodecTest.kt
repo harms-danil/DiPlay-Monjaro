@@ -275,15 +275,33 @@ class SettingsBackupCodecTest {
     fun theDashboardAndHudMapSettingsTravel() {
         prefs("geely_cluster_map").edit().clear().putBoolean("hud_mode", true).putBoolean("hud_always", true)
             .putBoolean("hud_key_moves", true)
-            .putInt("hud_y", 762).putString("hud_content", "MAP").putBoolean("dim_held", true).commit()
+            .putInt("hud_y", 762).putString("hud_content", "MAP").putBoolean("dim_held", true)
+            .putBoolean("dials", true).putBoolean("hud_grid", false).putInt("dials_w", 480).putInt("dials_y", 96).putInt("dials_h", 560)
+            .putString("hud_look", "ROUTE").putInt("hud_cut", 60).putInt("hud_zoom", 150)
+            .putInt("hud_look_x", 1).putInt("hud_look_y", 2).putInt("hud_look_w", 3).putInt("hud_look_h", 4).commit()
+        prefs("geely_hud_info").edit().clear().putInt("x", 352).putInt("y", 780).putInt("w", 260).putInt("h", 78).putInt("rs", 10).commit()
         val document = JSONObject(SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8))
         val saved = document.getJSONObject("settings").getJSONObject("geely_cluster_map")
         assertTrue(saved.getBoolean("hud_always"))
         assertTrue(saved.getBoolean("hud_key_moves"))
         assertEquals(762, saved.getInt("hud_y"))
         assertFalse(saved.has("dim_held"))
+        assertTrue(saved.getBoolean("dials"))
+        assertFalse(saved.getBoolean("hud_grid"))
+        assertEquals("ROUTE", saved.getString("hud_look"))
+        listOf("dials_w", "dials_y", "dials_h", "hud_cut", "hud_zoom", "hud_look_x", "hud_look_y", "hud_look_w", "hud_look_h")
+            .forEach { assertTrue(it, saved.has(it)) }
+        val readout = document.getJSONObject("settings").getJSONObject("geely_hud_info")
+        assertEquals("the place the finger gave it", listOf(352, 780, 260, 78), listOf("x", "y", "w", "h").map(readout::getInt))
+        assertFalse("measured on one car", readout.has("rs"))
 
-        prefs("geely_cluster_map").edit().clear().commit()
+        // All of it comes back: a type that the list has wrong would lose the setting without a word.
+        val sent = listOf("geely_cluster_map", "geely_hud_info").associateWith { prefs(it).all - "dim_held" - "rs" }
+        sent.keys.forEach { prefs(it).edit().clear().commit() }
+        SettingsBackupCodec.import(context, document.toString().toByteArray())
+        assertEquals(sent, sent.keys.associateWith { prefs(it).all })
+        sent.keys.forEach { prefs(it).edit().clear().commit() }
+
         SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "settings": {"geely_cluster_map":
             {"hud_mode": true, "hud_auto": "yes", "hud_y": 762.0, "hud_content": 3, "dim_held": true}}}""".toByteArray())
         val restored = prefs("geely_cluster_map")

@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay
 
+import android.app.AlertDialog
 import android.os.Looper
 import android.view.Surface
 import android.view.View
@@ -106,6 +107,49 @@ class ClusterSettingsConsentTest {
             assertLogged("Setting cluster_map: on → off")
         } finally {
             ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+        }
+    }
+
+    // The map moves at once, but until a reconnect the iPhone's picture on the cluster is still the HUD's.
+    // The tile on Overview is there only beside the side menu.
+    @Test @Config(sdk = [28], qualifiers = "en-w1173dp-h437dp-land")
+    fun theHudMapSwitchedOffWaitsForTheBarUntilItIsOnAgain() {
+        val map = GeelyClusterMap::class.java
+        val flags = listOf("available", "connected", "mapEnabled", "activeHud")
+        flags.forEach { ReflectionHelpers.setStaticField(map, it, true) }
+        GeelyClusterMap.hudStreamWindow = GeelyClusterMap.HUD_DEFAULT.run { width to height }
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(screen, true)
+            GeelyClusterMap.saveHudOpen(screen, GeelyClusterMap.HudOpen.BUTTON)
+            fun assertBar(shown: Boolean) {
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(shown, PendingReconnect.isPending(session))
+                if (shown) assertReconnectBarShown()
+            }
+            for (open in listOf(GeelyClusterMap.HudOpen.OFF, GeelyClusterMap.HudOpen.ROUTE)) {
+                render()
+                views(screen.window.decorView).filterIsInstance<Button>()
+                    .single { it.text.startsWith("${screen.getString(R.string.settings_hud_map_open)} · ") }.performClick()
+                ShadowAlertDialog.getLatestAlertDialog().let {
+                    shadowOf(it).clickOnItem(open.ordinal)
+                    it.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(open, GeelyClusterMap.hudOpen(screen))
+                assertBar(open == GeelyClusterMap.HudOpen.OFF)
+            }
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.OVERVIEW)
+            render()
+            for (on in listOf(false, true)) {
+                setting(R.string.overview_tile_hud).performClick()
+                assertEquals(on, GeelyClusterMap.hudMode(screen))
+                assertBar(!on)
+            }
+            assertSessionKept()
+        } finally {
+            flags.forEach { ReflectionHelpers.setStaticField(map, it, if (it == "available") null else false) }
+            GeelyClusterMap.hudStreamWindow = null
+            GeelyClusterMap.saveHudOpen(screen, GeelyClusterMap.HudOpen.OFF)
         }
     }
 

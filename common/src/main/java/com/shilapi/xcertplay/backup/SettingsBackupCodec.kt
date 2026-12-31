@@ -75,9 +75,10 @@ object SettingsBackupCodec {
      */
     private val CLUSTER_MAP_TYPES = mapOf(
         "hud_mode" to KeyType.BOOLEAN, "hud_auto" to KeyType.BOOLEAN, "hud_always" to KeyType.BOOLEAN,
-        "hud_key_moves" to KeyType.BOOLEAN,
-        "hud_content" to KeyType.STRING,
-    ) + listOf("x", "y", "w", "h", "hud_x", "hud_y", "hud_w", "hud_h", "hud_k", "hud_mx", "hud_my", "hud_sa")
+        "hud_key_moves" to KeyType.BOOLEAN, "dials" to KeyType.BOOLEAN, "hud_grid" to KeyType.BOOLEAN,
+        "hud_content" to KeyType.STRING, "hud_look" to KeyType.STRING,
+    ) + listOf("x", "y", "w", "h", "dials_w", "dials_y", "dials_h", "hud_x", "hud_y", "hud_w", "hud_h", "hud_k", "hud_mx",
+        "hud_my", "hud_sa", "hud_cut", "hud_zoom", "hud_look_x", "hud_look_y", "hud_look_w", "hud_look_h")
         .associateWith { KeyType.INT }
     private val FILES = mapOf(
         // The music card left in 1.5.0 with no switch to turn it off: an old backup must not bring it back.
@@ -90,8 +91,9 @@ object SettingsBackupCodec {
         "diplay_car_hotspot" to Policy.Allow(CAR_HOTSPOT_KEYS, types = CAR_HOTSPOT_KEYS.associateWith { KeyType.BOOLEAN }),
         "diplay_turn_hints" to Policy.Allow(setOf("mode")),
         "geely_cluster_map" to Policy.Allow(CLUSTER_MAP_TYPES.keys, types = CLUSTER_MAP_TYPES),
-        // What shows on the HUD; the window and the range's unit are set over ADB for one car.
-        "geely_hud_info" to typed("on" to KeyType.BOOLEAN, "temperature" to KeyType.BOOLEAN, "range" to KeyType.BOOLEAN),
+        // What shows on the HUD and where; the range's unit is set over ADB for one car.
+        "geely_hud_info" to typed("on" to KeyType.BOOLEAN, "temperature" to KeyType.BOOLEAN, "range" to KeyType.BOOLEAN,
+            "x" to KeyType.INT, "y" to KeyType.INT, "w" to KeyType.INT, "h" to KeyType.INT),
         // The steering wheel keys: zoom, joystick, Siri and what each key was taught to be ("key_<ROLE>").
         "diplay_wheel_map_zoom" to typed(
             "enabled" to KeyType.BOOLEAN, "behaviour" to KeyType.STRING, "joystick" to KeyType.BOOLEAN,

@@ -1,21 +1,35 @@
 package com.shilapi.xcertplay
 
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.graphics.Bitmap
+import android.graphics.ColorMatrix
+import android.graphics.Paint
 import android.os.Looper
 import android.provider.Settings
+import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.TextView
+import com.shilapi.xcertplay.host.R
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
@@ -70,6 +84,283 @@ class GeelyHudMapKeyTest {
         assertEquals(GeelyClusterMap.hudRect(app).width, width())
         assertEquals(listOf(GeelyClusterMap.ACTION_HUD_SHOWN, GeelyClusterMap.ACTION_HUD_END, GeelyClusterMap.ACTION_SHOWN,
             GeelyClusterMap.ACTION_END, GeelyClusterMap.ACTION_HUD_SHOWN), sent)
+    }
+
+    // 2026-12-31: the cluster map between the dials and the HUD map without its background, both changed while open.
+    @Test fun anOpenMapFollowsTheNewPlaceAndLookAtOnce() {
+        GeelyClusterMap.saveHudRect(app, HudRect(400, 760, 304, 120))
+        press()
+        assertEquals(304, width())
+        GeelyClusterMap.saveHudLook(app, HudLook.ROUTE)
+        idle()
+        assertEquals("its own narrower window", 176, width())
+        GeelyClusterMap.saveDialsOn(app, true)
+        idle()
+        assertEquals("the cluster's place leaves the HUD window alone", 176, width())
+        press()
+        val dials = DialsWindow.DEFAULT.layout.width
+        assertEquals("the key brings it between the dials", dials, width())
+        GeelyClusterMap.saveHudLook(app, HudLook.FULL)
+        idle()
+        assertEquals("the HUD's look leaves the cluster window alone", dials, width())
+        GeelyClusterMap.saveDialsOn(app, false)
+        idle()
+        assertEquals(1920, width())
+        GeelyClusterMap.saveDialsOn(app, true)
+        idle()
+        assertEquals(dials, width())
+        press()
+        assertEquals("the full map is back at its size", 304, width())
+    }
+
+    // The finger in the settings' window moves the map on the windshield, not only its picture there.
+    @Test fun theSettingsWindowMovesTheOpenMap() {
+        press()
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
+        GeelyClusterMap.saveHudMode(app, true)
+        val settings = Robolectric.buildActivity(DiPlayActivity::class.java, Intent(app, DiPlayActivity::class.java).putExtra("page", "settings")).setup()
+        lateinit var show: (HudShot?) -> Unit
+        settings.get().hudCamera = { context, answer -> fakeHudCamera(context, answer.also { show = it }) }
+        try {
+            ReflectionHelpers.callInstanceMethod<Unit>(settings.get(), "openHudWindowEditor")
+            idle()
+            val window = ShadowDialog.getLatestDialog().window!!.decorView
+            fun views(view: View): Sequence<View> = sequence {
+                yield(view)
+                if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(views(view.getChildAt(index)))
+            }
+            val next = HudRect(304, 780, 240, 120)
+            views(window).filterIsInstance<HudPreview>().single().onDrag(next)
+            idle()
+            assertEquals(next, place(get<View>("root")))
+            views(window).filterIsInstance<TextView>().single { it.text.toString() == app.getString(R.string.settings_hud_window_reset) }.performClick()
+            idle()
+            assertEquals(GeelyClusterMap.HUD_DEFAULT, place(get<View>("root")))
+            // The wheel's key takes the map away and back, and the window's words follow by themselves.
+            fun told() = views(window).filterIsInstance<TextView>().map { it.text.toString() }
+                .single { it.startsWith(app.getString(R.string.settings_hud_window_drag)) }
+            fun follows(away: Int, back: Int) = listOf(away, back).forEach { words ->
+                press()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(GeelyHudCamera.REST_MILLIS))
+                assertTrue(told(), told().endsWith(app.getString(words)))
+            }
+            follows(R.string.settings_hud_window_nothing_there, R.string.settings_hud_window_no_info)
+            withReadout {
+                follows(R.string.settings_hud_window_no_map, R.string.settings_hud_window_live)
+                // A picture's own words stay until the next one: its map may have them on it, under what is drawn there.
+                val preview = views(window).filterIsInstance<HudPreview>().single()
+                val live = GeelyHudInfo.shownLines
+                assertEquals(live, preview.info)
+                val old = listOf(HudInfoLine("86 км", HudInfoSeverity.WARNING))
+                val glass = Bitmap.createBitmap(HUD_GLASS.width, HUD_GLASS.height, Bitmap.Config.ARGB_8888)
+                fun shot(words: List<HudInfoLine>?) = HudShot(glass, HudShot.Scene(GeelyClusterMap.openHudRect(), HudLook.FULL, 100, 50,
+                    GeelyHudInfo.rect(app).takeIf { words != null }, words))
+                // A picture without a readout has no words of its own, and no picture has none either.
+                for ((shot, expected) in listOf(shot(old) to old, shot(null) to live, shot(old) to old, null to live)) {
+                    show(shot)
+                    assertEquals(expected, preview.info)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(GeelyHudCamera.REST_MILLIS))
+                    assertEquals("a moment later", expected, preview.info)
+                }
+            }
+            // A closed window has nothing to follow for.
+            ShadowDialog.getLatestDialog().dismiss()
+            idle()
+            val last = told()
+            press()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(GeelyHudCamera.REST_MILLIS))
+            assertEquals(last, told())
+        } finally {
+            ShadowDialog.getLatestDialog()?.dismiss()
+            settings.pause().stop().destroy()
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+        }
+    }
+
+    private fun place(window: View) = (window.layoutParams as WindowManager.LayoutParams).run { HudRect(x, y, width, height) }
+
+    /** How the open window shows the iPhone's picture: darkened or not, which part of it, and what is cut out for the dials. */
+    private fun assertPicture(step: String, look: HudLook, crop: PictureCrop?, dials: DialsWindow? = null) {
+        val picture = get<TextureView?>("picture")!!
+        assertEquals("$step: see-through", look != HudLook.FULL, !picture.isOpaque)
+        val filter = ReflectionHelpers.getField<Paint?>(picture, "mLayerPaint")?.colorFilter
+        assertArrayEquals("$step: darkened", hudLookMatrix(look, GeelyClusterMap.hudCut(app)),
+            filter?.let { ReflectionHelpers.getField<ColorMatrix>(it, "mMatrix").array }, 0.001f)
+        val edges = get<View?>("softEdges")
+        assertEquals("$step: only the HUD has soft edges", get<Boolean>("activeHud"), edges != null)
+        if (edges != null) {
+            assertEquals("$step: soft edges", look != HudLook.FULL, edges.visibility == View.VISIBLE)
+            if (crop != null) for ((name, free) in listOf("side" to crop.dx, "end" to crop.dy))
+                assertEquals("$step: at the picture's own $name", maxOf(0f, free), ReflectionHelpers.getField(edges, name), 0.1f)
+        }
+        val at = FloatArray(9).also { picture.getTransform(null).getValues(it) }
+        val expected = crop ?: PictureCrop(1f, 1f, 0f, 0f)
+        assertArrayEquals(step, floatArrayOf(expected.scaleX, expected.scaleY, expected.dx, expected.dy), floatArrayOf(at[0], at[4], at[2], at[5]), 0.1f)
+        assertEquals("$step: the dials", dials, get<MapFrame?>("root")!!.dials)
+    }
+
+    @Test fun anOpenMapTakesTheLookTheZoomAndTheDialsAtOnce() {
+        val aspect = MapMirrors.streamAspect
+        try {
+            MapMirrors.streamAspect = 2.0
+            GeelyClusterMap.hudStreamWindow = 192 to 96
+            GeelyClusterMap.streamMarker = 36 to 45
+            fun cut(width: Int, height: Int, zoom: Int = 100) = fillCrop(width, height, 2000, 1000, 36, 45, zoom)
+            fun onGlass(zoom: Int = 100) = GeelyClusterMap.hudRect(app).let { cut(it.width, it.height, zoom) }
+            fun between() = GeelyClusterMap.dialsWindow(app).layout.let { cut(it.width, it.height) }
+            GeelyClusterMap.saveHudLook(app, HudLook.DIM)
+            idle()
+            press()
+            assertPicture("opened dimmed", HudLook.DIM, onGlass())
+            for (look in listOf(HudLook.FULL, HudLook.ROUTE)) {
+                GeelyClusterMap.saveHudLook(app, look)
+                idle()
+                assertPicture("$look", look, if (look == HudLook.FULL) null else onGlass())
+            }
+            for (zoom in listOf(50, 250)) {
+                GeelyClusterMap.saveHudZoom(app, zoom)
+                idle()
+                assertPicture("zoom $zoom", HudLook.ROUTE, onGlass(zoom))
+            }
+            GeelyClusterMap.saveHudCut(app, 85)
+            idle()
+            assertPicture("cut 85", HudLook.ROUTE, onGlass(250))
+            GeelyClusterMap.saveDialsOn(app, true)
+            idle()
+            press()
+            assertPicture("between the dials", HudLook.FULL, between(), DialsWindow.DEFAULT)
+            // The HUD's stream is fitted whole over the cluster: 1440 of its 1920 pixels, in the middle.
+            GeelyClusterMap.saveDialsOn(app, false)
+            idle()
+            assertPicture("the whole cluster", HudLook.FULL, PictureCrop(0.75f, 1f, 240f, 0f))
+            GeelyClusterMap.saveDialsOn(app, true)
+            idle()
+            val wider = DialsWindow(720, 160, 480)
+            GeelyClusterMap.saveDialsWindow(app, wider)
+            idle()
+            assertEquals(wider.layout.width, width())
+            assertPicture("a wider gap", HudLook.FULL, between(), wider)
+            GeelyClusterMap.resetDialsWindow(app)
+            idle()
+            assertEquals(DialsWindow.DEFAULT.layout.width, width())
+            assertPicture("the usual gap again", HudLook.FULL, between(), DialsWindow.DEFAULT)
+            // A command may have put the map over the cluster on this very place: then only the picture in it changes.
+            GeelyClusterMap.saveDialsOn(app, false)
+            val same = DialsWindow.DEFAULT.layout
+            relayout(same.x, same.y, same.width, same.height)
+            idle()
+            assertPicture("the same window over the cluster", HudLook.FULL, PictureCrop(1f, 424f / 568, 0f, 72f))
+            GeelyClusterMap.saveDialsOn(app, true)
+            idle()
+            assertPicture("and between the dials", HudLook.FULL, between(), DialsWindow.DEFAULT)
+        } finally {
+            MapMirrors.streamAspect = aspect
+            GeelyClusterMap.hudStreamWindow = null
+            GeelyClusterMap.streamMarker = 50 to 50
+        }
+    }
+
+    // The command is about the map over the cluster: between the dials it would tear the map off them.
+    @Test fun theLayoutCommandLeavesTheMapBetweenTheDialsAlone() {
+        GeelyClusterMap.saveDialsOn(app, true)
+        press()
+        press()
+        val dials = DialsWindow.DEFAULT.layout.width
+        assertEquals(dials, width())
+        relayout(0, 0, 960, 720)
+        idle()
+        assertEquals(dials, width())
+        GeelyClusterMap.saveDialsOn(app, false)
+        idle()
+        assertEquals("nor has it changed the other place", 1920, width())
+    }
+
+    private fun relayout(x: Int, y: Int, w: Int, h: Int) = ReflectionHelpers.callInstanceMethod<Unit>(GeelyClusterMap, "relayout",
+        ReflectionHelpers.ClassParameter(Intent::class.java, Intent().putExtra("x", x).putExtra("y", y).putExtra("w", w).putExtra("h", h)))
+
+    // 2026-12-31, on the emulator: Android 9 crashed when a setting moved a window whose display had gone.
+    @Test fun aWindowWhoseDisplayHasGoneIsLeftAlone() {
+        press()
+        val hud = width()
+        assertEquals(GeelyClusterMap.HUD_DEFAULT, GeelyClusterMap.openHudRect())
+        ShadowDisplayManager.removeDisplay(2)
+        assertNull("nothing is on the glass", GeelyClusterMap.openHudRect())
+        GeelyClusterMap.saveHudRect(app, HudRect(0, 762, 304, 120))
+        GeelyClusterMap.applyHudRect()
+        idle()
+        assertEquals(hud, width())
+        set("activeHud", false)
+        GeelyClusterMap.saveDialsOn(app, true)
+        idle()
+        assertEquals(hud, width())
+        GeelyClusterMap.saveDialsOn(app, false)
+        relayout(0, 0, 960, 720)
+        assertEquals("the adb command", 960 to hud, GeelyClusterMap.layout(app).width to width())
+    }
+
+    /** With the temperature on display 2, as during CarPlay. */
+    private fun withReadout(test: (view: () -> View) -> Unit) {
+        val lines = listOf(HudInfoLine("5°", HudInfoSeverity.NORMAL))
+        fun view(): View = ReflectionHelpers.getField(GeelyHudInfo, "view")
+        try {
+            ReflectionHelpers.setField(GeelyHudInfo, "context", app)
+            ReflectionHelpers.callInstanceMethod<Unit>(GeelyHudInfo, "render", ReflectionHelpers.ClassParameter(List::class.java, lines))
+            test(::view)
+            assertEquals(lines, GeelyHudInfo.shownLines)
+        } finally {
+            ReflectionHelpers.callInstanceMethod<Unit>(GeelyHudInfo, "hide")
+            ReflectionHelpers.setField(GeelyHudInfo, "context", null)
+        }
+    }
+
+    // The driver may have put the readout on the map's place; an MConfig+ before 48.3 adds no window that would raise it.
+    @Test fun theReadoutLiesOverAMapThatHasJustOpened() = withReadout { view ->
+        val before = view()
+        press()
+        assertNotSame(before, view())
+        assertFalse(before.isAttachedToWindow)
+    }
+
+    // MConfig+ 48.3 lays its own window over both a moment later.
+    @Test fun theReadoutLiesOverMconfigsWindowToo() = withReadout { view ->
+        shadowOf(app.packageManager).installPackage(PackageInfo().apply {
+            packageName = GeelyHudBroadcasts.MCONFIG_PACKAGE
+            versionName = "48.3"
+        })
+        val before = view()
+        press()
+        assertSame("MConfig+'s window is not there yet", before, view())
+        val map = get<View>("root")
+        var attached = false
+        map.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { attached = before === view() }
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertTrue("the map first", attached)
+        assertNotSame(before, view())
+    }
+
+    @Test fun aReadoutWhoseDisplayHasGoneIsLeftAlone() = withReadout { view ->
+        val next = HudRect(352, 780, 260, 78)
+        GeelyHudInfo.saveRect(app, next)
+        idle()
+        assertEquals(next, place(view()))
+        ShadowDisplayManager.removeDisplay(2)
+        GeelyHudInfo.resetRect(app)
+        assertEquals(next, place(view()))
+        assertEquals("for the next one", GeelyHudInfo.DEFAULT, GeelyHudInfo.rect(app))
+    }
+
+    // The system takes an overlay off together with its display: until the next reading the glass has none.
+    @Test fun aReadoutThatTheSystemTookOffIsNotOnTheGlass() = withReadout { view ->
+        idle()
+        val gone = view()
+        val lines = GeelyHudInfo.shownLines
+        gone.context.getSystemService(WindowManager::class.java).removeViewImmediate(gone)
+        assertNull(GeelyHudInfo.shownLines)
+        ReflectionHelpers.callInstanceMethod<Unit>(GeelyHudInfo, "render", ReflectionHelpers.ClassParameter(List::class.java, lines))
+        assertNotSame(gone, view())
     }
 
     @Test fun withoutTheChoiceThePressClosesAsBefore() {
@@ -343,6 +634,16 @@ class GeelyHudMapKeyTest {
         assertTrue(prefs.getBoolean("hud_mode_by_menu", false))
         command { putExtra("on", true) }
         assertFalse(prefs.contains("hud_mode_by_menu"))
+        // Nor is a window saved that the command did not name: a darkened look's follows the full map's.
+        GeelyClusterMap.saveHudLook(app, HudLook.DIM)
+        command { putExtra("on", true) }
+        GeelyClusterMap.saveHudLook(app, HudLook.FULL)
+        val full = GeelyClusterMap.saveHudRect(app, HudRect(400, 760, 304, 120))
+        GeelyClusterMap.saveHudLook(app, HudLook.DIM)
+        assertEquals(narrowHudRect(full), GeelyClusterMap.hudRect(app))
+        command { putExtra("x", 304) }
+        assertEquals(narrowHudRect(full).copy(x = 304), GeelyClusterMap.hudRect(app))
+        assertEquals(full, GeelyClusterMap.hudFullRect(app))
     }
 
     /** Presses are seconds apart; the wait lets the echo window pass. */

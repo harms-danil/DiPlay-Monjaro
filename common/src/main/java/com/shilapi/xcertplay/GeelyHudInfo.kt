@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.HandlerThread
@@ -52,7 +53,7 @@ internal object GeelyHudInfo {
     private const val DISPLAY_ID = 2
     private const val TICK_MILLIS = 5_000L
     /** Inside the head unit's HUD task ([0,720][728,906]); to be measured on the windshield with [GeelyHudTest]. */
-    private val DEFAULT = HudRect(452, 828, 260, 78)
+    internal val DEFAULT = HudRect(452, 828, 260, 78)
     /** Ticks in a row a low range has to be read before it is shown. */
     private const val LOW_RANGE_TICKS = 2
     /** Ticks with the session connected before anything shows: the ECU may not have set its values yet. */
@@ -108,11 +109,37 @@ internal object GeelyHudInfo {
         if (this.context != null) worker.post { refresh() }
     }
 
-    private fun rect(app: Context): HudRect {
+    fun rect(app: Context): HudRect {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return clampHudRect(prefs.getInt(KEY_X, DEFAULT.x), prefs.getInt(KEY_Y, DEFAULT.y),
             prefs.getInt(KEY_W, DEFAULT.width), prefs.getInt(KEY_H, DEFAULT.height))
     }
+
+    /** Moved in Settings: an open readout follows at once. Main thread. */
+    fun saveRect(context: Context, rect: HudRect) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_X, rect.x).putInt(KEY_Y, rect.y)
+            .putInt(KEY_W, rect.width).putInt(KEY_H, rect.height).apply()
+        follow(rect)
+    }
+
+    /** Back to [DEFAULT] without saving it, so that a later version's reaches this car too. Main thread. */
+    fun resetRect(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_X).remove(KEY_Y).remove(KEY_W).remove(KEY_H).apply()
+        follow(rect(context))
+    }
+
+    private fun follow(rect: HudRect) {
+        val shown = view ?: return
+        // Laying out a window whose display has gone crashes Android 9.
+        if (shown.display?.isValid == false) return
+        runCatching {
+            window?.updateViewLayout(shown, GeelyClusterMap.windowParams(rect.x, rect.y, rect.width, rect.height, touchable = false))
+            Log.i(TAG, "HUD info window moved to $rect")
+        }.onFailure { Log.w(TAG, "HUD info window could not follow the new place", it) }
+    }
+
+    /** What the open readout says, null without one. Main thread. */
+    val shownLines: List<HudInfoLine>? get() = view?.takeUnless { it.dead }?.lines
 
     private fun rangeDivisor(app: Context): Int =
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_RANGE_DIVISOR, 1).coerceIn(1, 1000)
@@ -247,10 +274,7 @@ internal object GeelyHudInfo {
         /** The system took the window away (its display went); a view not yet attached is not dead. */
         @Volatile var dead = false
             private set
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.DEFAULT_BOLD
-            textAlign = Paint.Align.RIGHT
-        }
+        private val paint = hudInfoPaint()
 
         init {
             addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
@@ -262,30 +286,54 @@ internal object GeelyHudInfo {
             })
         }
 
-        override fun onDraw(canvas: Canvas) {
-            // The size of the navigation hints MConfig+ draws beside it (estimated from a photo of the windshield).
-            paint.textSize = HUD_TEXT_SIZE
-            // Shrink the text until the longest line fits the window.
-            val room = width - 24f
-            val longest = lines.maxOfOrNull { paint.measureText(it.text) } ?: 0f
-            if (longest > room && longest > 0f) paint.textSize = (paint.textSize * room / longest).coerceAtLeast(8f)
-            val rowHeight = paint.textSize * 1.3f
-            // From the bottom, so the block does not jump when the second line comes or goes.
-            lines.forEachIndexed { index, line ->
-                paint.color = when (line.severity) {
-                    HudInfoSeverity.NORMAL -> Color.WHITE
-                    HudInfoSeverity.WARNING -> Color.rgb(255, 179, 0)
-                    HudInfoSeverity.ALERT -> Color.rgb(255, 59, 48)
-                }
-                val fromBottom = lines.size - 1 - index
-                canvas.drawText(line.text, width - 16f, height - paint.descent() - rowHeight * fromBottom, paint)
-            }
-        }
+        override fun onDraw(canvas: Canvas) = drawHudInfo(canvas, paint, width, height, lines)
     }
 }
 
+internal fun hudInfoPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = Typeface.DEFAULT_BOLD
+    textAlign = Paint.Align.RIGHT
+}
+
+/** Draws the readout into a window of [width]×[height]: on the HUD and in its picture in Settings. */
+internal fun drawHudInfo(canvas: Canvas, paint: Paint, width: Int, height: Int, lines: List<HudInfoLine>) {
+    val rowHeight = fitHudInfo(paint, width, lines)
+    // From the bottom, so the block does not jump when the second line comes or goes.
+    lines.forEachIndexed { index, line ->
+        paint.color = when (line.severity) {
+            HudInfoSeverity.NORMAL -> Color.WHITE
+            HudInfoSeverity.WARNING -> Color.rgb(255, 179, 0)
+            HudInfoSeverity.ALERT -> Color.rgb(255, 59, 48)
+        }
+        val fromBottom = lines.size - 1 - index
+        canvas.drawText(line.text, width - HUD_INFO_END, height - paint.descent() - rowHeight * fromBottom, paint)
+    }
+}
+
+/** Sets the text's size and returns the height of a line. */
+private fun fitHudInfo(paint: Paint, width: Int, lines: List<HudInfoLine>): Float {
+    // The size of the navigation hints MConfig+ draws beside it (estimated from a photo of the windshield).
+    paint.textSize = HUD_TEXT_SIZE
+    // Shrink the text until the longest line fits the window.
+    val room = width - 24f
+    val longest = lines.maxOfOrNull { paint.measureText(it.text) } ?: 0f
+    if (longest > room && longest > 0f) paint.textSize = (paint.textSize * room / longest).coerceAtLeast(8f)
+    return paint.textSize * 1.3f
+}
+
+/** The part of the readout's window [rect] that its text takes, on display 2: the window is much wider. */
+internal fun hudInfoText(paint: Paint, rect: HudRect, lines: List<HudInfoLine>): RectF {
+    val high = fitHudInfo(paint, rect.width, lines) * lines.size
+    val right = rect.x + rect.width - HUD_INFO_END
+    val bottom = (rect.y + rect.height).toFloat()
+    return RectF(right - (lines.maxOfOrNull { paint.measureText(it.text) } ?: 0f), bottom - high, right, bottom)
+}
+
+/** Free pixels between the text and its window's right edge. */
+internal const val HUD_INFO_END = 16f
+
 /** Text height in display-2 pixels, about that of MConfig+'s street and track lines on the HUD. */
-private const val HUD_TEXT_SIZE = 20f
+internal const val HUD_TEXT_SIZE = 20f
 
 internal data class HudInfo(val temperatureCelsius: Float?, val rangeKm: Int?)
 

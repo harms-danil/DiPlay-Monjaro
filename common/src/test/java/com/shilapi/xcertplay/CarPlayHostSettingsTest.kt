@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ScrollView
 import android.widget.TextView
 import com.shilapi.xcertplay.airplay.*
 import com.shilapi.xcertplay.host.R
@@ -31,6 +32,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.android.util.concurrent.PausedExecutorService
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
@@ -249,9 +251,87 @@ class CarPlayHostSettingsTest {
     @Test fun theQuickMenuHasNoMapOrSidePanelWithoutASession() {
         invoke("openQuickMenu")
         val shown = views(field("quickMenu") as View).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-        assertFalse(activity.getString(R.string.quick_menu_map) in shown)
+        for (map in listOf(R.string.quick_menu_map, R.string.settings_hud_look, R.string.settings_cluster_place))
+            assertFalse(activity.getString(map) in shown)
         assertFalse(activity.getString(R.string.side_panel_show) in shown)
         assertTrue(activity.getString(R.string.disconnect) in shown)
+    }
+
+    @Test fun theQuickMenuChangesTheMapsLookOnTheHudAndItsPlaceOnTheDashboard() {
+        val map = GeelyClusterMap::class.java
+        try {
+            for (name in listOf("connected", "mapEnabled")) ReflectionHelpers.setStaticField(map, name, true)
+            GeelyClusterMap.clusterStream = GeelyClusterMap.ClusterStream(1920, 720, dials = false)
+            fun lit() = views(field("quickMenu") as View).filterIsInstance<Button>().filter { it.isSelected }.map { it.text.toString() }.toSet()
+            fun reshaped() = views(field("quickMenu") as View).filterIsInstance<TextView>()
+                .any { it.text == activity.getString(R.string.quick_menu_map_reshaped) }
+            invoke("openQuickMenu")
+            fun assertLit(vararg texts: Int) = assertTrue("${lit()}", lit().containsAll(texts.map(activity::getString)))
+            assertLit(R.string.settings_hud_look_full, R.string.settings_cluster_place_whole)
+            assertFalse(reshaped())
+            // The menu stays open: the driver compares the looks on the windshield.
+            pressQuick(R.string.settings_hud_look_route)
+            assertEquals(HudLook.ROUTE, GeelyClusterMap.hudLook(activity))
+            assertLit(R.string.settings_hud_look_route, R.string.settings_cluster_place_whole)
+            assertFalse("a look needs no reconnect", reshaped())
+            pressQuick(R.string.settings_cluster_place_dials)
+            assertTrue(GeelyClusterMap.dialsOn(activity))
+            assertLit(R.string.settings_hud_look_route, R.string.settings_cluster_place_dials)
+            assertTrue("the picture has the old shape", reshaped())
+            assertFalse("no session waits for it", PendingReconnect.isPending(field("controller")))
+            // The settings offer the reconnect too, whichever button brought the map a new shape.
+            val controller = mock(CarPlayController::class.java)
+            setField("controller", controller)
+            pressQuick(R.string.settings_cluster_place_whole)
+            assertFalse(GeelyClusterMap.dialsOn(activity) || reshaped())
+            assertFalse(PendingReconnect.isPending(controller))
+            pressQuick(R.string.settings_cluster_place_dials)
+            assertTrue(PendingReconnect.isPending(controller))
+            PendingReconnect.clear()
+            pressQuick(R.string.quick_menu_map_cluster)
+            assertTrue(PendingReconnect.isPending(controller))
+            pressQuick(R.string.settings_cluster_place_whole)
+            assertFalse("the map has its shape again", PendingReconnect.isPending(controller))
+            // A session that began with the HUD map, which the menu takes to the cluster and back.
+            GeelyClusterMap.clusterStream = null
+            GeelyClusterMap.hudStreamWindow = GeelyClusterMap.HUD_DEFAULT.run { width to height }
+            for ((hud, waits) in listOf(false to true, true to false)) {
+                GeelyClusterMap.saveHudMode(activity, hud)
+                pressQuick(R.string.quick_menu_map_off)
+                assertEquals("HUD $hud", waits, PendingReconnect.isPending(controller))
+            }
+        } finally {
+            GeelyClusterMap.hudStreamWindow = null
+            GeelyClusterMap.saveHudMode(activity, false)
+            for (name in listOf("connected", "mapEnabled")) ReflectionHelpers.setStaticField(map, name, false)
+            GeelyClusterMap.clusterStream = null
+            PendingReconnect.clear()
+            setField("controller", null)
+        }
+    }
+
+    // With the large interface the menu is higher than the screen, and a choice draws it anew.
+    @Test @Config(qualifiers = "w880dp-h328dp-land") fun theQuickMenuStaysWhereTheDriverScrolledIt() {
+        val map = GeelyClusterMap::class.java
+        try {
+            for (name in listOf("connected", "mapEnabled")) ReflectionHelpers.setStaticField(map, name, true)
+            invoke("openQuickMenu")
+            fun panel() = (field("quickMenu") as ViewGroup).let { menu ->
+                val root = menu.parent as View
+                root.measure(View.MeasureSpec.makeMeasureSpec(880, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(328, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, 880, 328)
+                menu.getChildAt(0) as ScrollView
+            }
+            panel().scrollTo(0, 90)
+            assertEquals(90, panel().scrollY)
+            val before = field("quickMenu")
+            pressQuick(R.string.settings_cluster_place_dials)
+            assertNotSame(before, field("quickMenu"))
+            assertEquals(90, panel().scrollY)
+        } finally {
+            for (name in listOf("connected", "mapEnabled")) ReflectionHelpers.setStaticField(map, name, false)
+        }
     }
 
     private fun pressQuick(text: Int) = views(field("quickMenu") as View).filterIsInstance<Button>()

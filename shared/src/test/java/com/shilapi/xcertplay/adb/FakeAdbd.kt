@@ -6,8 +6,9 @@ import java.security.Signature
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
-/** One-connection adbd for tests: token auth with [key], then answers each OPEN with [output]. */
-internal class FakeAdbd(private val key: KeyPair, knowsKey: Boolean, approves: Boolean = false, output: String = "") {
+/** One-connection adbd for tests: token auth with [key], then answers each OPEN with [output] or [bytes]. */
+internal class FakeAdbd(private val key: KeyPair, knowsKey: Boolean, approves: Boolean = false, output: String = "",
+    private val bytes: ByteArray = output.toByteArray()) {
     private val server = ServerSocket(0)
     val port = server.localPort
     val opened = CopyOnWriteArrayList<String>()
@@ -40,7 +41,7 @@ internal class FakeAdbd(private val key: KeyPair, knowsKey: Boolean, approves: B
                     if (open.command != AdbPacket.OPEN) continue
                     opened += String(open.payload, Charsets.UTF_8).trimEnd('\u0000')
                     send(AdbPacket(AdbPacket.OKAY, 77, open.arg0, ByteArray(0)))
-                    send(AdbPacket(AdbPacket.WRTE, 77, open.arg0, output.toByteArray()))
+                    send(AdbPacket(AdbPacket.WRTE, 77, open.arg0, bytes))
                     AdbPacket.read(input) // OKAY
                     send(AdbPacket(AdbPacket.CLSE, 77, open.arg0, ByteArray(0)))
                     AdbPacket.read(input) // CLSE

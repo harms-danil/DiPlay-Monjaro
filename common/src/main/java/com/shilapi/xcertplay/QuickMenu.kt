@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.doOnNextLayout
 import com.shilapi.xcertplay.host.R
 
 /**
@@ -27,6 +28,12 @@ internal class QuickMenu(context: Context, private val palette: DiPlayPalette, p
         val mapPlaces: List<GeelyClusterMap.Place>,
         val mapPlace: GeelyClusterMap.Place,
         val moveMap: (GeelyClusterMap.Place) -> Unit,
+        val hudLook: HudLook,
+        val setHudLook: (HudLook) -> Unit,
+        val betweenDials: Boolean,
+        val setBetweenDials: (Boolean) -> Unit,
+        /** The dashboard's map has a new shape, and the iPhone's picture still the old one. */
+        val mapReshaped: Boolean,
         val sidePanelShown: Boolean,
         val sidePanel: (() -> Unit)?,
         val dimmed: Boolean,
@@ -40,6 +47,8 @@ internal class QuickMenu(context: Context, private val palette: DiPlayPalette, p
         val disconnect: () -> Unit,
         val close: () -> Unit,
     )
+
+    private val wide get() = resources.configuration.screenWidthDp >= WIDE_DP
 
     init {
         setBackgroundColor(SCRIM)
@@ -65,17 +74,21 @@ internal class QuickMenu(context: Context, private val palette: DiPlayPalette, p
                 LinearLayout.LayoutParams(-2, dp(BUTTON_DP)).apply { marginStart = dp(GAP_DP) })
         })
         if (actions.mapPlaces.isNotEmpty()) {
-            content.addView(text(context.getString(R.string.quick_menu_map), 15f, palette.overlaySecondaryText),
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(GAP_DP) })
-            addRow(content, actions.mapPlaces.map { place ->
-                button(when (place) {
+            addChoice(content, context.getString(R.string.quick_menu_map), actions.mapPlaces, actions.mapPlace, { place ->
+                when (place) {
                     GeelyClusterMap.Place.HUD -> R.string.quick_menu_map_hud
                     GeelyClusterMap.Place.CLUSTER -> R.string.quick_menu_map_cluster
                     GeelyClusterMap.Place.OFF -> R.string.quick_menu_map_off
-                }, if (place == actions.mapPlace) DiPlayButtonKind.PRIMARY else DiPlayButtonKind.SECONDARY) {
-                    actions.moveMap(place)
-                }.apply { isSelected = place == actions.mapPlace }
-            }, topGapDp = GAP_DP / 2)
+                }
+            }, actions.moveMap)
+            // Told beside the title: the menu has no line to spare on the car's screen.
+            val light = actions.hudLook != HudLook.FULL && !actions.night
+            addChoice(content, listOfNotNull(R.string.settings_hud_look, R.string.quick_menu_hud_look_light.takeIf { light })
+                .joinToString(". ", transform = context::getString), HudLook.entries, actions.hudLook, { it.label }, actions.setHudLook)
+            addChoice(content, context.getString(R.string.settings_cluster_place), listOf(false, true), actions.betweenDials,
+                { if (it) R.string.settings_cluster_place_dials else R.string.settings_cluster_place_whole }, actions.setBetweenDials)
+            if (actions.mapReshaped) content.addView(text(context.getString(R.string.quick_menu_map_reshaped), 15f,
+                palette.overlaySecondaryText), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(GAP_DP / 2) })
         }
         val picture = listOfNotNull(
             button(if (actions.dimmed) R.string.quick_menu_dim_off else R.string.quick_menu_dim, DiPlayButtonKind.SECONDARY, actions.dim),
@@ -93,7 +106,7 @@ internal class QuickMenu(context: Context, private val palette: DiPlayPalette, p
             button(R.string.quick_menu_reconnect, DiPlayButtonKind.SECONDARY, actions.reconnect),
             button(R.string.quick_menu_settings, DiPlayButtonKind.SECONDARY, actions.settings),
         )
-        val rows = if (resources.configuration.screenWidthDp >= WIDE_DP) listOf(picture, session)
+        val rows = if (wide) listOf(picture, session)
             else (picture + session).chunked(2)
         rows.forEach { addRow(content, it, GAP_DP) }
         addView(ScrollView(context).apply {
@@ -115,6 +128,11 @@ internal class QuickMenu(context: Context, private val palette: DiPlayPalette, p
         (buttons.firstOrNull { it.text == text } ?: buttons.getOrNull(HEADER_BUTTONS))?.requestFocus()
     }
 
+    /** How far the buttons are scrolled. A new menu takes it over with its layout. */
+    var scrolled: Int
+        get() = getChildAt(0).scrollY
+        set(value) = getChildAt(0).run { doOnNextLayout { scrollTo(0, value) } }
+
     fun focusedButton(): CharSequence? = (findFocus() as? DiPlayButton)?.text
 
     private fun descendants(view: View): Sequence<View> = sequence {
@@ -132,6 +150,19 @@ internal class QuickMenu(context: Context, private val palette: DiPlayPalette, p
         panel.layoutParams.height = minOf(panel.measuredHeight,
             (MeasureSpec.getSize(heightMeasureSpec) - margin * 2).coerceAtLeast(1))
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** One of [options], the present one lit, under its [title]; on a narrow screen each has a row, or its words break. */
+    private fun <T> addChoice(content: LinearLayout, title: String, options: List<T>, present: T, label: (T) -> Int, pick: (T) -> Unit) {
+        content.addView(text(title, 15f, palette.overlaySecondaryText),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(GAP_DP) })
+        options.chunked(if (wide) options.size else 1).forEach { row ->
+            addRow(content, row.map { option ->
+                button(label(option), if (option == present) DiPlayButtonKind.PRIMARY else DiPlayButtonKind.SECONDARY) {
+                    pick(option)
+                }.apply { isSelected = option == present }
+            }, topGapDp = GAP_DP / 2)
+        }
     }
 
     private fun addRow(content: LinearLayout, buttons: List<View>, topGapDp: Int) {

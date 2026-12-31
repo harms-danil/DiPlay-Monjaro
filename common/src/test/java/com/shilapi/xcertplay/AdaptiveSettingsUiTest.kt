@@ -3,9 +3,11 @@ package com.shilapi.xcertplay
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Looper
 import android.view.Surface
@@ -47,8 +49,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
@@ -870,6 +874,229 @@ class AdaptiveSettingsUiTest {
         assertFalse(text(R.string.car_button_in_carplay) in display)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w320dp-h600dp")
+    fun theHudWindowFitsANarrowScreen() = verifyHudWindowButtonsFit(looksInOneRow = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w853dp-h480dp-land")
+    fun theHudWindowFitsAnExpandedScreenThatIsNotWide() = verifyHudWindowButtonsFit(looksInOneRow = true)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w1760dp-h656dp-land")
+    fun theHudWindowFitsTheCar() = verifyHudWindowButtonsFit(looksInOneRow = true, doneToo = true)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ar-ldrtl-w320dp-h600dp")
+    fun theHudWindowFitsANarrowScreenRightToLeft() = verifyHudWindowButtonsFit(looksInOneRow = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w320dp-h600dp")
+    fun theReadoutsWindowFitsANarrowScreen() = verifyReadoutWindowFits(oneRow = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ar-ldrtl-w320dp-h600dp")
+    fun theReadoutsWindowFitsANarrowScreenRightToLeft() = verifyReadoutWindowFits(oneRow = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w1760dp-h656dp-land")
+    fun theReadoutsWindowFitsTheCar() = verifyReadoutWindowFits(oneRow = true)
+
+    // Room for the buttons in one row, but not with the title.
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w700dp-h600dp")
+    fun theReadoutsWindowLeavesRoomForItsTitle() = verifyReadoutWindowFits(oneRow = false)
+
+    private fun verifyReadoutWindowFits(oneRow: Boolean) {
+        RuntimeEnvironment.setFontScale(1.3f)
+        val screen = openSettings()
+        val root = openHudWindow(screen, View.MeasureSpec.AT_MOST)
+        val at = buttonsThatFit(root)
+        assertEquals(listOf(R.string.settings_hud_window_grid, R.string.settings_hud_info_place_reset, R.string.done)
+            .map(screen::getString).toSet(), at.keys)
+        assertEquals("$at", oneRow, at.values.distinct().size == 1)
+        assertTrue(descendants(root).none { it is SeekBar })
+        val title = descendants(root).filterIsInstance<TextView>().single { it.text.toString() == screen.getString(R.string.settings_hud_info) }
+        val breaks = (1 until title.layout.lineCount).map { title.text[title.layout.getLineStart(it) - 1] }
+        assertTrue("the title has room for its words: $breaks", breaks.all { it == ' ' } && (!oneRow || breaks.isEmpty()))
+        saveHudWindow(root, "hud-info-window")
+        val page = descendants(root).filterIsInstance<ScrollView>().single()
+        if (oneRow) assertEquals("no scrolling, and no empty space", page.getChildAt(0).height, page.height)
+    }
+
+    // A line more with the camera's answer would push the sliders away from under the finger.
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w1760dp-h656dp-land")
+    fun theHudWindowsSlidersStayWhereTheyAreWhenTheCameraAnswers() = verifySlidersStay()
+
+    // The car's screen with the interface at 150 and 200 %.
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w1173dp-h437dp-land-hdpi")
+    fun theHudWindowsSlidersStayOnALargerInterface() = verifySlidersStay()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "en-w880dp-h328dp-land-xhdpi")
+    fun theHudWindowsSlidersStayInEnglishToo() = verifySlidersStay()
+
+    private fun verifySlidersStay() {
+        AirPlayPersistence.saveClusterMapEnabled(context, true)
+        GeelyClusterMap.saveHudMode(context, true)
+        val screen = openSettings()
+        val glass = HudShot(Bitmap.createBitmap(728, 186, Bitmap.Config.ARGB_8888), HudShot.Scene(null, HudLook.FULL, 100, 50, null, null))
+        for (look in HudLook.entries) {
+            GeelyClusterMap.saveHudLook(context, look)
+            // Where the words begin and where the first slider is, by the words.
+            val at = mutableMapOf<String, Pair<Int, Int>>()
+            for (refuses in listOf(true, false)) {
+                var show: (HudShot?) -> Unit = {}
+                screen.hudCamera = { app, answer ->
+                    show = answer
+                    fakeHudCamera(app, answer, FakeHudSource(refuses))
+                }
+                val root = openHudWindow(screen)
+                fun layout() {
+                    root.run { measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height) }
+                    val words = descendants(root).filterIsInstance<TextView>()
+                        .single { it.text.startsWith(screen.getString(R.string.settings_hud_window_drag)) }
+                    fun top(view: View) = generateSequence(view) { it.parent as? View }.takeWhile { it !== root }.sumOf { it.top }
+                    at[words.text.toString()] = top(words) + words.totalPaddingTop to
+                        top(descendants(root).filterIsInstance<SeekBar>().first())
+                }
+                layout()
+                shadowOf(Looper.getMainLooper()).idle()
+                layout()
+                show(glass)
+                layout()
+                ShadowDialog.getLatestDialog().dismiss()
+            }
+            assertEquals("$at", 4, at.size)
+            assertEquals("$look: $at", 1, at.values.distinct().size)
+        }
+        // The room is made for the longest words.
+        fun length(text: Int) = screen.getString(text).length
+        for (text in listOf(R.string.settings_hud_window_taking, R.string.settings_hud_window_shot, R.string.settings_hud_window_drawing))
+            assertTrue(length(text) < length(R.string.settings_hud_window_no_adb))
+        for (text in listOf(R.string.settings_hud_window_live, R.string.settings_hud_window_no_map, R.string.settings_hud_window_no_info))
+            assertTrue(length(text) < length(R.string.settings_hud_window_nothing_there))
+    }
+
+    /** Laid out as in a window of the size the settings ask for. */
+    private fun openHudWindow(screen: DiPlayActivity, height: Int = View.MeasureSpec.EXACTLY): View {
+        ReflectionHelpers.callInstanceMethod<Unit>(screen, "openHudWindowEditor")
+        val metrics = screen.resources.displayMetrics
+        return ShadowDialog.getLatestDialog().window!!.decorView.apply {
+            measure(View.MeasureSpec.makeMeasureSpec((metrics.widthPixels * 0.9f).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((metrics.heightPixels * 0.95f).toInt(), height))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+    }
+
+    /** Every button's top in [root] by its text, which has to fit it. */
+    private fun buttonsThatFit(root: View): Map<String, Int> {
+        val width = root.width
+        return descendants(root).filterIsInstance<android.widget.Button>().associate { button ->
+            var x = 0
+            var y = 0
+            var view: View = button
+            while (view !== root) {
+                x += view.left
+                y += view.top
+                view = view.parent as View
+            }
+            val text = button.text.toString()
+            assertTrue("$text: $x + ${button.width} of $width", x >= 0 && x + button.width <= width)
+            // Only a text wider than the whole window goes on a second line.
+            assertTrue(text, button.layout.lineCount == 1 || button.width == (button.parent as View).width)
+            assertTrue(text, button.layout.getLineWidth(0) <= button.width - button.paddingLeft - button.paddingRight)
+            text to y
+        }
+    }
+
+    private fun saveHudWindow(root: View, name: String) {
+        val folder = System.getenv("DIPLAY_SCREENSHOT_DIR") ?: return
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val file = root.resources.configuration.let { "$name-${it.locales[0].language}-${it.screenWidthDp}.png" }
+        Files.newOutputStream(Files.createDirectories(Paths.get(folder)).resolve(file)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
+
+    private fun verifyHudWindowButtonsFit(looksInOneRow: Boolean, doneToo: Boolean = false) {
+        RuntimeEnvironment.setFontScale(1.3f)
+        AirPlayPersistence.saveClusterMapEnabled(context, true)
+        GeelyClusterMap.saveHudMode(context, true)
+        val screen = openSettings()
+        val root = openHudWindow(screen)
+        val at = buttonsThatFit(root)
+        val looks = listOf(R.string.settings_hud_look_full, R.string.settings_hud_look_dim, R.string.settings_hud_look_route)
+            .map { at.getValue(screen.getString(it)) }
+        assertEquals("$at", looksInOneRow, looks.distinct().size == 1)
+        saveHudWindow(root, "hud-window")
+        val done = at.getValue(screen.getString(R.string.done))
+        assertEquals("$at", doneToo, at.values.all { it == done })
+        assertTrue("$at", at.values.all { it >= done })
+        // Where the window scrolls, the button that was pressed stays under the finger.
+        fun page() = descendants(root).filterIsInstance<ScrollView>().single()
+        val lowest = page().run { getChildAt(0).height - height }
+        assertTrue("$lowest", looksInOneRow || lowest > 0)
+        for (title in listOf(R.string.settings_hud_window_grid, R.string.settings_hud_look_route)) {
+            page().scrollTo(0, 40)
+            val before = page()
+            val scrolled = before.scrollY
+            descendants(root).filterIsInstance<android.widget.Button>().single { it.text.toString() == screen.getString(title) }.performClick()
+            assertTrue(page() !== before)
+            root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            assertEquals(screen.getString(title), scrolled, page().scrollY)
+            assertTrue(looksInOneRow || scrolled == 40)
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w320dp-h600dp")
+    fun theDashboardPicturesFitANarrowScreen() = verifyClusterPlacePictures(beside = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ar-ldrtl-w320dp-h600dp")
+    fun theDashboardPicturesFitANarrowScreenRightToLeft() = verifyClusterPlacePictures(beside = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ru-w1760dp-h656dp-land")
+    fun theDashboardPicturesFitTheCar() = verifyClusterPlacePictures(beside = true)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [29], qualifiers = "ar-ldrtl-w1760dp-h656dp-land")
+    fun theDashboardPicturesFitTheCarRightToLeft() = verifyClusterPlacePictures(beside = true)
+
+    private fun verifyClusterPlacePictures(beside: Boolean) {
+        RuntimeEnvironment.setFontScale(1.3f)
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(context, true)
+            val screen = openSettings()
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.NAVIGATION)
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+            texts(screen).single { it.text.startsWith("${screen.getString(R.string.settings_cluster_place)} · ") }.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            val root = dialog.window!!.decorView
+            val metrics = screen.resources.displayMetrics
+            root.measure(View.MeasureSpec.makeMeasureSpec((metrics.widthPixels * if (beside) 0.55f else 0.95f).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((metrics.heightPixels * 0.95f).toInt(), View.MeasureSpec.AT_MOST))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            val list = dialog.listView
+            assertEquals("both are there without scrolling", 2, list.childCount)
+            assertTrue("${list.getChildAt(1).bottom} of ${list.height}", list.getChildAt(1).bottom <= list.height)
+            for (index in 0..1) (list.getChildAt(index) as TextView).let { row ->
+                val picture = row.compoundDrawablesRelative[if (beside) 2 else 3]
+                assertTrue("${picture.bounds} in ${row.width}x${row.height}", picture.intrinsicWidth < row.width && picture.intrinsicHeight < row.height)
+                assertEquals("no word is broken", 1, row.layout.lineCount)
+            }
+            System.getenv("DIPLAY_SCREENSHOT_DIR")?.let { folder ->
+                // The rows only: the dialog around them draws itself in a real window.
+                val bitmap = Bitmap.createBitmap(list.width, list.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap).apply { drawColor(Color.rgb(20, 30, 45)) }
+                for (index in 0..1) list.getChildAt(index).let { row ->
+                    val saved = canvas.save()
+                    canvas.translate(row.left.toFloat(), row.top.toFloat())
+                    row.draw(canvas)
+                    canvas.restoreToCount(saved)
+                }
+                val name = screen.resources.configuration.let { "cluster-place-${it.locales[0].language}-${it.screenWidthDp}.png" }
+                Files.newOutputStream(Files.createDirectories(Paths.get(folder)).resolve(name)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            }
+        } finally {
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+        }
+    }
+
     @Test fun theDashboardAndHudMapsAreNavigationSettingsAndTheirExperimentsFollowTheMap() {
         // Robolectric has no display 2: claim the Geely map can open, as on a Monjaro.
         ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
@@ -944,6 +1171,155 @@ class AdaptiveSettingsUiTest {
             GeelyClusterMap.saveHudMode(context, false)
             assertFalse("The key's choice is the HUD's", page(SettingsCategory.NAVIGATION).any { it.startsWith("$key · ") })
             assertTrue(howTo().startsWith(screen.getString(R.string.settings_cluster_map_howto_on_cluster)))
+            GeelyClusterMap.saveHudMode(context, true)
+
+            // The HUD map's look, place and size open over the page, on a picture of the windshield.
+            fun List<String>.has(title: Int) = any { it.startsWith(screen.getString(title)) }
+            val window = screen.getString(R.string.settings_hud_window)
+            fun windowRow() = texts(screen).map { it.text.toString() }.single { it.startsWith("$window · ") }
+            fun look(look: Int) = screen.getString(look)
+            page(SettingsCategory.NAVIGATION).let {
+                assertFalse("only in the window", it.has(R.string.settings_hud_look_zoom) || it.has(R.string.settings_hud_window_x))
+                assertFalse(it.has(R.string.settings_cluster_place_width))
+            }
+            assertEquals("$window · ${look(R.string.settings_hud_look_full)}, 192×96", windowRow())
+            // Pictures of the windshield come while the window is open; here the test hands them out.
+            val cameras = mutableListOf<FakeHudSource>()
+            var showGlass: (HudShot?) -> Unit = {}
+            screen.hudCamera = { app, show ->
+                showGlass = show
+                fakeHudCamera(app, show, FakeHudSource().also { cameras += it })
+            }
+            texts(screen).single { it.text.startsWith("$window · ") }.performClick()
+            var editor = ShadowDialog.getLatestDialog()
+            assertTrue(editor.isShowing)
+            fun inEditor() = descendants(editor.window!!.decorView)
+            fun editorTexts() = inEditor().filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            fun preview() = inEditor().filterIsInstance<HudPreview>().single()
+            fun shown(value: Int) = editorTexts().count { it == screen.getString(R.string.settings_hud_window_pixels, value) }
+            fun press(title: Int) {
+                inEditor().filterIsInstance<TextView>().single { it.text.toString() == screen.getString(title) }.performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            assertFalse(editorTexts().has(R.string.settings_hud_look_cut) || editorTexts().has(R.string.settings_hud_look_zoom))
+            assertEquals(GeelyClusterMap.HUD_DEFAULT, preview().map)
+            fun hint() = editorTexts().single { it.startsWith(screen.getString(R.string.settings_hud_window_drag)) }
+            fun told(vararg parts: Int) = assertEquals(parts.joinToString(" ", transform = screen::getString),
+                hint().removePrefix(screen.getString(R.string.settings_hud_window_drag)).trim())
+            // Nothing is open on the glass in this test: the driver has to know why it does not follow.
+            told(R.string.settings_hud_window_taking, R.string.settings_hud_window_nothing_there)
+            shadowOf(Looper.getMainLooper()).idle()
+            told(R.string.settings_hud_window_drawing, R.string.settings_hud_window_nothing_there)
+            assertEquals("asked once, and it let go of ADB", listOf(1 to 1), cameras.map { it.taken to it.closed })
+            val glass = HudShot(Bitmap.createBitmap(728, 186, Bitmap.Config.ARGB_8888), HudShot.Scene(null, HudLook.FULL, 100, 50,
+                GeelyHudInfo.DEFAULT, listOf(HudInfoLine("-7°", HudInfoSeverity.ALERT))))
+            showGlass(glass)
+            assertTrue(preview().shot === glass)
+            assertEquals("the readout says what it says on the glass", glass.scene.lines, preview().info)
+            told(R.string.settings_hud_window_shot, R.string.settings_hud_window_nothing_there)
+            // The temperature and the range go with the finger too, and the reset puts them back.
+            preview().onInfoDrag(HudRect(352, 780, 260, 78))
+            assertEquals(HudRect(352, 780, 260, 78), GeelyHudInfo.rect(context))
+            press(R.string.settings_hud_look_dim)
+            assertEquals(HudLook.DIM, GeelyClusterMap.hudLook(context))
+            assertEquals("a darkened map has its own window", narrowHudRect(GeelyClusterMap.HUD_DEFAULT), preview().map)
+            assertTrue("the picture stays for another look", preview().shot === glass)
+            told(R.string.settings_hud_window_light, R.string.settings_hud_window_shot, R.string.settings_hud_window_nothing_there)
+            assertEquals(HudRect(352, 780, 260, 78), preview().infoRect)
+            assertFalse("only the route has a cut-off", editorTexts().has(R.string.settings_hud_look_cut))
+            assertTrue(editorTexts().has(R.string.settings_hud_look_zoom))
+            press(R.string.settings_hud_look_route)
+            assertTrue(editorTexts().has(R.string.settings_hud_look_cut))
+            fun on() = inEditor().filterIsInstance<TextView>().filter { it.isSelected }.map { it.text.toString() }.toSet()
+            assertEquals(setOf(look(R.string.settings_hud_look_route), look(R.string.settings_hud_window_grid)), on())
+            press(R.string.settings_hud_window_grid)
+            assertFalse(preview().grid || GeelyClusterMap.hudGrid(context))
+            assertEquals(setOf(look(R.string.settings_hud_look_route)), on())
+            // A driver with a remote stays on the button, although the content is built again.
+            fun grid() = inEditor().filterIsInstance<TextView>().single { it.text.toString() == look(R.string.settings_hud_window_grid) }
+            assertTrue(grid().requestFocus())
+            press(R.string.settings_hud_window_grid)
+            assertTrue(preview().grid && GeelyClusterMap.hudGrid(context))
+            assertTrue(grid().isFocused)
+            // The finger saves the window, and the sliders and the picture show the same.
+            preview().onDrag(HudRect(304, 780, 208, 120))
+            assertEquals(HudRect(304, 780, 208, 120), GeelyClusterMap.hudRect(context))
+            for (value in listOf(304, 780, 208, 120)) assertEquals("$value", 1, shown(value))
+            assertEquals("the full map keeps its own window", GeelyClusterMap.HUD_DEFAULT, GeelyClusterMap.hudFullRect(context))
+            preview().onDrag(HudRect(1900, 780, 208, 120))
+            assertEquals("the picture shows what was saved", GeelyClusterMap.hudRect(context), preview().map)
+            assertEquals(1, shown(1712))
+            preview().onDrag(HudRect(262, 780, 208, 120))
+            assertEquals("a place between two steps is shown as it is", 1, shown(262))
+            repeat(2) { press(R.string.settings_hud_window_grid) }
+            assertEquals("and stays so when the content is built again", 1, shown(262))
+            GeelyClusterMap.saveHudZoom(context, 150)
+            press(R.string.settings_hud_window_reset)
+            assertEquals(narrowHudRect(GeelyClusterMap.HUD_DEFAULT), preview().map)
+            assertEquals(1, shown(762))
+            assertEquals(100, preview().zoom)
+            assertEquals(GeelyHudInfo.DEFAULT, preview().infoRect)
+            assertEquals(GeelyHudInfo.DEFAULT, GeelyHudInfo.rect(context))
+            preview().onDrag(HudRect(304, 780, 208, 120))
+            // Another screen size or theme: the window is built again for it.
+            screen.onConfigurationChanged(Configuration(screen.resources.configuration))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(editor.isShowing)
+            editor = ShadowDialog.getLatestDialog()
+            assertTrue(editor.isShowing)
+            assertEquals(HudRect(304, 780, 208, 120), preview().map)
+            assertEquals("another window, another camera", 2, cameras.size)
+            // The schedule turned the theme over, without a word from the system.
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "requestAppearanceRender",
+                ReflectionHelpers.ClassParameter(Boolean::class.javaPrimitiveType, false))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(editor.isShowing)
+            editor = ShadowDialog.getLatestDialog()
+            assertTrue(editor.isShowing)
+            press(R.string.done)
+            assertFalse(editor.isShowing)
+            assertEquals("and another", 3, cameras.size)
+            assertEquals("$window · ${look(R.string.settings_hud_look_route)}, 208×120", windowRow())
+            GeelyClusterMap.resetHudRect(context)
+            // The search knows what is inside the window and leads to its row, not to the sliders of the map between the dials.
+            GeelyClusterMap.saveDialsOn(context, true)
+            val index = ReflectionHelpers.callInstanceMethod<List<Any>>(screen, "buildSettingsSearchIndex")
+            for (inside in listOf(R.string.settings_hud_look, R.string.settings_hud_look_cut, R.string.settings_hud_window_x,
+                R.string.settings_hud_window_y, R.string.settings_hud_window_height)) {
+                val result = index.single { ReflectionHelpers.getField<String>(it, "title") == screen.getString(inside) }
+                page(SettingsCategory.AUDIO)
+                ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSearchResult",
+                    ReflectionHelpers.ClassParameter(result.javaClass, result))
+                layoutRoot(screen)
+                assertTrue(screen.getString(inside), texts(screen).single { it.text.startsWith("$window · ") }.isPressed)
+            }
+            GeelyClusterMap.saveDialsOn(context, false)
+            page(SettingsCategory.NAVIGATION)
+
+            // The map between the dials gets its three sizes.
+            val place = screen.getString(R.string.settings_cluster_place)
+            texts(screen).single { it.text.startsWith("$place · ") }.performClick()
+            ShadowAlertDialog.getLatestAlertDialog().let {
+                for (option in 0..1) {
+                    val row = it.listView.adapter.getView(option, null, it.listView) as TextView
+                    val picture = row.compoundDrawablesRelative.let { sides -> sides[2] ?: sides[3] }
+                    assertTrue("a picture of what the choice gives", picture is ClusterPicture)
+                    // As the list measures it for the dialog's height.
+                    row.measure(View.MeasureSpec.makeMeasureSpec(560, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+                    assertEquals("the pictures stand in one column", 560, row.measuredWidth)
+                    assertTrue("${row.measuredHeight}", row.measuredHeight > picture.intrinsicHeight)
+                }
+                shadowOf(it).clickOnItem(1)
+                it.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(GeelyClusterMap.dialsOn(context))
+            assertTrue(page(SettingsCategory.NAVIGATION).has(R.string.settings_cluster_place_width))
+            GeelyClusterMap.saveHudMode(context, false)
+            page(SettingsCategory.NAVIGATION).let {
+                assertFalse("the window is the HUD's", it.has(R.string.settings_hud_window))
+                assertTrue(it.has(R.string.settings_cluster_place))
+            }
             GeelyClusterMap.saveHudMode(context, true)
 
             // Without the dashboard map the HUD has no window to take.
@@ -1617,7 +1993,10 @@ class AdaptiveSettingsUiTest {
     private fun openSettings(): DiPlayActivity = Robolectric.buildActivity(
         DiPlayActivity::class.java,
         Intent(context, DiPlayActivity::class.java).putExtra("page", "settings"),
-    ).setup().get().also { activity = it }
+    ).setup().get().also { screen ->
+        activity = screen
+        screen.hudCamera = { app, show -> fakeHudCamera(app, show) }
+    }
 
     private fun openConnectionSetupFromSettings(): DiPlayActivity = openSettings().also { screen ->
         descendants(screen.window.decorView)

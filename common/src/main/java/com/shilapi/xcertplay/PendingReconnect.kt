@@ -13,21 +13,37 @@ import java.lang.ref.WeakReference
 internal object PendingReconnect {
     private var session = WeakReference<Any>(null)
     private var hidden = false
+    /** The session whose picture of the map has another shape than the map's window. */
+    private var reshaped = WeakReference<Any>(null)
+    private var reshapedHidden = false
 
     fun mark(session: Any) {
         this.session = WeakReference(session)
         hidden = false
     }
 
-    fun isPending(current: Any?): Boolean = current != null && current === session.get()
+    /** [needed]: whether the map waits for a picture of its own shape. Put back as it was, it no longer does. */
+    fun markMap(session: Any, needed: Boolean) {
+        if (needed == (session === reshaped.get())) return
+        reshaped = WeakReference(session.takeIf { needed })
+        reshapedHidden = false
+    }
 
-    /** True while the bar should be on screen: pending and not hidden by the driver. */
-    fun isShown(current: Any?): Boolean = isPending(current) && !hidden
+    fun isPending(current: Any?): Boolean = current != null && (current === session.get() || current === reshaped.get())
 
-    fun hide() { hidden = true }
+    /** True while the bar should be on screen: something waits that the driver has not hidden it for. */
+    fun isShown(current: Any?): Boolean = current != null &&
+        (current === session.get() && !hidden || current === reshaped.get() && !reshapedHidden)
+
+    fun hide() {
+        hidden = true
+        reshapedHidden = true
+    }
 
     fun clear() {
         session = WeakReference(null)
         hidden = false
+        reshaped = WeakReference(null)
+        reshapedHidden = false
     }
 }

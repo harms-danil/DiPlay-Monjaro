@@ -4,6 +4,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.os.Handler
 import com.shilapi.xcertplay.airplay.AirPlayConfig
+import com.shilapi.xcertplay.airplay.AirPlayDisplayConfig
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import org.junit.After
 import org.junit.Assert.*
@@ -16,6 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowMediaCodecList
 import org.robolectric.shadows.MediaCodecInfoBuilder
+import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.ExecutorService
 
 @RunWith(RobolectricTestRunner::class)
@@ -109,6 +111,57 @@ class CarPlayHostResolutionTest {
         assertEquals(1920, display.widthPixels)
         assertEquals(100, AirPlayPersistence.loadDisplayScalePercent(activity))
         assertTrue(DisplayDiagnosticSnapshot.report(activity).contains("software_decoder"))
+    }
+
+    // The dashboard map is asked for in the shape of its window, and the picture's crop goes by what was asked for.
+    @Test fun theDashboardMapIsAskedForInTheShapeOfItsWindow() {
+        val aspect = MapMirrors.streamAspect
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(activity, true)
+            AirPlayPersistence.saveClusterMarkerXPercent(activity, 50)
+            AirPlayPersistence.saveClusterMarkerYPercent(activity, 50)
+            GeelyClusterMap.saveHudMode(activity, false)
+            fun asked() = ReflectionHelpers.callInstanceMethod<AirPlayDisplayConfig>(activity, "clusterDisplayConfig")
+            fun sides(asked: AirPlayDisplayConfig) = asked.safeArea!!.let { it.left * 100 / asked.widthPixels to it.right * 100 / asked.widthPixels }
+            val whole = asked()
+            assertEquals(1920 to 720, whole.widthPixels to whole.heightPixels)
+            assertEquals(7 to 7, sides(whole))
+            assertEquals(GeelyClusterMap.ClusterStream(1920, 720, dials = false), GeelyClusterMap.clusterStream)
+
+            GeelyClusterMap.saveDialsOn(activity, true)
+            val plain = asked()
+            assertEquals("no decoder for more than the window", 848 to 568, plain.widthPixels to plain.heightPixels)
+            // Android reads the list of decoders once.
+            ShadowMediaCodecList.reset()
+            decoder(maxWidth = 3840, maxHeight = 2160)
+            val between = asked()
+            assertEquals("a quarter more map than the window's own size", 1064 to 712, between.widthPixels to between.heightPixels)
+            assertEquals("the car's signs are off the dials", 20 to 20, sides(between))
+            assertEquals(GeelyClusterMap.ClusterStream(848, 568, dials = true), GeelyClusterMap.clusterStream)
+            assertNull(GeelyClusterMap.hudStreamWindow)
+            assertEquals(1064.0 / 712, MapMirrors.streamAspect, 0.0001)
+            AirPlayPersistence.saveClusterMarkerXPercent(activity, 40)
+            AirPlayPersistence.saveClusterMarkerYPercent(activity, 60)
+            asked()
+            assertEquals(40 to 60, GeelyClusterMap.streamMarker)
+
+            // The HUD's: always the full map's, whatever part of it a darkened look shows.
+            GeelyClusterMap.saveHudMode(activity, true)
+            GeelyClusterMap.saveHudLook(activity, HudLook.ROUTE)
+            GeelyClusterMap.saveHudRect(activity, HudRect(300, 762, 112, 112))
+            val glass = asked()
+            assertEquals(2.0, glass.widthPixels.toDouble() / glass.heightPixels, 0.0001)
+            assertEquals(192 to 96, GeelyClusterMap.hudStreamWindow)
+            assertNull(GeelyClusterMap.clusterStream)
+            assertEquals(36 to 50, GeelyClusterMap.streamMarker)
+        } finally {
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+            GeelyClusterMap.hudStreamWindow = null
+            GeelyClusterMap.clusterStream = null
+            GeelyClusterMap.streamMarker = 50 to 50
+            MapMirrors.streamAspect = aspect
+        }
     }
 
     private fun config(percent: Int, uiPercent: Int = 100, width: Int = 1920, height: Int = 990): AirPlayConfig {

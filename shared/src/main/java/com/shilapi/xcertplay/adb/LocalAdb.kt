@@ -73,17 +73,33 @@ class LocalAdb(
     /** Same as [shell], pushing [stdin] to the command right after the stream opens; no EOF is implied. */
     @Synchronized
     fun shell(command: String, readTimeoutMillis: Int, stdin: ByteArray?): String? {
-        if (cancelled.get()) return null
-        if (socket?.isClosed != false && connect(mayAsk = false) != Access.READY) return null
+        val text = StringBuilder()
+        return if (stream("shell:$command", readTimeoutMillis, stdin) { text.append(String(it, Charsets.UTF_8)) }) text.toString().trim()
+            else null
+    }
+
+    /** Runs [command] without a terminal and returns the bytes it wrote as they are, or null if the link failed or they are over [maxBytes]. */
+    @Synchronized
+    fun exec(command: String, readTimeoutMillis: Int, maxBytes: Int): ByteArray? {
+        val bytes = java.io.ByteArrayOutputStream()
+        return if (stream("exec:$command", readTimeoutMillis, null) {
+                if (bytes.size() + it.size > maxBytes) throw IOException("the output is over $maxBytes bytes")
+                bytes.write(it)
+            }) bytes.toByteArray() else null
+    }
+
+    /** One command of adbd's from its opening to its end; false if the link failed. */
+    private fun stream(service: String, readTimeoutMillis: Int, stdin: ByteArray?, accept: (ByteArray) -> Unit): Boolean {
+        if (cancelled.get()) return false
+        if (socket?.isClosed != false && connect(mayAsk = false) != Access.READY) return false
         return try {
             require(readTimeoutMillis in 1..MAX_COMMAND_TIMEOUT_MS)
             socket?.soTimeout = readTimeoutMillis
             val local = nextStreamId++
-            send(AdbPacket(AdbPacket.OPEN, local, 0, "shell:$command\u0000".toByteArray()))
+            send(AdbPacket(AdbPacket.OPEN, local, 0, "$service\u0000".toByteArray()))
             var remote = 0
             var stdinSent = false
             var finished = false
-            val text = StringBuilder()
             while (!finished) {
                 val packet = receive()
                 when {
@@ -95,7 +111,7 @@ class LocalAdb(
                         }
                     }
                     packet.command == AdbPacket.WRTE && packet.arg1 == local -> {
-                        text.append(String(packet.payload, Charsets.UTF_8))
+                        accept(packet.payload)
                         send(AdbPacket(AdbPacket.OKAY, local, packet.arg0, ByteArray(0)))
                     }
                     packet.command == AdbPacket.CLSE && packet.arg1 == local -> {
@@ -107,10 +123,11 @@ class LocalAdb(
                         send(AdbPacket(AdbPacket.CLSE, packet.arg1, packet.arg0, ByteArray(0)))
                 }
             }
-            text.toString().trim().also { socket?.soTimeout = READ_TIMEOUT_MS }
+            socket?.soTimeout = READ_TIMEOUT_MS
+            true
         } catch (_: IOException) {
             closeQuietly()
-            null
+            false
         }
     }
 

@@ -65,6 +65,17 @@ class LocalAdbTest {
     }
 
     @Test
+    fun aCommandsBytesComeAsTheyAre() {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x0d, 0x0a, 0x1a, 0x0a, 0, -1, 0x20, 0x0a)
+        val adbd = FakeAdbd(key, knowsKey = true, bytes = png)
+        LocalAdb(key, port = adbd.port).use { adb ->
+            assertArrayEquals(png, adb.exec("screencap -d 2 -p", 1_000, maxBytes = png.size))
+            assertNull("more than was allowed", adb.exec("screencap -d 2 -p", 1_000, maxBytes = png.size - 1))
+        }
+        assertEquals(List(2) { "exec:screencap -d 2 -p" }, adbd.opened)
+    }
+
+    @Test
     fun unknownKeyIsOfferedOnlyWhenAsking() {
         val quiet = FakeAdbd(key, knowsKey = false, approves = true)
         LocalAdb(key, port = quiet.port).use { assertEquals(LocalAdb.Access.NOT_APPROVED, it.connect(mayAsk = false)) }

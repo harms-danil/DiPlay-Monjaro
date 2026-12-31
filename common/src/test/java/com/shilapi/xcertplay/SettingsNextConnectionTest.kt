@@ -2,13 +2,16 @@ package com.shilapi.xcertplay
 
 import android.app.AlertDialog
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.Switch
+import android.widget.TextView
 import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.media.AndroidMediaSink
@@ -31,6 +34,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
 
 /**
@@ -137,6 +141,135 @@ class SettingsNextConnectionTest {
         val bar = views(screen.window.decorView).filterIsInstance<android.widget.TextView>()
             .single { it.text == screen.getString(R.string.settings_reconnect_pending) }
         assertTrue(generateSequence(bar as View) { it.parent as? View }.all { it.visibility == View.VISIBLE })
+    }
+
+    // A knob or a remote sends keys, which end with no lifted finger.
+    @Test fun theMapBetweenTheDialsWaitsForTheNextConnectionWithKeysToo() {
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(screen, true)
+            GeelyClusterMap.saveDialsOn(screen, true)
+            val before = GeelyClusterMap.dialsWindow(screen)
+            GeelyClusterMap.clusterStream = GeelyClusterMap.layout(screen).run { GeelyClusterMap.ClusterStream(width, height, dials = true) }
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.NAVIGATION)
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
+            fun row(title: Int) = views(screen.window.decorView).filterIsInstance<TextView>()
+                .single { it.text.toString() == screen.getString(title) }.parent.parent as ViewGroup
+            fun slider(title: Int) = views(row(title)).filterIsInstance<SeekBar>().single()
+            fun press(title: Int, key: Int) = assertTrue(slider(title).onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            fun shown(title: Int) = (row(title).getChildAt(0) as ViewGroup).getChildAt(1).let { (it as TextView).text.toString() }
+            fun pixels(value: Int) = screen.getString(R.string.settings_hud_window_pixels, value)
+            val top = slider(R.string.settings_cluster_place_top)
+
+            press(R.string.settings_cluster_place_top, KeyEvent.KEYCODE_DPAD_RIGHT)
+            press(R.string.settings_cluster_place_top, KeyEvent.KEYCODE_DPAD_RIGHT)
+            val lower = GeelyClusterMap.dialsWindow(screen)
+            assertTrue("$lower", lower.y > before.y && lower.height < before.height)
+            assertEquals(pixels(lower.y), shown(R.string.settings_cluster_place_top))
+            assertEquals("the height beside it says what was saved", pixels(lower.height), shown(R.string.settings_cluster_place_height))
+            press(R.string.settings_cluster_place_height, KeyEvent.KEYCODE_DPAD_LEFT)
+            assertTrue("lower is lower", GeelyClusterMap.dialsWindow(screen).height < lower.height)
+            assertSame("the remote stays on its slider", top, slider(R.string.settings_cluster_place_top))
+            assertWaitsForTheNextConnection()
+
+            views(screen.window.decorView).filterIsInstance<Button>()
+                .single { it.text.toString() == screen.getString(R.string.settings_cluster_place_reset) }.performClick()
+            assertEquals(before, GeelyClusterMap.dialsWindow(screen))
+            assertFalse("the picture fits again", PendingReconnect.isPending(session))
+            // The choice itself as well.
+            fun place() = views(screen.window.decorView).filterIsInstance<Button>()
+                .single { it.text.startsWith("${screen.getString(R.string.settings_cluster_place)} · ") }
+            pick(place(), 0)
+            assertWaitsForTheNextConnection()
+            pick(place(), 1)
+            assertFalse("between the dials again", PendingReconnect.isPending(session))
+        } finally {
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+            GeelyClusterMap.clusterStream = null
+            GeelyClusterMap.resetDialsWindow(screen)
+            GeelyClusterMap.saveDialsOn(screen, false)
+        }
+    }
+
+    // The window starts from what is saved, a slider reaches the glass and the picture of it at once, and only a full map
+    // of another size than the stream's waits, once the finger is off it.
+    @Test fun theHudWindowStartsFromTheSavedMapAndOnlyAnotherShapeWaits() {
+        ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", true)
+        try {
+            AirPlayPersistence.saveClusterMapEnabled(screen, true)
+            GeelyClusterMap.saveHudMode(screen, true)
+            val full = HudRect(200, 762, 240, 120)
+            GeelyClusterMap.saveHudLook(screen, HudLook.FULL)
+            GeelyClusterMap.saveHudRect(screen, full)
+            GeelyClusterMap.hudStreamWindow = full.width to full.height
+            GeelyClusterMap.saveHudLook(screen, HudLook.ROUTE)
+            val narrow = GeelyClusterMap.hudRect(screen)
+            GeelyClusterMap.saveHudZoom(screen, 150)
+            GeelyClusterMap.saveHudCut(screen, 40)
+            GeelyClusterMap.saveHudGrid(screen, false)
+            screen.hudCamera = { app, show -> fakeHudCamera(app, show) }
+            ReflectionHelpers.callInstanceMethod<Unit>(screen, "openHudWindowEditor")
+            idle()
+            fun inWindow() = views(ShadowDialog.getLatestDialog().window!!.decorView)
+            fun preview() = inWindow().filterIsInstance<HudPreview>().single()
+            preview().run {
+                assertEquals(listOf(narrow, full), listOf(map, this.full))
+                assertEquals(listOf(150, 40), listOf(zoom, cut))
+                assertEquals("where the stream has the car", 36 to 50, car)
+                assertFalse(grid)
+            }
+            fun slider(title: Int) = views(inWindow().filterIsInstance<TextView>().single { it.text.toString() == screen.getString(title) }
+                .parent.parent as ViewGroup).filterIsInstance<SeekBar>().single()
+            fun press(title: Int, key: Int) = assertTrue(slider(title).onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            press(R.string.settings_hud_look_zoom, KeyEvent.KEYCODE_DPAD_RIGHT)
+            val zoom = GeelyClusterMap.hudZoom(screen)
+            assertTrue("$zoom", zoom > 150)
+            press(R.string.settings_hud_look_cut, KeyEvent.KEYCODE_DPAD_LEFT)
+            val cut = GeelyClusterMap.hudCut(screen)
+            assertTrue("$cut", cut < 40)
+            assertEquals(listOf(zoom, cut), preview().run { listOf(this.zoom, this.cut) })
+            // A darkened look shows a part of the full map's picture: no size of its own waits.
+            preview().onDrag(narrow.copy(width = 200))
+            preview().onDrop()
+            assertFalse(PendingReconnect.isPending(session))
+
+            fun tap(button: Int) {
+                inWindow().filterIsInstance<TextView>().single { it.text.toString() == screen.getString(button) }.performClick()
+                idle()
+            }
+            tap(R.string.settings_hud_look_full)
+            assertEquals(full, preview().map)
+            preview().onDrag(full.copy(width = 304))
+            assertFalse("the finger is still on it", PendingReconnect.isPending(session))
+            preview().onDrop()
+            assertWaitsForTheNextConnection()
+            preview().onDrag(full.copy(x = 304))
+            preview().onDrop()
+            assertFalse("only moved", PendingReconnect.isPending(session))
+            // The slider and the reset as well.
+            press(R.string.settings_hud_window_width, KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertWaitsForTheNextConnection()
+            press(R.string.settings_hud_window_width, KeyEvent.KEYCODE_DPAD_LEFT)
+            assertFalse("its old size again", PendingReconnect.isPending(session))
+            fun drag(step: Int, before: Boolean) = slider(R.string.settings_hud_window_width).let { width ->
+                shadowOf(width).onSeekBarChangeListener.run {
+                    onStartTrackingTouch(width)
+                    onProgressChanged(width, width.progress + step, true)
+                    assertEquals("the finger is still on the slider", before, PendingReconnect.isPending(session))
+                    onStopTrackingTouch(width)
+                }
+            }
+            drag(1, before = false)
+            assertWaitsForTheNextConnection()
+            drag(-1, before = true)
+            assertFalse("and again", PendingReconnect.isPending(session))
+            tap(R.string.settings_hud_window_reset)
+            assertWaitsForTheNextConnection()
+        } finally {
+            ShadowDialog.getLatestDialog()?.dismiss()
+            ReflectionHelpers.setStaticField(GeelyClusterMap::class.java, "available", null)
+            GeelyClusterMap.hudStreamWindow = null
+        }
     }
 
     private fun control(name: String): Button {

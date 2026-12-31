@@ -1334,7 +1334,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             if (GeelyClusterMap.hudMode(this)) {
                 // The small map in the free band of the windshield HUD. The iPhone draws a stream a few times the
                 // window's size, as it would for a normal screen, and the window shows it scaled down.
-                val rect = GeelyClusterMap.hudRect(this)
+                // Always for the full map's window: a darkened look shows a part of it ([GeelyClusterMap.hudRect]).
+                val rect = GeelyClusterMap.hudFullRect(this)
                 val view = GeelyClusterMap.hudStream(this)
                 fun streamAt(factor: Int) = CarPlayClusterDisplay.config(
                     rect.width * factor,
@@ -1349,6 +1350,8 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
                 return streamAt(hudStreamFactor(view.factor, rect.width, rect.height)).also {
                     MapMirrors.streamAspect = it.widthPixels.toDouble() / it.heightPixels
                     GeelyClusterMap.hudStreamWindow = rect.width to rect.height
+                    GeelyClusterMap.clusterStream = null
+                    GeelyClusterMap.streamMarker = view.markerX to view.markerY
                     appendLog("HUD map (Geely): requesting ${it.widthPixels}x${it.heightPixels} for a ${rect.width}x${rect.height} window, " +
                         "content=${view.content} marker=${view.markerX},${view.markerY} edge=${view.edge}% safeArea=${it.safeArea}")
                     experimentLog(ExperimentKeys.HUD_MAP, "applied: stream ${it.widthPixels}x${it.heightPixels} " +
@@ -1357,21 +1360,29 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             }
             // The stream has the size of the map window between the cluster's own readings.
             val window = GeelyClusterMap.layout(this)
+            val dials = GeelyClusterMap.dialsOn(this)
+            val markerX = AirPlayPersistence.loadClusterMarkerXPercent(this)
+            val markerY = AirPlayPersistence.loadClusterMarkerYPercent(this)
             fun streamAt(scale: Int) = CarPlayClusterDisplay.config(
                 window.width,
                 window.height,
                 scale,
                 content = AirPlayPersistence.loadClusterContent(this),
-                markerXPercent = AirPlayPersistence.loadClusterMarkerXPercent(this),
-                markerYPercent = AirPlayPersistence.loadClusterMarkerYPercent(this),
-                baseSafeArea = CarPlayClusterDisplay.VIRTUAL_SAFE_AREA_PERCENT,
+                markerXPercent = markerX,
+                markerYPercent = markerY,
+                baseSafeArea = if (dials) GeelyClusterMap.dialsWindow(this).safeArea
+                    else CarPlayClusterDisplay.VIRTUAL_SAFE_AREA_PERCENT,
             )
-            val requested = streamAt(requestedScale)
-            val effective = if (requestedScale > 100 && !largerCanvasSupport(requested).supported) streamAt(100) else requested
+            val scale = if (dials) requestedScale * DialsWindow.STREAM_PERCENT / 100 else requestedScale
+            val requested = streamAt(scale)
+            val effective = if (scale > 100 && !largerCanvasSupport(requested).supported) streamAt(100) else requested
             return effective.also {
                 MapMirrors.streamAspect = it.widthPixels.toDouble() / it.heightPixels
                 GeelyClusterMap.hudStreamWindow = null
-                appendLog("Cluster map (Geely): requesting ${it.widthPixels}x${it.heightPixels} safeArea=${it.safeArea} url=${it.initialUrl}")
+                GeelyClusterMap.clusterStream = GeelyClusterMap.ClusterStream(window.width, window.height, dials)
+                GeelyClusterMap.streamMarker = markerX to markerY
+                appendLog("Cluster map (Geely): requesting ${it.widthPixels}x${it.heightPixels} " +
+                    (if (dials) "between the dials " else "") + "safeArea=${it.safeArea} url=${it.initialUrl}")
             }
         }
         // Fallback for head units without physical cluster projection (e.g. DiLink 3.0/3.5 without digital cluster):
@@ -3840,9 +3851,12 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
 
     /** The buttons again after one of them, or the light or dark theme, changed what they say. */
     private fun refreshQuickMenu() {
-        val focus = (quickMenu ?: return).focusedButton()
+        val menu = quickMenu ?: return
+        val focus = menu.focusedButton()
         closeQuickMenu()
         openQuickMenu(focus)
+        // The button that was pressed stays under the finger.
+        quickMenu?.scrolled = menu.scrolled
     }
 
     private fun quickMenuActions(): QuickMenu.Actions {
@@ -3851,7 +3865,12 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             status = quickMenuStatus(),
             mapPlaces = GeelyClusterMap.places(),
             mapPlace = GeelyClusterMap.place(),
-            moveMap = { place -> GeelyClusterMap.moveTo(place); refreshQuickMenu() },
+            moveMap = { place -> GeelyClusterMap.moveTo(place); markMapReshaped(); refreshQuickMenu() },
+            hudLook = GeelyClusterMap.hudLook(this),
+            setHudLook = ::setHudLookFromMenu,
+            betweenDials = GeelyClusterMap.dialsOn(this),
+            setBetweenDials = ::setBetweenDialsFromMenu,
+            mapReshaped = GeelyClusterMap.clusterSizeNeedsReconnect(this),
             sidePanelShown = sidePanelShown,
             sidePanel = closing { showSidePanel(!sidePanelShown) }.takeIf { sessionDisplay?.viewAreas?.sidePanel() != null },
             dimmed = dimOverlay?.visibility == View.VISIBLE,
@@ -3872,6 +3891,29 @@ open class CarPlayHostActivity : ComponentActivity(), SystemBarsOwner {
             },
             close = ::closeQuickMenu,
         )
+    }
+
+    private fun setHudLookFromMenu(look: HudLook) {
+        val before = GeelyClusterMap.hudLook(this)
+        if (look == before) return
+        SessionLogLines.append(applicationContext,
+            "Setting hud_look: ${before.name.lowercase()} → ${look.name.lowercase()} (menu over CarPlay)")
+        GeelyClusterMap.saveHudLook(this, look)
+        refreshQuickMenu()
+    }
+
+    /** The settings offer the reconnect that brings the map a picture of its new shape, until it has the old one again. */
+    private fun markMapReshaped() {
+        controller?.let { PendingReconnect.markMap(it, GeelyClusterMap.mapNeedsReconnect(this)) }
+    }
+
+    /** The open map moves at once; the iPhone's picture of its shape comes with the next connection, as from Settings. */
+    private fun setBetweenDialsFromMenu(on: Boolean) {
+        if (on == GeelyClusterMap.dialsOn(this)) return
+        SessionLogLines.append(applicationContext, "Setting cluster_dials: ${if (on) "off → on" else "on → off"} (menu over CarPlay)")
+        GeelyClusterMap.saveDialsOn(this, on)
+        markMapReshaped()
+        refreshQuickMenu()
     }
 
     /** One line: how CarPlay is connected and, on the car's own hotspot, its band and the car's own Wi-Fi. No names. */
