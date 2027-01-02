@@ -3230,6 +3230,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         slider(R.string.settings_cluster_place_width, DIALS_WIDTH_STEPS, { it.width }) { w, v -> w.copy(width = v) }
         slider(R.string.settings_cluster_place_top, DIALS_Y_STEPS, { it.y }) { w, v -> w.withTop(v) }
         slider(R.string.settings_cluster_place_height, DIALS_HEIGHT_STEPS, { it.height }) { w, v -> w.withHeight(v) }
+        // The picture in that place: it asks the iPhone for nothing new, so it needs no reconnect.
+        card.addView(overlaySliderRow(getString(R.string.settings_cluster_place_zoom), DIALS_ZOOMS,
+            nearestStep(DIALS_ZOOMS, GeelyClusterMap.dialsZoom(this))) { getString(R.string.settings_hud_look_percent, it) }
+            .also { row -> row.onSave = { GeelyClusterMap.saveDialsZoom(this, it) } })
         card.addView(button(getString(R.string.settings_cluster_place_reset), false) {
             GeelyClusterMap.resetDialsWindow(this)
             markMapReshaped()
@@ -6726,8 +6730,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     /**
-     * The HUD map on display 2 (1920×1080): its look, where it is and how large, on a picture of the windshield and with
-     * sliders; and the place of the temperature and the range, which is all of it while the map does not go to the HUD.
+     * The HUD map on display 2 (1920×1080): its look, where it is and how large, on a picture of the windshield, moved by
+     * the finger; and the place of the temperature and the range, which is all of it while the map does not go to the HUD.
      * Open windows there follow at once. The stream is sized from the full map's window at the connection, so a new size
      * of that one stretches the old picture until then and asks for a reconnect, only while it differs.
      */
@@ -6827,52 +6831,48 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 map = rect
                 zoom = GeelyClusterMap.hudZoom(context)
                 cut = GeelyClusterMap.hudCut(context)
+                bright = GeelyClusterMap.hudBright(context)
                 full = GeelyClusterMap.hudFullRect(context)
                 car = GeelyClusterMap.hudStream(context).run { markerX to markerY }
                 grid = GeelyClusterMap.hudGrid(context)
             }
-        // The finger on the preview, a slider, and what the clamp made of either: all show the saved window.
-        val follow = mutableListOf<(HudRect) -> Unit>({ preview.map = it })
+        // The map goes by the finger alone (2027-01-02: the sliders for its place and size only took room). The line
+        // under the glass says where it is, in display 2 pixels, for a report or a command.
+        val place = label("", 14, MUTED).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        // What the clamp made of the finger's place: the picture and the line show the saved window.
+        fun show(saved: HudRect) {
+            preview.map = saved
+            place.text = getString(R.string.settings_hud_window_place, saved.x, saved.y, saved.width, saved.height)
+        }
         fun save(next: HudRect) {
-            val saved = GeelyClusterMap.saveHudRect(this, next)
+            show(GeelyClusterMap.saveHudRect(this, next))
             GeelyClusterMap.applyHudRect()
-            follow.forEach { it(saved) }
             moved()
         }
+        show(rect)
         preview.onDrag = ::save
         preview.onDrop = ::markMapReshaped
         preview.onInfoDrag = {
             GeelyHudInfo.saveRect(this, it)
             moved()
         }
-        fun slider(column: LinearLayout, title: Int, values: List<Int>, resizes: Boolean, read: (HudRect) -> Int,
-            update: (HudRect, Int) -> HudRect) =
-            column.addView(overlaySliderRow(getString(title), values, nearestStep(values, read(rect))) {
-                getString(R.string.settings_hud_window_pixels, it)
-            }.also { row ->
-                row.onSave = { value -> save(update(GeelyClusterMap.hudRect(this), value)) }
-                if (resizes) row.onCommit = ::markMapReshaped
-                // The upper edge of the glass and a place from before 1.15 can lie between the slider's steps.
-                row.show(read(rect))
-                follow += { row.show(read(it)) }
-            })
-        fun percent(column: LinearLayout, title: Int, values: List<Int>, current: Int, save: (Int) -> Unit) =
-            column.addView(overlaySliderRow(getString(title), values, nearestStep(values, current)) {
+        // What a darkened look does to the picture.
+        val sliders = mutableListOf<View>()
+        fun percent(title: Int, values: List<Int>, current: Int, save: (Int) -> Unit) {
+            sliders += overlaySliderRow(getString(title), values, nearestStep(values, current)) {
                 getString(R.string.settings_hud_look_percent, it)
-            }.also { it.onSave = save })
-        val place = column()
-        val size = column()
-        val picture = column()
-        if (hasMap) {
-            slider(place, R.string.settings_hud_window_x, HUD_POSITION_STEPS_X, resizes = false, { it.x }) { r, v -> r.copy(x = v) }
-            slider(place, R.string.settings_hud_window_y, HUD_POSITION_STEPS_Y, resizes = false, { it.y }) { r, v -> r.copy(y = v) }
-            slider(size, R.string.settings_hud_window_width, HUD_SIZE_STEPS, resizes = true, { it.width }) { r, v -> r.copy(width = v) }
-            slider(size, R.string.settings_hud_window_height, HUD_HEIGHT_STEPS, resizes = true, { it.height }) { r, v -> r.copy(height = v) }
-            if (look != HudLook.FULL) percent(picture, R.string.settings_hud_look_zoom, HUD_ZOOMS, GeelyClusterMap.hudZoom(this)) {
+            }.also { it.onSave = save }
+        }
+        if (hasMap && look != HudLook.FULL) {
+            percent(R.string.settings_hud_look_zoom, HUD_ZOOMS, GeelyClusterMap.hudZoom(this)) {
                 GeelyClusterMap.saveHudZoom(this, it)
                 preview.zoom = it
             }
-            if (look == HudLook.ROUTE) percent(picture, R.string.settings_hud_look_cut, HUD_CUT_STEPS, GeelyClusterMap.hudCut(this)) {
+            percent(R.string.settings_hud_look_bright, HUD_BRIGHTS, GeelyClusterMap.hudBright(this)) {
+                GeelyClusterMap.saveHudBright(this, it)
+                preview.bright = it
+            }
+            if (look == HudLook.ROUTE) percent(R.string.settings_hud_look_cut, HUD_CUT_STEPS, GeelyClusterMap.hudCut(this)) {
                 GeelyClusterMap.saveHudCut(this, it)
                 preview.cut = it
             }
@@ -6941,14 +6941,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         }
         head.addView(finish, LinearLayout.LayoutParams(wanted(finish), -2))
 
-        // As large as leaves the sliders in sight; the rest scrolls on a small screen.
-        val rest = dp((if (hasMap) HUD_EDITOR_REST_DP else HUD_EDITOR_INFO_REST_DP) +
-            (HUD_EDITOR_BUTTON_DP + HUD_EDITOR_GAP_DP) * under.size)
+        // As large as leaves the words and the sliders in sight, with a larger font too; the rest scrolls on a small screen.
+        val sliderRows = if (wide) minOf(sliders.size, 1) else sliders.size
+        val words = dp(HUD_EDITOR_REST_DP + (if (hasMap) HUD_EDITOR_PLACE_DP else 0) + HUD_EDITOR_SLIDER_DP * sliderRows)
+        val rest = (words * resources.configuration.fontScale.coerceAtLeast(1f)).toInt() +
+            dp((HUD_EDITOR_BUTTON_DP + HUD_EDITOR_GAP_DP) * under.size)
         val glass = ((height - rest) * HUD_GLASS.width / HUD_GLASS.height).coerceIn(minOf(room, dp(HUD_EDITOR_GLASS_MIN_DP)), room)
         body.addView(preview, LinearLayout.LayoutParams(glass, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             topMargin = dp(HUD_EDITOR_GAP_DP)
         })
+        if (hasMap) body.addView(place, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(HUD_EDITOR_GAP_DP) })
         // As high as its longest words: a line more would push the sliders from under the finger, or the words up.
         val longest = hudWindowHint(hasMap, R.string.settings_hud_window_no_adb, R.string.settings_hud_window_nothing_there)
         body.addView(detailedNote(longest, if (hasMap) hudWindowDetails() else hudInfoDetails(), 14).apply {
@@ -6959,7 +6962,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
                 minHeight = measuredHeight
             }
         })
-        val sliders = listOf(place, size, picture).filter { it.childCount > 0 }
         if (wide && sliders.isNotEmpty()) body.addView(row().apply {
             sliders.forEachIndexed { index, it ->
                 addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = dp(HUD_EDITOR_COLUMN_GAP_DP) })
@@ -9084,10 +9086,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         private const val SETTINGS_BLOCK_GAP_DP = 16
         /** Above and below a note under a button or a row of them; [CONTROL_GAP_DP] more before the next control. */
         private const val NOTE_AIR_DP = 16
-        /** What the HUD window editor holds besides the picture of the glass. */
-        private const val HUD_EDITOR_REST_DP = 300
-        /** The same without the map and its sliders. */
-        private const val HUD_EDITOR_INFO_REST_DP = 140
+        /** What the HUD window editor holds besides the picture of the glass: its buttons and its words. */
+        private const val HUD_EDITOR_REST_DP = 140
+        /** The line with the map's place, and one row of sliders. */
+        private const val HUD_EDITOR_PLACE_DP = 28
+        private const val HUD_EDITOR_SLIDER_DP = 80
         private const val HUD_EDITOR_BUTTON_DP = 56
         /** A picture beside a choice in a dialog: small, two of them and the buttons fit a low screen as well. */
         private const val CHOICE_PICTURE_DP = 240
@@ -9098,21 +9101,15 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner, SystemBarsOwner 
         private const val HUD_EDITOR_GLASS_MIN_DP = 360
         private const val HUD_EDITOR_HINT = "hud_editor_hint"
         private val HUD_WINDOW_SETTINGS = listOf(R.string.settings_hud_look, R.string.settings_hud_look_zoom,
-            R.string.settings_hud_look_cut, R.string.settings_hud_window_x, R.string.settings_hud_window_y,
-            R.string.settings_hud_window_width, R.string.settings_hud_window_height, R.string.settings_hud_window_grid,
+            R.string.settings_hud_look_bright, R.string.settings_hud_look_cut, R.string.settings_hud_window_grid,
             R.string.settings_hud_window_reset)
-        /** HUD map window steps on display 2: fine enough for the windshield, coarse enough for a finger. */
-        private val HUD_POSITION_STEPS_X = (0..1920 step HUD_STEP).toList()
-        // Where the finger stops as well: whole steps from the middle of the free band.
-        private val HUD_POSITION_STEPS_Y = (HUD_CENTRE_Y % HUD_STEP..1080 step HUD_STEP).toList()
-        private val HUD_SIZE_STEPS = (16..1920 step HUD_STEP_SIZE).toList()
-        private val HUD_HEIGHT_STEPS = (16..1080 step HUD_STEP_SIZE).toList()
         private val HUD_CUT_STEPS = (0..100 step 5).toList()
         private val DIALS_WIDTH_STEPS = (DialsWindow.MIN_WIDTH..DialsWindow.MAX_WIDTH step 8).toList()
-        private val DIALS_Y_STEPS = (0..GeelyClusterMap.CANVAS_HEIGHT - DialsWindow.MIN_HEIGHT step 8).toList()
+        // From the usual top edge in the height's steps of 8, so that moving it leaves the bottom edge where it is.
+        private val DIALS_Y_STEPS = (DialsWindow.DEFAULT.y % 8..GeelyClusterMap.CANVAS_HEIGHT - DialsWindow.MIN_HEIGHT step 8).toList()
         private val DIALS_HEIGHT_STEPS = (DialsWindow.MIN_HEIGHT..GeelyClusterMap.CANVAS_HEIGHT step 8).toList()
 
-        /** The step closest to [value], so a window set by MConfig+ in other steps still shows where it is. */
+        /** The step closest to [value], so a value saved in other steps still shows where it is. */
         internal fun nearestStep(steps: List<Int>, value: Int): Int = steps.minByOrNull { kotlin.math.abs(it - value) } ?: value
         /** Inside a card, and a folding group's header so its title lines up with the cards' titles. */
         private const val SETTINGS_CARD_PADDING_DP = 24

@@ -34,6 +34,12 @@ internal fun narrowHudRect(full: HudRect): HudRect {
     return clampHudRect(full.x + (full.width - width) / 2, full.y, width, full.height)
 }
 
+/**
+ * How light a darkened look's lines are against the iPhone's own colours, percent (2027-01-02: on the windshield the
+ * map without its background was too faint to read).
+ */
+internal val HUD_BRIGHTS = (50..300 step 10).toList()
+
 /** The default of [hudLookMatrix]'s cut: above a dark map's roads, below the colours of a route. */
 internal const val HUD_CUT_DEFAULT = 60
 
@@ -45,8 +51,9 @@ private const val DIM_GAIN = 1.4f
  * The colour matrix of a look, null for the picture as it is. It keeps the colours and turns brightness into
  * opacity over the window's black. Red, green and blue count alike: Apple Maps' route is blue, which the usual
  * luminance weights would take for dark. [cut] is 0..100, higher leaves only brighter lines, for [HudLook.ROUTE].
+ * [bright] percent makes the colours lighter or darker; what stays is still told by the iPhone's own brightness.
  */
-internal fun hudLookMatrix(look: HudLook, cut: Int): FloatArray? {
+internal fun hudLookMatrix(look: HudLook, cut: Int, bright: Int = 100): FloatArray? {
     val (gain, offset) = when (look) {
         HudLook.FULL -> return null
         HudLook.DIM -> DIM_GAIN to 0f
@@ -55,16 +62,17 @@ internal fun hudLookMatrix(look: HudLook, cut: Int): FloatArray? {
             1 / CUT_SOFTNESS to -from / CUT_SOFTNESS
         }
     }
+    val light = bright.coerceIn(HUD_BRIGHTS.first(), HUD_BRIGHTS.last()) / 100f
     return floatArrayOf(
-        1f, 0f, 0f, 0f, 0f,
-        0f, 1f, 0f, 0f, 0f,
-        0f, 0f, 1f, 0f, 0f,
+        light, 0f, 0f, 0f, 0f,
+        0f, light, 0f, 0f, 0f,
+        0f, 0f, light, 0f, 0f,
         gain / 3, gain / 3, gain / 3, 0f, offset * 255f,
     )
 }
 
-internal fun applyHudLook(texture: TextureView, look: HudLook, cut: Int) {
-    val matrix = hudLookMatrix(look, cut)
+internal fun applyHudLook(texture: TextureView, look: HudLook, cut: Int, bright: Int = 100) {
+    val matrix = hudLookMatrix(look, cut, bright)
     texture.isOpaque = matrix == null
     texture.setLayerPaint(matrix?.let { Paint().apply { colorFilter = ColorMatrixColorFilter(it) } })
 }

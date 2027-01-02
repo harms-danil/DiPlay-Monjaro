@@ -17,7 +17,8 @@ import java.util.concurrent.Executors
 /** What apps showed on the windshield at one moment: [glass] is [HUD_GLASS] in its own pixels, [scene] what DiPlay had there. */
 internal class HudShot(val glass: Bitmap, val scene: Scene) {
     /** DiPlay's own windows, which Settings moves about: null for one that was not open. */
-    data class Scene(val map: HudRect?, val look: HudLook, val zoom: Int, val cut: Int, val info: HudRect?, val lines: List<HudInfoLine>?) {
+    data class Scene(val map: HudRect?, val look: HudLook, val zoom: Int, val cut: Int, val info: HudRect?, val lines: List<HudInfoLine>?,
+        val bright: Int = 100) {
         /** What of the picture is theirs, on display 2: the map, and the readout's text, whose window is mostly empty. */
         val own by lazy {
             listOfNotNull(map?.toRectF(), info?.let { hudInfoText(hudInfoPaint(), it, lines.orEmpty()).apply { inset(-HUD_INFO_END, 0f) } })
@@ -174,7 +175,8 @@ internal class GeelyHudCamera(
 
         private fun sceneNow(context: Context) = HudShot.Scene(GeelyClusterMap.openHudRect(), GeelyClusterMap.hudLook(context),
             GeelyClusterMap.hudZoom(context), GeelyClusterMap.hudCut(context),
-            GeelyHudInfo.rect(context).takeIf { GeelyHudInfo.shownLines != null }, GeelyHudInfo.shownLines)
+            GeelyHudInfo.rect(context).takeIf { GeelyHudInfo.shownLines != null }, GeelyHudInfo.shownLines,
+            GeelyClusterMap.hudBright(context))
 
         /** `screencap` says in words why it cannot. */
         private fun describe(output: ByteArray): String = sizeOf(output).let { (width, height) ->

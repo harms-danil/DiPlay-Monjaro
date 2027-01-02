@@ -276,8 +276,10 @@ class SettingsBackupCodecTest {
         prefs("geely_cluster_map").edit().clear().putBoolean("hud_mode", true).putBoolean("hud_always", true)
             .putBoolean("hud_key_moves", true)
             .putInt("hud_y", 762).putString("hud_content", "MAP").putBoolean("dim_held", true)
-            .putBoolean("dials", true).putBoolean("hud_grid", false).putInt("dials_w", 480).putInt("dials_y", 96).putInt("dials_h", 560)
-            .putString("hud_look", "ROUTE").putInt("hud_cut", 60).putInt("hud_zoom", 150)
+            .putBoolean("dials", true).putBoolean("hud_grid", false).putInt("dials_w", 480).putInt("dials_top", 140)
+            .putInt("dials_height", 456)
+            .putInt("dials_zoom", 80)
+            .putString("hud_look", "ROUTE").putInt("hud_cut", 60).putInt("hud_zoom", 150).putInt("hud_bright", 180)
             .putInt("hud_look_x", 1).putInt("hud_look_y", 2).putInt("hud_look_w", 3).putInt("hud_look_h", 4).commit()
         prefs("geely_hud_info").edit().clear().putInt("x", 352).putInt("y", 780).putInt("w", 260).putInt("h", 78).putInt("rs", 10).commit()
         val document = JSONObject(SettingsBackupCodec.export(context, "test").toString(Charsets.UTF_8))
@@ -289,7 +291,8 @@ class SettingsBackupCodecTest {
         assertTrue(saved.getBoolean("dials"))
         assertFalse(saved.getBoolean("hud_grid"))
         assertEquals("ROUTE", saved.getString("hud_look"))
-        listOf("dials_w", "dials_y", "dials_h", "hud_cut", "hud_zoom", "hud_look_x", "hud_look_y", "hud_look_w", "hud_look_h")
+        listOf("dials_w", "dials_top", "dials_height", "dials_zoom", "hud_cut", "hud_zoom", "hud_bright", "hud_look_x", "hud_look_y",
+            "hud_look_w", "hud_look_h")
             .forEach { assertTrue(it, saved.has(it)) }
         val readout = document.getJSONObject("settings").getJSONObject("geely_hud_info")
         assertEquals("the place the finger gave it", listOf(352, 780, 260, 78), listOf("x", "y", "w", "h").map(readout::getInt))
@@ -380,6 +383,16 @@ class SettingsBackupCodecTest {
         // The gestures experiment left in 1.13.0: an old backup must not bring it back.
         assertTrue(prefs("diplay_screen_gestures").all.isEmpty())
         assertEquals(2, prefs("diplay_side_panel").getInt("carplay_sixths", 0))
+    }
+
+    // Until 1.16 the map between the dials had another shape: the top edge and the height saved for it stay out.
+    @Test
+    fun aPlaceBetweenTheDialsFromBefore116StaysOut() {
+        prefs("geely_cluster_map").edit().clear().commit()
+        val outcome = SettingsBackupCodec.import(context, """{"format": "diplay-settings", "version": 1, "app": "1.15.0", "settings": {
+            "geely_cluster_map": {"dials": true, "dials_w": 520, "dials_y": 104, "dials_h": 520}}}""".toByteArray())
+        assertEquals(mapOf("dials" to true, "dials_w" to 520), prefs("geely_cluster_map").all)
+        assertEquals(2 to 2, outcome.applied to outcome.skipped)
     }
 
     @Test

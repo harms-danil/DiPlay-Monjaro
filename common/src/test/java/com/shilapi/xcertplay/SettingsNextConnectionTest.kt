@@ -161,10 +161,17 @@ class SettingsNextConnectionTest {
             fun pixels(value: Int) = screen.getString(R.string.settings_hud_window_pixels, value)
             val top = slider(R.string.settings_cluster_place_top)
 
+            // The zoom cuts the picture this session already has: it is saved at once and nothing waits.
+            press(R.string.settings_cluster_place_zoom, KeyEvent.KEYCODE_DPAD_LEFT)
+            assertEquals(95, GeelyClusterMap.dialsZoom(screen))
+            assertEquals(screen.getString(R.string.settings_hud_look_percent, 95), shown(R.string.settings_cluster_place_zoom))
+            assertFalse(PendingReconnect.isPending(session))
+
             press(R.string.settings_cluster_place_top, KeyEvent.KEYCODE_DPAD_RIGHT)
             press(R.string.settings_cluster_place_top, KeyEvent.KEYCODE_DPAD_RIGHT)
             val lower = GeelyClusterMap.dialsWindow(screen)
             assertTrue("$lower", lower.y > before.y && lower.height < before.height)
+            assertEquals("the bottom edge stays where it was", before.y + before.height, lower.y + lower.height)
             assertEquals(pixels(lower.y), shown(R.string.settings_cluster_place_top))
             assertEquals("the height beside it says what was saved", pixels(lower.height), shown(R.string.settings_cluster_place_height))
             press(R.string.settings_cluster_place_height, KeyEvent.KEYCODE_DPAD_LEFT)
@@ -175,6 +182,7 @@ class SettingsNextConnectionTest {
             views(screen.window.decorView).filterIsInstance<Button>()
                 .single { it.text.toString() == screen.getString(R.string.settings_cluster_place_reset) }.performClick()
             assertEquals(before, GeelyClusterMap.dialsWindow(screen))
+            assertEquals("the zoom goes back with the place", 100, GeelyClusterMap.dialsZoom(screen))
             assertFalse("the picture fits again", PendingReconnect.isPending(session))
             // The choice itself as well.
             fun place() = views(screen.window.decorView).filterIsInstance<Button>()
@@ -246,23 +254,12 @@ class SettingsNextConnectionTest {
             preview().onDrag(full.copy(x = 304))
             preview().onDrop()
             assertFalse("only moved", PendingReconnect.isPending(session))
-            // The slider and the reset as well.
-            press(R.string.settings_hud_window_width, KeyEvent.KEYCODE_DPAD_RIGHT)
-            assertWaitsForTheNextConnection()
-            press(R.string.settings_hud_window_width, KeyEvent.KEYCODE_DPAD_LEFT)
-            assertFalse("its old size again", PendingReconnect.isPending(session))
-            fun drag(step: Int, before: Boolean) = slider(R.string.settings_hud_window_width).let { width ->
-                shadowOf(width).onSeekBarChangeListener.run {
-                    onStartTrackingTouch(width)
-                    onProgressChanged(width, width.progress + step, true)
-                    assertEquals("the finger is still on the slider", before, PendingReconnect.isPending(session))
-                    onStopTrackingTouch(width)
-                }
-            }
-            drag(1, before = false)
-            assertWaitsForTheNextConnection()
-            drag(-1, before = true)
-            assertFalse("and again", PendingReconnect.isPending(session))
+            // The finger alone moves and sizes the map (2027-01-02): the line under the glass says where it is.
+            assertTrue(inWindow().filterIsInstance<SeekBar>().none())
+            assertEquals(1, inWindow().filterIsInstance<TextView>().count {
+                it.text.toString() == screen.getString(R.string.settings_hud_window_place, 304, full.y, full.width, full.height)
+            })
+            // The reset as well.
             tap(R.string.settings_hud_window_reset)
             assertWaitsForTheNextConnection()
         } finally {

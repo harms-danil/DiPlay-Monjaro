@@ -55,6 +55,24 @@ class GeelyHudLookTest {
         }
     }
 
+    // 2027-01-02: on the windshield the map without its background was too faint.
+    @Test fun theBrightnessLightensWhatStaysAndLeavesTheCutOffWhereItWas() {
+        assertEquals(100, GeelyClusterMap.hudBright(context))
+        GeelyClusterMap.saveHudBright(context, 200)
+        assertEquals(200, GeelyClusterMap.hudBright(context))
+        for (look in listOf(HudLook.DIM, HudLook.ROUTE)) {
+            val plain = hudLookMatrix(look, HUD_CUT_DEFAULT)!!
+            val lighter = hudLookMatrix(look, HUD_CUT_DEFAULT, 200)!!
+            assertEquals("$look: twice as light, each colour alike",
+                listOf(2f, 0f, 0f, 0f, 0f, 0f, 2f, 0f, 0f, 0f, 0f, 0f, 2f, 0f, 0f), lighter.take(15))
+            assertEquals("$look: what stays is told as before", plain.drop(15), lighter.drop(15))
+        }
+        assertNull("the full map is the iPhone's own", hudLookMatrix(HudLook.FULL, HUD_CUT_DEFAULT, 200))
+        assertEquals("within its steps", HUD_BRIGHTS.last() / 100f, hudLookMatrix(HudLook.DIM, HUD_CUT_DEFAULT, 900)!![0], 0f)
+        context.getSharedPreferences("geely_cluster_map", 0).edit().putInt("hud_bright", 5).commit()
+        assertEquals("a wrong saved one", HUD_BRIGHTS.first(), GeelyClusterMap.hudBright(context))
+    }
+
     @Test fun aDarkenedMapHasItsOwnWindowAndTheFullOneComesBack() {
         val full = GeelyClusterMap.saveHudRect(context, HudRect(400, 760, 304, 120))
         GeelyClusterMap.hudStreamWindow = 304 to 120
@@ -75,8 +93,10 @@ class GeelyHudLookTest {
         GeelyClusterMap.saveHudLook(context, HudLook.ROUTE)
         GeelyClusterMap.saveHudRect(context, HudRect(500, 740, 240, 160))
         GeelyClusterMap.saveHudZoom(context, 180)
+        GeelyClusterMap.saveHudBright(context, 200)
         assertEquals(HudRect(464, 760, 176, 120), GeelyClusterMap.resetHudRect(context))
         assertEquals(100, GeelyClusterMap.hudZoom(context))
+        assertEquals(100, GeelyClusterMap.hudBright(context))
         assertEquals(full, GeelyClusterMap.hudFullRect(context))
         // The cut-off is the route's, and beside the button only with that look.
         GeelyClusterMap.saveHudCut(context, 90)
@@ -86,6 +106,24 @@ class GeelyHudLookTest {
         GeelyClusterMap.saveHudLook(context, HudLook.ROUTE)
         GeelyClusterMap.resetHudRect(context)
         assertEquals(HUD_CUT_DEFAULT, GeelyClusterMap.hudCut(context))
+    }
+
+    // Only the finger moves the map in Settings, and it cannot take hold of one that is nowhere on the glass.
+    @Test fun theResetBringsADarkenedMapBackToTheGlassWithItsFullMap() {
+        GeelyClusterMap.saveHudRect(context, HudRect(1000, 300, 304, 120))
+        GeelyClusterMap.saveHudLook(context, HudLook.DIM)
+        assertFalse(touchesHudGlass(GeelyClusterMap.hudRect(context)))
+        assertEquals(narrowHudRect(GeelyClusterMap.HUD_DEFAULT), GeelyClusterMap.resetHudRect(context))
+        assertEquals(GeelyClusterMap.HUD_DEFAULT, GeelyClusterMap.hudFullRect(context))
+        // A part of the darkened map on the glass is enough for the finger: then the full map is left where it was.
+        val full = HudRect(600, 762, 304, 120)
+        GeelyClusterMap.saveHudLook(context, HudLook.FULL)
+        GeelyClusterMap.saveHudRect(context, full)
+        GeelyClusterMap.saveHudLook(context, HudLook.DIM)
+        assertTrue(touchesHudGlass(GeelyClusterMap.resetHudRect(context)))
+        assertEquals(full, GeelyClusterMap.hudFullRect(context))
+        assertFalse(touchesHudGlass(HudRect(728, 762, 96, 96)) || touchesHudGlass(HudRect(0, 906, 96, 96)))
+        assertTrue(touchesHudGlass(HudRect(727, 905, 96, 96)))
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun aSmallerPictureFadesAtItsOwnEdges() {

@@ -77,8 +77,10 @@ object SettingsBackupCodec {
         "hud_mode" to KeyType.BOOLEAN, "hud_auto" to KeyType.BOOLEAN, "hud_always" to KeyType.BOOLEAN,
         "hud_key_moves" to KeyType.BOOLEAN, "dials" to KeyType.BOOLEAN, "hud_grid" to KeyType.BOOLEAN,
         "hud_content" to KeyType.STRING, "hud_look" to KeyType.STRING,
-    ) + listOf("x", "y", "w", "h", "dials_w", "dials_y", "dials_h", "hud_x", "hud_y", "hud_w", "hud_h", "hud_k", "hud_mx",
-        "hud_my", "hud_sa", "hud_cut", "hud_zoom", "hud_look_x", "hud_look_y", "hud_look_w", "hud_look_h")
+    // "dials_y" and "dials_h" of a backup from before 1.16 stay out: they placed a map of another shape.
+    ) + listOf("x", "y", "w", "h", "dials_w", "dials_top", "dials_height", "dials_zoom", "hud_x", "hud_y", "hud_w", "hud_h",
+        "hud_k", "hud_mx", "hud_my", "hud_sa", "hud_cut", "hud_zoom", "hud_bright", "hud_look_x", "hud_look_y", "hud_look_w",
+        "hud_look_h")
         .associateWith { KeyType.INT }
     private val FILES = mapOf(
         // The music card left in 1.5.0 with no switch to turn it off: an old backup must not bring it back.

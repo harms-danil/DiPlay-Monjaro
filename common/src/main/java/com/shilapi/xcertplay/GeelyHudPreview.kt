@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 /** The part of display 2 that the windshield shows: the head unit's own HUD task. */
 internal val HUD_GLASS = HudRect(0, 720, 728, 186)
 
-/** The steps of the HUD window's place, both ways, and of its size, the same for the sliders and the finger. */
+/** The steps of the HUD window's place, both ways, and of its size, as the finger moves them. */
 internal const val HUD_STEP = 4
 internal const val HUD_STEP_SIZE = 8
 
@@ -59,7 +59,7 @@ private fun stop(at: Float, length: Int, centre: Int, magnet: Boolean): Int {
         ?.takeIf { magnet && abs(at - it) <= MAGNET } ?: (middle + ((at - middle) / HUD_STEP).roundToInt() * HUD_STEP)
 }
 
-/** The finger makes the map no smaller than this; the sliders go on. */
+/** The finger makes the map no smaller than this. */
 private const val DRAG_MIN_SIZE = 48
 
 /** What a finger holds: the map itself, or the dot in its lower right corner. */
@@ -90,7 +90,7 @@ internal fun dragHud(start: HudRect, grip: HudGrip, dx: Float, dy: Float, magnet
     val bottom = HUD_GLASS.y + HUD_GLASS.height
     return when (grip) {
         HudGrip.MOVE -> {
-            // The sliders can make it larger than the glass, and then its dot is out of reach.
+            // A command or a window from before 1.16 can be larger than the glass, and then its dot is out of reach.
             val width = min(start.width, HUD_GLASS.width / HUD_STEP_SIZE * HUD_STEP_SIZE)
             val height = min(start.height, HUD_GLASS.height / HUD_STEP_SIZE * HUD_STEP_SIZE)
             HudRect(stop(start.x + dx, width, HUD_CENTRE_X, magnet).coerceIn(HUD_GLASS.x, right - width),
@@ -131,6 +131,10 @@ internal fun dragHudInfo(start: HudRect, dx: Float, dy: Float, magnet: Boolean =
 /** Whether all of [rect] is on the part of display 2 that the windshield shows. */
 internal fun onHudGlass(rect: HudRect): Boolean = rect.x >= HUD_GLASS.x && rect.y >= HUD_GLASS.y &&
     rect.x + rect.width <= HUD_GLASS.x + HUD_GLASS.width && rect.y + rect.height <= HUD_GLASS.y + HUD_GLASS.height
+
+/** Whether any of [rect] is on it: only then can the finger take hold of the map in Settings. */
+internal fun touchesHudGlass(rect: HudRect): Boolean = rect.x < HUD_GLASS.x + HUD_GLASS.width && rect.x + rect.width > HUD_GLASS.x &&
+    rect.y < HUD_GLASS.y + HUD_GLASS.height && rect.y + rect.height > HUD_GLASS.y
 
 internal fun HudRect.toRectF() = RectF(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat())
 
@@ -180,6 +184,12 @@ internal class HudPreview(
         }
     /** The cut-off of [HudLook.ROUTE], 0..100. */
     var cut = HUD_CUT_DEFAULT
+        set(value) {
+            field = value
+            invalidate()
+        }
+    /** A darkened look's brightness, percent. */
+    var bright = 100
         set(value) {
             field = value
             invalidate()
@@ -379,8 +389,8 @@ internal class HudPreview(
     private fun drawSample(canvas: Canvas) {
         crop(map, zoom).run { inMap(dx, dy, map.width * scaleX, map.height * scaleY) }
         canvas.clipRect(picture)
-        // Darkened as the map itself is, so the cut-off shows here too.
-        val darkened = hudLookMatrix(look, cut)?.let { matrix ->
+        // Darkened as the map itself is, so the cut-off and the brightness show here too.
+        val darkened = hudLookMatrix(look, cut, bright)?.let { matrix ->
             canvas.saveLayer(picture, Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) })
         }
         sample.draw(canvas, picture, car.first / 100f, car.second / 100f)
@@ -410,7 +420,7 @@ internal class HudPreview(
         canvas.drawText(context.getString(label), 12 * scale, (y + end - text.ascent() - text.descent()) / 2, text)
     }
 
-    @SuppressLint("ClickableViewAccessibility") // The sliders below move the map too; the readout goes by the finger alone.
+    @SuppressLint("ClickableViewAccessibility") // The map and the readout go by the finger alone.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

@@ -118,11 +118,17 @@ internal object GeelyClusterMap {
     private const val KEY_HUD_KEY_MOVES = "hud_key_moves"
     private const val KEY_DIALS = "dials"
     private const val KEY_DIALS_W = "dials_w"
-    private const val KEY_DIALS_Y = "dials_y"
-    private const val KEY_DIALS_H = "dials_h"
+    // Named anew in 1.16.0. Until then the map between the dials had another shape, and its top edge and height
+    // ("dials_y", "dials_h") were moved to free what the usual place frees now: they are left behind, in a backup too.
+    private const val KEY_DIALS_Y = "dials_top"
+    private const val KEY_DIALS_H = "dials_height"
+    private const val KEY_DIALS_ZOOM = "dials_zoom"
+    /** What the last route was to [TurnlessRoute]: what a navigator did, not a choice, so it stays out of a backup. */
+    private const val KEY_TURNLESS = "turnless_route"
     private const val KEY_HUD_LOOK = "hud_look"
     private const val KEY_HUD_CUT = "hud_cut"
     private const val KEY_HUD_ZOOM = "hud_zoom"
+    private const val KEY_HUD_BRIGHT = "hud_bright"
     private const val KEY_HUD_GRID = "hud_grid"
     private const val KEY_HUD_LOOK_X = "hud_look_x"
     private const val KEY_HUD_LOOK_Y = "hud_look_y"
@@ -279,9 +285,20 @@ internal object GeelyClusterMap {
         applyClusterWindow()
     }
 
+    /** The place, the size and the zoom it began with. */
     fun resetDialsWindow(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DIALS_W).remove(KEY_DIALS_Y)
-            .remove(KEY_DIALS_H).apply()
+            .remove(KEY_DIALS_H).remove(KEY_DIALS_ZOOM).apply()
+        applyClusterWindow()
+    }
+
+    /** The zoom of the picture between the dials, percent ([DIALS_ZOOMS]). */
+    fun dialsZoom(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getInt(KEY_DIALS_ZOOM, 100).coerceIn(DIALS_ZOOMS.first(), DIALS_ZOOMS.last())
+
+    /** Applies at once to an open map. */
+    fun saveDialsZoom(context: Context, percent: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_DIALS_ZOOM, percent).apply()
         applyClusterWindow()
     }
 
@@ -292,6 +309,10 @@ internal object GeelyClusterMap {
     data class ClusterStream(val width: Int, val height: Int, val dials: Boolean)
     @Volatile var clusterStream: ClusterStream? = null
     @Volatile var streamMarker: Pair<Int, Int> = 50 to 50
+
+    /** Whether a picture cut to its window is cut around its middle and not around [streamMarker]; main thread. */
+    private var turnless: TurnlessRoute? = null
+    private var carMiddle = false
 
     /**
      * Whether a reconnect brings the saved cluster window a picture of its own shape. With the HUD map on it does
@@ -332,6 +353,16 @@ internal object GeelyClusterMap {
         applyHudRect()
     }
 
+    /** How light a darkened look's lines are, percent ([HUD_BRIGHTS]). */
+    fun hudBright(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getInt(KEY_HUD_BRIGHT, 100).coerceIn(HUD_BRIGHTS.first(), HUD_BRIGHTS.last())
+
+    /** Applies at once to an open HUD map. */
+    fun saveHudBright(context: Context, percent: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_HUD_BRIGHT, percent).apply()
+        applyHudRect()
+    }
+
     /** Whether the HUD window's picture in Settings has a grid that pulls the map to its lines. */
     fun hudGrid(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HUD_GRID, true)
@@ -342,7 +373,7 @@ internal object GeelyClusterMap {
     private fun showHudLook() {
         val app = context ?: return
         val look = hudLook(app)
-        picture?.let { applyHudLook(it, look, hudCut(app)) }
+        picture?.let { applyHudLook(it, look, hudCut(app), hudBright(app)) }
         softEdges?.visibility = if (look == HudLook.FULL) View.GONE else View.VISIBLE
     }
 
@@ -469,16 +500,23 @@ internal object GeelyClusterMap {
 
     /**
      * The full map goes back to the band tested on the windshield, a darkened one into the full map's middle, with the
-     * zoom and the cut-off it began with.
+     * zoom, the brightness and the cut-off it began with; and onto the glass in any case.
      */
     fun resetHudRect(context: Context): HudRect {
         val look = hudLook(context)
         if (look == HudLook.FULL) return saveHudRect(context, HUD_DEFAULT)
-        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_HUD_ZOOM)
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_HUD_ZOOM).remove(KEY_HUD_BRIGHT)
         HUD_LOOK_KEYS.forEach { edit.remove(it) }
         // Only this look has it, and shows it beside the button.
         if (look == HudLook.ROUTE) edit.remove(KEY_HUD_CUT)
         edit.apply()
+        // It stands in the full map's window. If that one is nowhere on the glass, the finger cannot reach this one
+        // either, and nothing else moves the map: the full map goes back too.
+        if (!touchesHudGlass(hudRect(context))) {
+            val full = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            HUD_FULL_KEYS.zip(HUD_DEFAULT.run { listOf(x, y, width, height) }).forEach { (key, value) -> full.putInt(key, value) }
+            full.apply()
+        }
         return hudRect(context)
     }
 
@@ -600,14 +638,28 @@ internal object GeelyClusterMap {
     private val hudTick = object : Runnable {
         override fun run() {
             val app = context ?: return
+            val turn = CarPlayGlance.hudSnapshot().maneuverType != null
+            val guided = CarPlayGlance.routeGuided()
+            // A picture cut to its window follows the car, with any way of opening the map.
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val route = turnless ?: TurnlessRoute(prefs.getBoolean(KEY_TURNLESS, false)).also { turnless = it }
+            val last = route.last
+            val middle = route.step(guided, turn, SystemClock.elapsedRealtime())
+            // Kept for the next start of DiPlay: the first route of a drive is the one the driver watches.
+            if (route.last != last) prefs.edit().putBoolean(KEY_TURNLESS, route.last).apply()
+            if (middle != carMiddle) {
+                carMiddle = middle
+                experimentDetail(if (middle) "a route without turns: the picture is cut around its middle"
+                    else "the picture is cut around the car's place in the stream again")
+                root?.takeUnless(::displayGone)?.let { picture?.requestLayout() }
+            }
             // A map the key took to the cluster still ends with its route.
             if ((activeHud || movedToCluster) && (hudAuto || hudAlways) && mapEnabled) {
                 // Edge-triggered, so SRC stays an override: the route starting opens the map, the route
                 // ending closes it, and nothing in between fights a press of the key.
                 // A route without turns counts too: Yandex Navigator sends none, and its map still belongs on the HUD.
                 // "Always" treats the whole session as one route: it opens once, and SRC closes it until the next one.
-                val routeActive = hudRouteActive(connected, hudAlways,
-                    CarPlayGlance.hudSnapshot().maneuverType != null, CarPlayGlance.routeGuided())
+                val routeActive = hudRouteActive(connected, hudAlways, turn, guided)
                 val now = SystemClock.elapsedRealtime()
                 when (hudStep(routeActive, hudRouteSeen, now >= hudRetryAt)) {
                     HudStep.OPEN -> {
@@ -1084,7 +1136,8 @@ internal object GeelyClusterMap {
                     testPattern?.moveTo(next.x, next.y)
                     // Also when only the shape changed and no layout pass would come.
                     picture?.requestLayout()
-                    experimentDetail("window ${next.width}x${next.height} at ${next.x},${next.y} applied while open")
+                    experimentDetail("window ${next.width}x${next.height} at ${next.x},${next.y}" +
+                        (if (frame.dials != null) ", zoom ${dialsZoom(app)} %" else "") + " applied while open")
                 }
                 .onFailure { Log.w(TAG, "cluster map window could not follow the new place", it) }
         }
@@ -1095,7 +1148,8 @@ internal object GeelyClusterMap {
      * the other mode (the HUD switched on or off during the session) is fitted whole, its shape kept, until the
      * next connection asks for the right one. Between the dials every stream fills the window, cut around the car:
      * the HUD's wide one that the key brought there would be a thin strip if fitted. So does a darkened HUD map,
-     * whose window has a shape of its own. Main thread.
+     * whose window has a shape of its own. What is cut off is cut around the car: the place the stream asked for, or the
+     * picture's middle ([TurnlessRoute]). Main thread.
      */
     private fun fitTexture(view: TextureView, width: Int, height: Int) {
         val aspect = (MapMirrors.streamAspect * 1000).toInt()
@@ -1107,8 +1161,9 @@ internal object GeelyClusterMap {
             return
         }
         if (fit == PictureFit.FILL) {
-            val zoom = if (activeHud) context?.let { hudZoom(it) } ?: 100 else 100
-            val crop = fillCrop(width, height, aspect, 1000, streamMarker.first, streamMarker.second, zoom)
+            val zoom = context?.let { if (activeHud) hudZoom(it) else dialsZoom(it) } ?: 100
+            val (carX, carY) = if (carMiddle) 50 to 50 else streamMarker
+            val crop = fillCrop(width, height, aspect, 1000, carX, carY, zoom)
             view.setTransform(Matrix().apply {
                 setScale(crop.scaleX, crop.scaleY)
                 postTranslate(crop.dx, crop.dy)
@@ -1386,8 +1441,8 @@ internal object GeelyClusterMap {
     }
 
     /**
-     * To every app, as the MConfig+ author's mod does: besides MConfig+, apps such as mSpeed follow
-     * SHOWN and END to clear the cluster area under the map.
+     * To every app, as the MConfig+ author's mod does. MConfig+ follows them; mSpeed 0.15 has no receiver for them
+     * and goes on drawing under the map.
      */
     private fun send(action: String) {
         val sent = runCatching { context?.sendBroadcast(Intent(action)) }.isSuccess

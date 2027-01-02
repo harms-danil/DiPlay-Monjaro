@@ -12,7 +12,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
+import com.shilapi.xcertplay.glance.CarPlayGlance
 import com.shilapi.xcertplay.host.R
+import com.shilapi.xcertplay.iap2.message.Iap2Messages
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -61,6 +63,8 @@ class GeelyHudMapKeyTest {
         set("leftForStockKeyAt", 0L)
         set("ownSwitchOff", false)
         set("hudRouteSeen", false)
+        set("turnless", null)
+        set("carMiddle", false)
         idle()
     }
 
@@ -184,7 +188,7 @@ class GeelyHudMapKeyTest {
         val picture = get<TextureView?>("picture")!!
         assertEquals("$step: see-through", look != HudLook.FULL, !picture.isOpaque)
         val filter = ReflectionHelpers.getField<Paint?>(picture, "mLayerPaint")?.colorFilter
-        assertArrayEquals("$step: darkened", hudLookMatrix(look, GeelyClusterMap.hudCut(app)),
+        assertArrayEquals("$step: darkened", hudLookMatrix(look, GeelyClusterMap.hudCut(app), GeelyClusterMap.hudBright(app)),
             filter?.let { ReflectionHelpers.getField<ColorMatrix>(it, "mMatrix").array }, 0.001f)
         val edges = get<View?>("softEdges")
         assertEquals("$step: only the HUD has soft edges", get<Boolean>("activeHud"), edges != null)
@@ -207,7 +211,7 @@ class GeelyHudMapKeyTest {
             GeelyClusterMap.streamMarker = 36 to 45
             fun cut(width: Int, height: Int, zoom: Int = 100) = fillCrop(width, height, 2000, 1000, 36, 45, zoom)
             fun onGlass(zoom: Int = 100) = GeelyClusterMap.hudRect(app).let { cut(it.width, it.height, zoom) }
-            fun between() = GeelyClusterMap.dialsWindow(app).layout.let { cut(it.width, it.height) }
+            fun between(zoom: Int = 100) = GeelyClusterMap.dialsWindow(app).layout.let { cut(it.width, it.height, zoom) }
             GeelyClusterMap.saveHudLook(app, HudLook.DIM)
             idle()
             press()
@@ -225,10 +229,17 @@ class GeelyHudMapKeyTest {
             GeelyClusterMap.saveHudCut(app, 85)
             idle()
             assertPicture("cut 85", HudLook.ROUTE, onGlass(250))
+            GeelyClusterMap.saveHudBright(app, 180)
+            idle()
+            assertPicture("brightness 180", HudLook.ROUTE, onGlass(250))
             GeelyClusterMap.saveDialsOn(app, true)
             idle()
             press()
             assertPicture("between the dials", HudLook.FULL, between(), DialsWindow.DEFAULT)
+            // The zoom between the dials is its own: the HUD's 250 % stays on the HUD.
+            GeelyClusterMap.saveDialsZoom(app, 80)
+            idle()
+            assertPicture("smaller between the dials", HudLook.FULL, between(80), DialsWindow.DEFAULT)
             // The HUD's stream is fitted whole over the cluster: 1440 of its 1920 pixels, in the middle.
             GeelyClusterMap.saveDialsOn(app, false)
             idle()
@@ -239,7 +250,7 @@ class GeelyHudMapKeyTest {
             GeelyClusterMap.saveDialsWindow(app, wider)
             idle()
             assertEquals(wider.layout.width, width())
-            assertPicture("a wider gap", HudLook.FULL, between(), wider)
+            assertPicture("a wider gap", HudLook.FULL, between(80), wider)
             GeelyClusterMap.resetDialsWindow(app)
             idle()
             assertEquals(DialsWindow.DEFAULT.layout.width, width())
@@ -249,11 +260,72 @@ class GeelyHudMapKeyTest {
             val same = DialsWindow.DEFAULT.layout
             relayout(same.x, same.y, same.width, same.height)
             idle()
-            assertPicture("the same window over the cluster", HudLook.FULL, PictureCrop(1f, 424f / 568, 0f, 72f))
+            assertPicture("the same window over the cluster", HudLook.FULL, PictureCrop(1f, 424f / 464, 0f, 20f))
             GeelyClusterMap.saveDialsOn(app, true)
             idle()
             assertPicture("and between the dials", HudLook.FULL, between(), DialsWindow.DEFAULT)
         } finally {
+            MapMirrors.streamAspect = aspect
+            GeelyClusterMap.hudStreamWindow = null
+            GeelyClusterMap.streamMarker = 50 to 50
+        }
+    }
+
+    // 2027-01-02: between the dials Yandex Navigator's car stood right of the middle while it guided a route.
+    @Test fun whileARouteWithoutTurnsIsGuidedThePictureIsCutAroundItsMiddle() {
+        val aspect = MapMirrors.streamAspect
+        fun tick(after: Long = 0) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(after))
+            get<Runnable>("hudTick").run()
+            idle()
+        }
+        try {
+            MapMirrors.streamAspect = 2.0
+            GeelyClusterMap.hudStreamWindow = 192 to 96
+            GeelyClusterMap.streamMarker = 36 to 50
+            GeelyClusterMap.saveDialsOn(app, true)
+            press()
+            press()
+            val window = DialsWindow.DEFAULT.layout
+            fun around(x: Int) = fillCrop(window.width, window.height, 2000, 1000, x, 50)
+            val saved = app.getSharedPreferences("geely_cluster_map", 0)
+            fun route(on: Boolean) = CarPlayGlance.onFrame(Iap2Messages.buildRaw(0x5201) {
+                u8(1, if (on) 1 else 0)
+                if (on) string(0x13, "Навигатор")
+            })
+            tick()
+            assertPicture("no route: around the place asked for", HudLook.FULL, around(36), DialsWindow.DEFAULT)
+            CarPlayGlance.setConnected(true)
+            route(true)
+            tick()
+            assertPicture("the first route has just begun: its turns may still come", HudLook.FULL, around(36), DialsWindow.DEFAULT)
+            tick(TurnlessRoute.WAIT_MILLIS)
+            assertPicture("Yandex Navigator guides: around the middle", HudLook.FULL, around(50), DialsWindow.DEFAULT)
+            assertTrue("kept for the next start of DiPlay", saved.getBoolean("turnless_route", false))
+            route(false)
+            tick()
+            assertPicture("its route ended", HudLook.FULL, around(36), DialsWindow.DEFAULT)
+            // The next route begins as the last one was, also after DiPlay was started anew: nothing moves aside later.
+            set("turnless", null)
+            route(true)
+            tick()
+            assertPicture("the next route, at once", HudLook.FULL, around(50), DialsWindow.DEFAULT)
+            route(false)
+            tick()
+            // Apple Maps sends the turns of its route a moment after it, and keeps the car where the stream asked for it.
+            CarPlayGlance.onFrame(Iap2Messages.buildRaw(0x5201) { u8(1, 1) })
+            tick()
+            CarPlayGlance.onFrame(Iap2Messages.buildRaw(0x5202) { u16(1, 1); u8(3, 1) })
+            CarPlayGlance.onFrame(Iap2Messages.buildRaw(0x5201) { u8(1, 1); u32(0x0a, 350); u16List(0x0d, listOf(1)) })
+            tick(1_000)
+            assertPicture("a route with turns", HudLook.FULL, around(36), DialsWindow.DEFAULT)
+            tick(TurnlessRoute.WAIT_MILLIS)
+            assertPicture("and it stays so", HudLook.FULL, around(36), DialsWindow.DEFAULT)
+            assertFalse(saved.getBoolean("turnless_route", true))
+        } finally {
+            CarPlayGlance.setConnected(false)
+            tick()
+            set("turnless", null)
             MapMirrors.streamAspect = aspect
             GeelyClusterMap.hudStreamWindow = null
             GeelyClusterMap.streamMarker = 50 to 50

@@ -4,12 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.view.View
 import android.widget.FrameLayout
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -18,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.hypot
 
 /** The cluster map between a dashboard's round dials (2026-12-31 request). */
 @RunWith(RobolectricTestRunner::class)
@@ -32,18 +37,27 @@ class GeelyDialsTest {
     }
     @After fun tearDown() = clear()
 
-    @Test fun theMapFillsTheGapBetweenTheDialsAndStaysOffTheWarningLights() {
+    @Test fun theMapTakesThePlaceMSpeedGivesANavigator() {
         val dials = DialsWindow.DEFAULT
         val window = dials.layout
         val (left, right, middle) = dials.centres
-        // The dials measured on the photo: 432,360 and 1488,360.
-        assertEquals(432f, window.x + left, 0f)
-        assertEquals(1488f, window.x + right, 0f)
+        // mSpeed 0.15: dials of radius 284.5 at 437,360 and 1483,360, and a navigator between them from y 133 to 596.
+        assertEquals(437f, window.x + left, 0f)
+        assertEquals(1483f, window.x + right, 0f)
         assertEquals(360f, window.y + middle, 0f)
-        // The clock's row above, and at the sides the parking brake's and the lane assist's lights down to y 107.
-        assertTrue(window.y >= 92 && window.y + DialsWindow.SHOULDER > 107)
-        // No free strip beside a dial: where its edge leaves the window, the window reaches past it.
-        assertTrue(window.x <= 432 + kotlin.math.sqrt(DialsWindow.RADIUS * DialsWindow.RADIUS - middle * middle))
+        assertEquals(133f, window.y + DialsWindow.TOP, 0f)
+        assertEquals(596, window.y + window.height)
+        // Across, the map ends at the dials' edges: 477 pixels apart on their centre line, further above and below it.
+        val (from, to) = dials.span(middle)
+        assertEquals(721.5f, window.x + from, 0.01f)
+        assertEquals(1198.5f, window.x + to, 0.01f)
+        // No free strip beside a dial: at the map's top and bottom the window still reaches past the dials' edges.
+        for (y in listOf(DialsWindow.TOP, window.height.toFloat())) {
+            val (start, end) = dials.span(y)
+            assertTrue("at $y", start > 0 && end < window.width && start < from && end > to)
+        }
+        // Past a dial's top the map goes on to the window's own edge.
+        assertEquals(0f to 1000f, DialsWindow(632, 0, 720).span(10f))
         assertEquals(0, window.width % 8)
         assertEquals(0, window.height % 8)
     }
@@ -66,11 +80,12 @@ class GeelyDialsTest {
             assertTrue("the dial at $x stays", between.getPixel(x, 300) != SampleMap.GROUND)
         }
         for (picture in listOf(whole, between)) assertEquals("the map is in the gap", SampleMap.GROUND, picture.getPixel(900, 300))
-        for (x in listOf(432 - 283, 1488 + 283)) assertEquals("the dial's rim at $x", Color.rgb(176, 208, 240), between.getPixel(x, 360))
+        for (x in listOf(437 - 280, 1483 + 280)) assertEquals("the dial's rim at $x", Color.rgb(176, 208, 240), between.getPixel(x, 360))
         // The car draws its rpm and speed over a map that takes the whole cluster.
         for (x in listOf(300 - 190, 1920 - 300 - 190)) assertEquals("the reading at $x", Color.rgb(96, 196, 255), whole.getPixel(x, 660))
-        assertTrue("above the gap is the dashboard's", between.getPixel(960, 60) != SampleMap.GROUND)
-        assertTrue("and so are the corners of the map's window", between.getPixel(700, 104) != SampleMap.GROUND)
+        // The map ends where the dashboard shows its own: a song above, the mileage below.
+        for (y in listOf(140, 588)) assertEquals("the map at $y", SampleMap.GROUND, between.getPixel(900, y))
+        for (y in listOf(60, 118, 610, 632)) assertTrue("the dashboard's own at $y", between.getPixel(900, y) != SampleMap.GROUND)
         System.getenv("DIPLAY_SCREENSHOT_DIR")?.let { folder ->
             for ((name, picture) in listOf("whole" to whole, "between" to between)) {
                 val file = java.io.File(java.io.File(folder).apply { mkdirs() }, "cluster-$name.png")
@@ -96,33 +111,17 @@ class GeelyDialsTest {
         assertEquals(Color.RED, whole.getPixel(2, middle))
         frame.dials = dials
         val cut = picture()
-        val edge = DialsWindow.FLARE
-        assertEquals("the left dial shows", 0, Color.alpha(cut.getPixel(edge - 4, middle)))
-        assertEquals("the map touches it", Color.RED, cut.getPixel(edge + 4, middle))
-        assertEquals("the right dial shows", 0, Color.alpha(cut.getPixel(edge + dials.width + 4, middle)))
-        assertEquals(Color.RED, cut.getPixel(edge + dials.width - 4, middle))
-        assertEquals("the map widens along the dials", Color.RED, cut.getPixel(edge - 60, 44))
-        // The lights on the photo: the brake at x 535..578, the lane assist at x 1203..1290, both down to y 107.
         val window = dials.layout
-        assertEquals("the brake's light shows", 0, Color.alpha(cut.getPixel(578 - window.x, 107 - window.y)))
-        assertEquals("the lane assist's light shows", 0, Color.alpha(cut.getPixel(1203 - window.x, 107 - window.y)))
-        // mSpeed's own lines, traced on the photo: x from the cluster's middle to y. The map runs along them with no
-        // strip of the dashboard between (the owner saw one on 2026-12-31) and leaves the line itself visible.
         fun mapAt(x: Int, y: Int) = Color.alpha(cut.getPixel(x - window.x, y - window.y)) == 255
-        val upper = mapOf(0 to 97, 100 to 97, 175 to 97, 190 to 99, 205 to 103, 220 to 110, 235 to 117, 250 to 123, 265 to 126, 280 to 127)
-        val lower = mapOf(0 to 654, 100 to 654, 200 to 654, 280 to 654, 342 to 660, 354 to 655, 366 to 650, 378 to 646, 390 to 641)
-        for (side in listOf(-1, 1)) {
-            for ((off, y) in upper) {
-                val x = 960 + side * off
-                assertFalse("the upper line at $x shows", mapAt(x, y))
-                assertTrue("no strip under the upper line at $x", mapAt(x, y + 6))
-            }
-            for ((off, y) in lower) {
-                val x = 960 + side * off
-                assertFalse("the lower line at $x shows", mapAt(x, y))
-                assertTrue("no strip over the lower line at $x", mapAt(x, y - 7))
-            }
+        // mSpeed's own place for a navigator, from its code: the rows 133 to 595 outside both dials. The map is all of
+        // it and nothing else: no strip of the dashboard is left beside a dial (the owner saw one on 2026-12-31).
+        for (y in listOf(133, 134, 200, 360, 500, 594, 595)) for (x in window.x until window.x + window.width) {
+            val outside = minOf(hypot(x + 0.5f - 437, y + 0.5f - 360), hypot(x + 0.5f - 1483, y + 0.5f - 360)) - 284.5f
+            if (outside > 1.5f) assertTrue("the map at $x,$y", mapAt(x, y))
+            if (outside < -1.5f) assertFalse("the dial at $x,$y shows", mapAt(x, y))
         }
+        // The row above it is mSpeed's: the song's line ends there.
+        for (x in window.x until window.x + window.width) assertFalse("above the map at $x", mapAt(x, 132))
     }
 
     @Test fun theChoiceMovesTheClusterWindowAndComesBackToTheWholeCluster() {
@@ -162,7 +161,7 @@ class GeelyDialsTest {
         steps.forEach { GeelyClusterMap.saveDialsWindow(context, GeelyClusterMap.dialsWindow(context).withHeight(it)) }
         assertEquals(start, GeelyClusterMap.dialsWindow(context))
         // The top edge leaves the bottom one, and the mileage under it, where they were.
-        ((start.y..520 step 8) + (520 downTo start.y step 8)).forEach { top ->
+        ((start.y..516 step 8) + (516 downTo start.y step 8)).forEach { top ->
             GeelyClusterMap.saveDialsWindow(context, GeelyClusterMap.dialsWindow(context).withTop(top))
             assertEquals(start.y + start.height, GeelyClusterMap.dialsWindow(context).let { it.y + it.height })
         }
@@ -175,11 +174,17 @@ class GeelyDialsTest {
         assertEquals(setOf("dials_w"), prefs.all.keys)
         GeelyClusterMap.resetDialsWindow(context)
         GeelyClusterMap.saveDialsWindow(context, DialsWindow.DEFAULT.withHeight(400))
-        assertEquals(setOf("dials_h"), prefs.all.keys)
+        assertEquals(setOf("dials_height"), prefs.all.keys)
         GeelyClusterMap.resetDialsWindow(context)
         assertEquals(emptySet<String>(), prefs.all.keys)
         GeelyClusterMap.saveHudLook(context, HudLook.ROUTE)
         assertEquals(setOf("hud_look"), prefs.all.keys)
+    }
+
+    // 1.15.0's map had another shape: the top edge and the height saved for it ("dials_y", "dials_h") are not read any more.
+    @Test fun aTopEdgeAndAHeightFromBefore116AreLeftBehind() {
+        context.getSharedPreferences("geely_cluster_map", 0).edit().putInt("dials_w", 520).putInt("dials_y", 96).putInt("dials_h", 568).commit()
+        assertEquals("the gap's width stays: the dials have not moved", DialsWindow(520, 132, 464), GeelyClusterMap.dialsWindow(context))
     }
 
     @Test fun theStreamsShapeDecidesHowItFitsTheWindow() {
@@ -224,6 +229,93 @@ class GeelyDialsTest {
         // Its own shape is left alone; a zoom keeps the car in the middle.
         assertEquals(PictureCrop(1f, 1f, 0f, 0f), fillCrop(848, 560, 848, 560, 50, 50))
         assertEquals(PictureCrop(2f, 2f, -424f, -280f), fillCrop(848, 560, 848, 560, 50, 50, 200))
+    }
+
+    @Test fun aRouteBeginsAsTheLastOneWasAndThenGoesByWhatItShows() {
+        val wait = TurnlessRoute.WAIT_MILLIS
+        // Yandex Navigator: a route and no turns. Only the first one waits; the picture goes to its middle once.
+        TurnlessRoute().run {
+            assertFalse(step(guided = false, turn = false, now = 0))
+            assertFalse("not at once", step(guided = true, turn = false, now = 1_000))
+            assertFalse(step(guided = true, turn = false, now = 1_000 + wait - 1))
+            assertTrue(step(guided = true, turn = false, now = 1_000 + wait))
+            assertTrue(last)
+            assertFalse("no route: the place asked for", step(guided = false, turn = false, now = 2_000 + wait))
+            assertTrue("the next route begins as the last one was", step(guided = true, turn = false, now = 3_000 + wait))
+        }
+        // Apple Maps: the turns come a moment after the route, and the list is empty again while the route is built anew.
+        TurnlessRoute().run {
+            assertFalse(step(guided = true, turn = false, now = 0))
+            assertFalse(step(guided = true, turn = true, now = 3_000))
+            assertFalse("a reroute with an empty list", step(guided = true, turn = false, now = 3_000 + 10 * wait))
+            assertFalse(step(guided = false, turn = false, now = 4_000 + 10 * wait))
+            assertFalse("the next route", step(guided = true, turn = false, now = 5_000 + 10 * wait))
+            assertFalse(last)
+        }
+        // Another navigator than the last time: its first turn corrects the answer at once, and a late one as well.
+        TurnlessRoute(last = true).run {
+            assertTrue(step(guided = true, turn = false, now = 0))
+            assertFalse(step(guided = true, turn = true, now = 2_000))
+            assertFalse(last)
+        }
+        TurnlessRoute().run {
+            assertFalse(step(guided = true, turn = false, now = 0))
+            assertTrue("a slow route: no turn yet", step(guided = true, turn = false, now = wait))
+            assertFalse("the late turn", step(guided = true, turn = true, now = wait + 1_000))
+            assertFalse("for good", step(guided = true, turn = false, now = 3 * wait))
+        }
+        // A turn kept on the HUD after its route has gone is no route.
+        assertFalse(TurnlessRoute(last = true).step(guided = false, turn = true, now = 10 * wait))
+    }
+
+    // 2027-01-02: the head unit's own canvas showed the whole cluster's map as rows of dots. It only gets a finished picture.
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun thePictureReachesTheScreenAsOneFinishedBitmap() {
+        class Screen(target: Bitmap) : Canvas(target) {
+            val pictures = mutableListOf<Bitmap>()
+            var strokes = 0
+            override fun drawBitmap(bitmap: Bitmap, left: Float, top: Float, paint: Paint?) {
+                pictures += bitmap
+                super.drawBitmap(bitmap, left, top, paint)
+            }
+            override fun saveLayer(bounds: RectF?, paint: Paint?): Int = super.saveLayer(bounds, paint).also { strokes++ }
+            override fun clipPath(path: Path): Boolean = super.clipPath(path).also { strokes++ }
+            override fun drawColor(color: Int) = super.drawColor(color).also { strokes++ }
+            override fun drawPath(path: Path, paint: Paint) = super.drawPath(path, paint).also { strokes++ }
+            override fun drawRect(rect: RectF, paint: Paint) = super.drawRect(rect, paint).also { strokes++ }
+            override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) =
+                super.drawRect(left, top, right, bottom, paint).also { strokes++ }
+            override fun drawLine(startX: Float, startY: Float, stopX: Float, stopY: Float, paint: Paint) =
+                super.drawLine(startX, startY, stopX, stopY, paint).also { strokes++ }
+            override fun drawCircle(cx: Float, cy: Float, radius: Float, paint: Paint) =
+                super.drawCircle(cx, cy, radius, paint).also { strokes++ }
+        }
+        for (between in listOf(false, true)) {
+            val dials = DialsWindow.DEFAULT
+            val picture = ClusterPicture(if (between) dials.layout else GeelyClusterMap.savedLayout(context), dials, between, width = 480)
+            picture.setBounds(20, 10, 500, 190)
+            val screen = Screen(Bitmap.createBitmap(520, 200, Bitmap.Config.ARGB_8888))
+            picture.draw(screen)
+            picture.draw(screen)
+            assertEquals("between=$between: nothing else is drawn on the screen", 0, screen.strokes)
+            assertEquals(2, screen.pictures.size)
+            assertSame("drawn once for its size", screen.pictures[0], screen.pictures[1])
+            assertEquals(480 to 180, screen.pictures[0].run { width to height })
+        }
+    }
+
+    @Test fun theZoomBetweenTheDialsIsKeptInItsSteps() {
+        assertEquals(100, GeelyClusterMap.dialsZoom(context))
+        GeelyClusterMap.saveDialsZoom(context, 80)
+        assertEquals(80, GeelyClusterMap.dialsZoom(context))
+        context.getSharedPreferences("geely_cluster_map", 0).edit().putInt("dials_zoom", 900).commit()
+        assertEquals("a wrong saved one", DIALS_ZOOMS.last(), GeelyClusterMap.dialsZoom(context))
+        // A smaller picture stands in the middle of its place, with the same free strip at both ends.
+        val crop = fillCrop(848, 464, 1520, 600, 50, 50, 80)
+        assertEquals(0.8f, crop.scaleY, 0f)
+        assertEquals(464 * 0.1f, crop.dy, 0.01f)
+        assertEquals("the car stays in the middle", 424f, 848 * crop.scaleX * 0.5f + crop.dx, 0.5f)
+        GeelyClusterMap.resetDialsWindow(context)
+        assertEquals("the reset takes it back too", 100, GeelyClusterMap.dialsZoom(context))
     }
 
     @Test fun aSmallerZoomBringsInTheSidesOfAWidePicture() {

@@ -36,11 +36,11 @@ class GeelyHudPreviewTest {
         assertEquals(HudRect(0, 762, 296, 120), dragHud(start, HudGrip.RESIZE, 103f, 22f))
         assertEquals("up to the edges of the glass", HudRect(0, 762, 728, 144), dragHud(start, HudGrip.RESIZE, 5000f, 5000f))
         assertEquals(HudRect(0, 762, 48, 48), dragHud(start, HudGrip.RESIZE, -5000f, -5000f))
-        // Made smaller with the sliders, it does not jump up in size under the finger.
+        // Made smaller by a command, it does not jump up in size under the finger.
         assertEquals(HudRect(0, 762, 16, 24), dragHud(HudRect(0, 762, 16, 24), HudGrip.RESIZE, -5f, 0f))
     }
 
-    // From the full map's window or the sliders, which reach all of display 2.
+    // From the full map's window or a command, which reach all of display 2.
     @Test fun aMapOffTheGlassComesBackWithTheFirstTouch() {
         val off = HudRect(700, 840, 192, 96)
         assertFalse(onHudGlass(off))
@@ -297,7 +297,7 @@ class GeelyHudPreviewTest {
         return if (u in 0f..1f && v in 0f..1f && at.toRectF().contains(x, y)) Color.rgb((60 + 190 * u).toInt(), (60 + 190 * v).toInt(), 60) else null
     }
 
-    // The picture of the glass is a second or two old: meanwhile the sliders and the dot would stretch it, and the zoom do nothing.
+    // The picture of the glass is a second or two old: meanwhile the dot would stretch it, and the zoom do nothing.
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun aDarkenedMapFollowsTheZoomAndTheSizeBeforeTheNextPicture() {
         val at = HudRect(240, 762, 112, 96)
         for (was in listOf(100, 60, 200)) {
@@ -338,7 +338,7 @@ class GeelyHudPreviewTest {
         touch(MotionEvent.ACTION_UP, x + dx, y + dy)
     }
 
-    // The sliders reach past the edge: what is left of the map on the glass is still the iPhone's, not a made-up one.
+    // A command reaches past the edge: what is left of the map on the glass is still the iPhone's, not a made-up one.
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun aMapPartlyOffTheGlassIsStillTheRealOne() {
         for ((at, map) in listOf(HudRect(540, 762, 192, 96) to HudRect(540, 762, 192, 96), HudRect(640, 700, 192, 96) to HudRect(640, 700, 192, 96),
             HudRect(640, 860, 192, 96) to HudRect(300, 762, 192, 96), HudRect(300, 680, 192, 96) to HudRect(320, 762, 192, 96))) {

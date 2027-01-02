@@ -934,7 +934,7 @@ class AdaptiveSettingsUiTest {
         val glass = HudShot(Bitmap.createBitmap(728, 186, Bitmap.Config.ARGB_8888), HudShot.Scene(null, HudLook.FULL, 100, 50, null, null))
         for (look in HudLook.entries) {
             GeelyClusterMap.saveHudLook(context, look)
-            // Where the words begin and where the first slider is, by the words.
+            // Where the words begin and where they end, with the first slider of a darkened look under them; by the words.
             val at = mutableMapOf<String, Pair<Int, Int>>()
             for (refuses in listOf(true, false)) {
                 var show: (HudShot?) -> Unit = {}
@@ -950,7 +950,7 @@ class AdaptiveSettingsUiTest {
                         .single { it.text.startsWith(screen.getString(R.string.settings_hud_window_drag)) }
                     fun top(view: View) = generateSequence(view) { it.parent as? View }.takeWhile { it !== root }.sumOf { it.top }
                     at[words.text.toString()] = top(words) + words.totalPaddingTop to
-                        top(descendants(root).filterIsInstance<SeekBar>().first())
+                        (descendants(root).filterIsInstance<SeekBar>().firstOrNull()?.let(::top) ?: top(words) + words.height)
                 }
                 layout()
                 shadowOf(Looper.getMainLooper()).idle()
@@ -1040,6 +1040,15 @@ class AdaptiveSettingsUiTest {
             root.layout(0, 0, root.measuredWidth, root.measuredHeight)
             assertEquals(screen.getString(title), scrolled, page().scrollY)
             assertTrue(looksInOneRow || scrolled == 40)
+        }
+        // "Route only" has the most sliders. In the car they stand in one row, and nothing is left to scroll to.
+        saveHudWindow(root, "hud-window-route")
+        val sliders = descendants(root).filterIsInstance<SeekBar>().toList()
+        assertEquals(3, sliders.size)
+        if (doneToo) {
+            fun top(view: View) = generateSequence(view) { it.parent as? View }.takeWhile { it !== root }.sumOf { it.top }
+            assertEquals("one row", 1, sliders.map(::top).distinct().size)
+            assertTrue("all of it in sight", page().run { getChildAt(0).height <= height })
         }
     }
 
@@ -1179,7 +1188,7 @@ class AdaptiveSettingsUiTest {
             fun windowRow() = texts(screen).map { it.text.toString() }.single { it.startsWith("$window · ") }
             fun look(look: Int) = screen.getString(look)
             page(SettingsCategory.NAVIGATION).let {
-                assertFalse("only in the window", it.has(R.string.settings_hud_look_zoom) || it.has(R.string.settings_hud_window_x))
+                assertFalse("only in the window", it.has(R.string.settings_hud_look_zoom) || it.has(R.string.settings_hud_look_bright))
                 assertFalse(it.has(R.string.settings_cluster_place_width))
             }
             assertEquals("$window · ${look(R.string.settings_hud_look_full)}, 192×96", windowRow())
@@ -1196,13 +1205,18 @@ class AdaptiveSettingsUiTest {
             fun inEditor() = descendants(editor.window!!.decorView)
             fun editorTexts() = inEditor().filterIsInstance<TextView>().map { it.text.toString() }.toList()
             fun preview() = inEditor().filterIsInstance<HudPreview>().single()
-            fun shown(value: Int) = editorTexts().count { it == screen.getString(R.string.settings_hud_window_pixels, value) }
+            fun placed(at: HudRect) = editorTexts().count {
+                it == screen.getString(R.string.settings_hud_window_place, at.x, at.y, at.width, at.height)
+            }
             fun press(title: Int) {
                 inEditor().filterIsInstance<TextView>().single { it.text.toString() == screen.getString(title) }.performClick()
                 shadowOf(Looper.getMainLooper()).idle()
             }
-            assertFalse(editorTexts().has(R.string.settings_hud_look_cut) || editorTexts().has(R.string.settings_hud_look_zoom))
+            assertFalse(listOf(R.string.settings_hud_look_cut, R.string.settings_hud_look_zoom, R.string.settings_hud_look_bright)
+                .any { editorTexts().has(it) })
             assertEquals(GeelyClusterMap.HUD_DEFAULT, preview().map)
+            assertEquals("under the glass, in words", 1, placed(GeelyClusterMap.HUD_DEFAULT))
+            assertTrue("the finger moves and sizes the map: it has no sliders", inEditor().filterIsInstance<SeekBar>().none())
             fun hint() = editorTexts().single { it.startsWith(screen.getString(R.string.settings_hud_window_drag)) }
             fun told(vararg parts: Int) = assertEquals(parts.joinToString(" ", transform = screen::getString),
                 hint().removePrefix(screen.getString(R.string.settings_hud_window_drag)).trim())
@@ -1227,7 +1241,7 @@ class AdaptiveSettingsUiTest {
             told(R.string.settings_hud_window_light, R.string.settings_hud_window_shot, R.string.settings_hud_window_nothing_there)
             assertEquals(HudRect(352, 780, 260, 78), preview().infoRect)
             assertFalse("only the route has a cut-off", editorTexts().has(R.string.settings_hud_look_cut))
-            assertTrue(editorTexts().has(R.string.settings_hud_look_zoom))
+            assertTrue(editorTexts().has(R.string.settings_hud_look_zoom) && editorTexts().has(R.string.settings_hud_look_bright))
             press(R.string.settings_hud_look_route)
             assertTrue(editorTexts().has(R.string.settings_hud_look_cut))
             fun on() = inEditor().filterIsInstance<TextView>().filter { it.isSelected }.map { it.text.toString() }.toSet()
@@ -1241,22 +1255,22 @@ class AdaptiveSettingsUiTest {
             press(R.string.settings_hud_window_grid)
             assertTrue(preview().grid && GeelyClusterMap.hudGrid(context))
             assertTrue(grid().isFocused)
-            // The finger saves the window, and the sliders and the picture show the same.
+            // The finger saves the window, and the picture and the line under it show the same.
             preview().onDrag(HudRect(304, 780, 208, 120))
             assertEquals(HudRect(304, 780, 208, 120), GeelyClusterMap.hudRect(context))
-            for (value in listOf(304, 780, 208, 120)) assertEquals("$value", 1, shown(value))
+            assertEquals(1, placed(HudRect(304, 780, 208, 120)))
             assertEquals("the full map keeps its own window", GeelyClusterMap.HUD_DEFAULT, GeelyClusterMap.hudFullRect(context))
             preview().onDrag(HudRect(1900, 780, 208, 120))
             assertEquals("the picture shows what was saved", GeelyClusterMap.hudRect(context), preview().map)
-            assertEquals(1, shown(1712))
+            assertEquals(1, placed(HudRect(1712, 780, 208, 120)))
             preview().onDrag(HudRect(262, 780, 208, 120))
-            assertEquals("a place between two steps is shown as it is", 1, shown(262))
+            assertEquals("a place between two steps is shown as it is", 1, placed(HudRect(262, 780, 208, 120)))
             repeat(2) { press(R.string.settings_hud_window_grid) }
-            assertEquals("and stays so when the content is built again", 1, shown(262))
+            assertEquals("and stays so when the content is built again", 1, placed(HudRect(262, 780, 208, 120)))
             GeelyClusterMap.saveHudZoom(context, 150)
             press(R.string.settings_hud_window_reset)
             assertEquals(narrowHudRect(GeelyClusterMap.HUD_DEFAULT), preview().map)
-            assertEquals(1, shown(762))
+            assertEquals(1, placed(narrowHudRect(GeelyClusterMap.HUD_DEFAULT)))
             assertEquals(100, preview().zoom)
             assertEquals(GeelyHudInfo.DEFAULT, preview().infoRect)
             assertEquals(GeelyHudInfo.DEFAULT, GeelyHudInfo.rect(context))
@@ -1284,8 +1298,8 @@ class AdaptiveSettingsUiTest {
             // The search knows what is inside the window and leads to its row, not to the sliders of the map between the dials.
             GeelyClusterMap.saveDialsOn(context, true)
             val index = ReflectionHelpers.callInstanceMethod<List<Any>>(screen, "buildSettingsSearchIndex")
-            for (inside in listOf(R.string.settings_hud_look, R.string.settings_hud_look_cut, R.string.settings_hud_window_x,
-                R.string.settings_hud_window_y, R.string.settings_hud_window_height)) {
+            for (inside in listOf(R.string.settings_hud_look, R.string.settings_hud_look_cut, R.string.settings_hud_look_bright,
+                R.string.settings_hud_window_grid)) {
                 val result = index.single { ReflectionHelpers.getField<String>(it, "title") == screen.getString(inside) }
                 page(SettingsCategory.AUDIO)
                 ReflectionHelpers.callInstanceMethod<Unit>(screen, "openSearchResult",
@@ -1296,7 +1310,7 @@ class AdaptiveSettingsUiTest {
             GeelyClusterMap.saveDialsOn(context, false)
             page(SettingsCategory.NAVIGATION)
 
-            // The map between the dials gets its three sizes.
+            // The map between the dials gets its three sizes and its zoom.
             val place = screen.getString(R.string.settings_cluster_place)
             texts(screen).single { it.text.startsWith("$place · ") }.performClick()
             ShadowAlertDialog.getLatestAlertDialog().let {
@@ -1314,7 +1328,9 @@ class AdaptiveSettingsUiTest {
             }
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(GeelyClusterMap.dialsOn(context))
-            assertTrue(page(SettingsCategory.NAVIGATION).has(R.string.settings_cluster_place_width))
+            page(SettingsCategory.NAVIGATION).let {
+                assertTrue(it.has(R.string.settings_cluster_place_width) && it.has(R.string.settings_cluster_place_zoom))
+            }
             GeelyClusterMap.saveHudMode(context, false)
             page(SettingsCategory.NAVIGATION).let {
                 assertFalse("the window is the HUD's", it.has(R.string.settings_hud_window))
